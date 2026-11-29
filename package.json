@@ -10,7 +10,8 @@
     "typecheck": "tsc -b --noEmit",
     "test": "vitest run",
     "e2e": "node scripts/e2e.mjs",
-    "qa:a11y": "node scripts/qa-a11y.mjs"
+    "qa:a11y": "node scripts/qa-a11y.mjs",
+    "backtest:cfb": "node scripts/backtest-cfb.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

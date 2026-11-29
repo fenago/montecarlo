@@ -19,8 +19,9 @@ import { assignRounds, cleanGames, FCS_ID, fbsTeamIds, kickoff, teamNames } from
 import type { PairContext, Precision, RatingOptions, RatingsFit, SeasonGame, TeamRating } from "./types";
 
 /**
- * Chosen by the walk-forward backtest on 2025 weeks 4–8 only (see scripts/backtest-cfb.mjs --tune).
- * σ priors, H0 and the points prior are general CFB knowledge, not fitted to 2025.
+ * λ, half-life, cap, λ_H, λ_total and the variance scales were chosen by the walk-forward backtest on 2025
+ * weeks 4–8 only (`npm run backtest:cfb -- --tune`). σ priors, H0 = 2.5, λ_FCS and the points prior are
+ * general CFB knowledge set before looking at 2025, not fitted.
  */
 export const DEFAULT_RATING_OPTIONS: RatingOptions = {
   lambda: 1,
@@ -33,8 +34,8 @@ export const DEFAULT_RATING_OPTIONS: RatingOptions = {
   sigmaMarginPrior: 15,
   sigmaTotalPrior: 17,
   sigmaPriorGames: 30,
-  ratingVarScale: 1,
-  totalVarScale: 1,
+  ratingVarScale: 0.5,
+  totalVarScale: 0.25,
   pointsPrior: 28,
 };
 

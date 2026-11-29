@@ -167,7 +167,7 @@ export function scoreModels(rows: readonly BacktestRow[]): ScoreLine[] {
 
 export interface Comparison {
   baseline: ModelKey;
-  metric: "brier" | "logLoss" | "absError";
+  metric: "brier" | "logLoss" | "absError" | "totalAbsError";
   mean: number;
   lo: number;
   hi: number;
@@ -182,9 +182,11 @@ export function compare(rows: readonly BacktestRow[], baselines: ModelKey[] = ["
     const db = rows.map((r) => (r.f.ratings.p - r.y) ** 2 - (r.f[b].p - r.y) ** 2);
     const dl = rows.map((r) => ll(r.f.ratings.p, r.y) - ll(r.f[b].p, r.y));
     const da = rows.map((r) => Math.abs(r.f.ratings.mu - r.actualMargin) - Math.abs(r.f[b].mu - r.actualMargin));
+    const dt = rows.map((r) => Math.abs(r.f.ratings.muTotal - r.actualTotal) - Math.abs(r.f[b].muTotal - r.actualTotal));
     out.push({ baseline: b, metric: "brier", ...clusteredBootstrap(db, cl, { seed }) });
     out.push({ baseline: b, metric: "logLoss", ...clusteredBootstrap(dl, cl, { seed }) });
     out.push({ baseline: b, metric: "absError", ...clusteredBootstrap(da, cl, { seed }) });
+    out.push({ baseline: b, metric: "totalAbsError", ...clusteredBootstrap(dt, cl, { seed }) });
   }
   return out;
 }
