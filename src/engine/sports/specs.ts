@@ -161,9 +161,16 @@ function pctWord(p: number): string {
   return `${Math.round(p * 100)}%`;
 }
 
-/** Whole-season backtest headline (2025, weeks 9+ and postseason). Keep in sync with docs/research/college-football-model.md. */
+/**
+ * Whole-season backtest headline (2025, weeks 9+ and postseason; favourite-folded calibration, 70–80% bin).
+ * Keep in sync with docs/research/college-football-model.md. Wording: copy.md `cfb.assume.backtest`.
+ */
 export const BACKTEST_NOTE =
-  "Tested on the 2025 season week by week (using only games already played): Brier 0.181 vs 0.198 for the old points-average model, and its 70–80% calls came true about 72% of the time.";
+  "We tested this on the 2025 season, week by week, using only games already played. It beat our old points-average model, and its 70–80% picks won about 81% of the time.";
+
+/** More-details companion of BACKTEST_NOTE (copy.md `cfb.details.backtest`): the Brier numbers stay out of primary copy. */
+export const BACKTEST_DETAILS =
+  "Brier score 0.184 vs 0.198 for the points-average model (lower is better; 0.25 is a coin flip).";
 
 function commonAssumptions(meta: CfbMatchupMeta, ctx: PairContext, p: GamePrediction): string[] {
   const out = [

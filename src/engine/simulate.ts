@@ -1459,18 +1459,19 @@ export function stressVerdict(stress: { independent: StressPoint; strong: Stress
   const lo = Math.min(wa, wb);
   const hi = Math.max(wa, wb);
   const widthRatio = hi <= 0 ? 1 : lo <= 0 ? Infinity : hi / lo;
-  let large = widthRatio >= STRESS_VERDICT.widthRatio;
+  const EPS = 1e-9; // thresholds are inclusive; guard 0.45 − 0.4 = 0.04999…
+  let large = widthRatio >= STRESS_VERDICT.widthRatio - EPS;
   let pointsApart: number | undefined;
   if (a.p !== undefined && b.p !== undefined) {
     pointsApart = Math.abs(b.p - a.p);
-    if (pointsApart >= STRESS_VERDICT.points) large = true;
+    if (pointsApart >= STRESS_VERDICT.points - EPS) large = true;
     const rareLow = a.p < 0.1 && b.p < 0.1;
     const rareHigh = a.p > 0.9 && b.p > 0.9;
-    if ((rareLow || rareHigh) && pointsApart >= STRESS_VERDICT.rarePoints) {
+    if ((rareLow || rareHigh) && pointsApart >= STRESS_VERDICT.rarePoints - EPS) {
       const qa = rareLow ? a.p : 1 - a.p;
       const qb = rareLow ? b.p : 1 - b.p;
       const qlo = Math.min(qa, qb);
-      if (qlo <= 0 || Math.max(qa, qb) / qlo >= STRESS_VERDICT.rareRatio) large = true;
+      if (qlo <= 0 || Math.max(qa, qb) / qlo >= STRESS_VERDICT.rareRatio - EPS) large = true;
     }
   }
   return { verdict: large ? "large" : "small", ...(pointsApart !== undefined ? { pointsApart } : {}), widthRatio };

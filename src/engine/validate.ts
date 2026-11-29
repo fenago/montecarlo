@@ -139,7 +139,7 @@ function holdout(canon: CanonicalSpec, m: CanonicalVariablesModel, ds: Dataset, 
   const ids = m.inputs.map((i) => i.id);
   const missingCol = m.inputs.filter((i) => !i.column);
   if (missingCol.length)
-    return { holdoutSkipped: `${missingCol.map((i) => i.label || i.id).join(", ")} ${missingCol.length === 1 ? "isn't" : "aren't"} in your data, so past results can't be recomputed to test the forecast.` };
+    return { holdoutSkipped: `${missingCol.map((i) => i.label || i.id).join(", ")} ${missingCol.length === 1 ? "isn't" : "aren't"} in your data, so we can't recompute past results.` };
   const fn = compileExpression(m.expression, ids);
 
   // periods in time order, one row each (prepared data has duplicate periods folded; the first row wins otherwise)
@@ -154,7 +154,7 @@ function holdout(canon: CanonicalSpec, m: CanonicalVariablesModel, ds: Dataset, 
   const h = Math.max(1, Math.floor(m.horizon));
   const hVal = Math.min(h, Math.max(3, Math.floor(n / 4)));
   if (n - hVal < 8)
-    return { holdoutSkipped: `Only ${n} ${word}s of history: testing needs at least ${hVal + 8} (${hVal} to hold back and 8 to fit on).` };
+    return { holdoutSkipped: `Only ${n} ${word}s of history, and a test needs at least ${hVal + 8} (${hVal} to hold back, 8 to learn from).` };
 
   const outputAt = (k: number): number => {
     const r = byKey.get(k)!;
@@ -349,7 +349,7 @@ function rowsCalibration(m: Extract<CanonicalSpec["model"], { kind: "rows" }>, d
     if (k >= 3) cal.bias = Math.exp(ls / k); // geometric-mean ratio actual ÷ estimate (1.2 = 20% over)
     if (kr >= 3) cal.rangeCoverage = inside / kr;
   }
-  const out: Validation = { holdoutSkipped: "Each row is a separate item rather than a period in time, so there is no past period to test the forecast against." };
+  const out: Validation = { holdoutSkipped: "Each row is a separate item, not a period in time." };
   if (Object.keys(cal).length) out.calibration = cal;
   return out;
 }
@@ -365,9 +365,9 @@ export function validateModel(spec: ModelSpec | CanonicalSpec, prepared: Dataset
   const seed = opts.seed ?? (Number.isFinite(canon.seed) ? canon.seed : 1);
   if (m.kind === "rows") return rowsCalibration(m, prepared);
   if (m.kind === "compound")
-    return { holdoutSkipped: "Lead-time demand is checked against the daily history it replays, not with a held-back period." };
+    return { holdoutSkipped: "Lead-time demand replays your daily history instead of holding some back." };
   if (!m.timeSeries || m.timeSeries.series.length === 0)
-    return { holdoutSkipped: "Your rows aren't treated as a time series, so there is no past period to test the forecast against." };
+    return { holdoutSkipped: "Your rows aren't treated as a time series." };
   return holdout(canon, m, prepared, trials, seed);
 }
 
