@@ -624,7 +624,7 @@ Reviewer: monte-carlo-statistician · 2026-11-29. `npm run backtest:cfb` reprodu
 
 **Leakage.** There are no new paths. B is a deterministic function of the train-only A⁻¹ and the constant Λ. The tuner's choice of `totalBiasDof` uses only weeks 4–8 rows.
 
-**Verification.** `npm test` passes 643/643 across 35 files, and the sports suite is 62/62. `npm run typecheck` reports 8 errors, all in `src/engine/spec.ts` (`amountCv`, `sampling`) and `src/data/profile.ts`. They come from the architect's in-progress, uncommitted `types.ts` edit. None is in `src/engine/sports/**`.
+**Verification.** `npm run typecheck` is clean, measured after the architect's `types.ts` / `spec.ts` commits 5a4b0f0 and 50e0482 landed. An earlier run, taken while that work was uncommitted, showed 8 errors, all in `spec.ts` and `profile.ts`. `npm test` passes 642/642 across 35 files, and the sports suite is 62/62, including the 5 new parse tests. The two parser fixes in finding 8 were committed in 19857a2 (a WIP commit by another agent) along with their tests.
 
 ### Answers to the wave-5 review questions
 1. **`shrinkageBiasDof` and its use in `fitCore` are correct** (finding 1), and the synthetic test meets C4 (finding 2).
