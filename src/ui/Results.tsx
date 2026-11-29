@@ -1,0 +1,313 @@
+import { useState } from "react";
+import type { CSSProperties } from "react";
+import type { Dataset, ModelSpec, SimulationResult } from "../engine/types";
+import { Button, MetricTile } from "./components";
+import { chanceWords, fmtProbability, fmtValue, fullNumber } from "./format";
+import { Histogram } from "./Histogram";
+
+interface Props {
+  result: SimulationResult;
+  spec: ModelSpec;
+  dataset: Dataset;
+  question: string;
+  stale: boolean;
+  onRerun: () => void;
+  onCopied: () => void;
+  headingId: string;
+}
+
+export function matchupTeams(spec: ModelSpec): { a: string; b: string } | null {
+  if (spec.template !== "matchup" || spec.model.kind !== "variables") return null;
+  const a = spec.model.inputs.find((i) => i.id === "a_points");
+  const b = spec.model.inputs.find((i) => i.id === "b_points");
+  if (!a || !b) return null;
+  return { a: a.label.replace(/ points$/, ""), b: b.label.replace(/ points$/, "") };
+}
+
+function marginText(v: number, t: { a: string; b: string }): string {
+  const n = Math.round(Math.abs(v));
+  if (n === 0) return "Even";
+  return v > 0 ? `${t.a} by ${n}` : `${t.b} by ${n}`;
+}
+
+function strength(rho: number): string {
+  const a = Math.abs(rho);
+  return a >= 0.5 ? "Strong influence" : a >= 0.2 ? "Moderate influence" : "Small influence";
+}
+
+function countWhere(samples: Float64Array, pred: (v: number) => boolean): number {
+  let c = 0;
+  for (let i = 0; i < samples.length; i++) if (pred(samples[i])) c++;
+  return c / samples.length;
+}
+
+function csvEscape(s: string): string {
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+export function buildCsv(result: SimulationResult, spec: ModelSpec, question: string): string {
+  const s = result.stats;
+  const lines = [
+    `# Question: ${question}`,
+    `# Model: ${spec.title}`,
+    `# Simulated futures: ${result.trials}, run #${spec.seed}`,
+    `# Most likely,${s.p50}`,
+    `# Downside (1 in 20),${s.p5}`,
+    `# Upside (1 in 20),${s.p95}`,
+  ];
+  if (result.probability !== undefined) lines.push(`# Chance of target,${result.probability}`);
+  lines.push(`future,${csvEscape(spec.output.label)}`);
+  for (let i = 0; i < result.samples.length; i++) lines.push(`${i + 1},${result.samples[i]}`);
+  return lines.join("\n") + "\n";
+}
+
+export function Results({ result, spec, dataset, question, stale, onRerun, onCopied, headingId }: Props) {
+  const [asTable, setAsTable] = useState(false);
+  const st = result.stats;
+  const unit = spec.output.unit;
+  const mt = matchupTeams(spec);
+  const target = spec.target;
+  const degenerate = st.sd === 0 || st.min === st.max;
+
+  const out = (v: number) => (mt ? marginText(v, mt) : fmtValue(v, unit));
+  const axis = (v: number) => (mt ? (Math.round(v) > 0 ? `+${Math.round(v)}` : Math.round(v) < 0 ? `−${Math.abs(Math.round(v))}` : "0") : fmtValue(v, unit));
+  const winP = mt ? countWhere(result.samples, (v) => v > 0) : undefined;
+  const targetText = target ? (mt ? (target.value === 0 ? "" : `${Math.abs(target.value)} points`) : fmtValue(target.value, unit)) : "";
+  const prob = result.probability;
+
+  let headline: string;
+  let sub: string;
+  let answerLabel = "";
+  let answerValue = "";
+  if (mt && winP !== undefined && (!target || target.value === 0)) {
+    headline = `${fmtProbability(winP)} chance ${mt.a} beats ${mt.b}`;
+    sub = `That's ${chanceWords(winP)} simulated games.`;
+    answerLabel = `Chance ${mt.a} wins`;
+    answerValue = fmtProbability(winP);
+  } else if (target && prob !== undefined) {
+    const phrase = mt ? `${mt.a} winning by ${target.direction === "above" ? "more than" : "at most"} ${targetText}` : target.direction === "above" ? `more than ${targetText}` : `${targetText} or less`;
+    headline = mt ? `${fmtProbability(prob)} chance of ${phrase}` : `${fmtProbability(prob)} chance of ${phrase}`;
+    sub = `That's ${chanceWords(prob)} simulated futures.`;
+    answerLabel = target.direction === "above" ? `Chance of more than ${targetText}` : `Chance of ${targetText} or less`;
+    answerValue = fmtProbability(prob);
+  } else {
+    headline = `Most likely ${spec.output.label}: ${out(st.p50)}; 90% of futures fall between ${out(st.p5)} and ${out(st.p95)}`;
+    sub = `Based on ${fullNumber(result.trials, 0)} simulated futures.`;
+  }
+
+  const answerP = mt && winP !== undefined && (!target || target.value === 0) ? winP : prob;
+  const outside = answerP !== undefined && (answerP === 0 || answerP === 1) && !mt;
+
+  // chart
+  const chartTarget = mt
+    ? { value: target?.value ?? 0, direction: (target?.direction ?? "above") as "above" | "below", label: target && target.value !== 0 ? `Target ${targetText}` : "Even" }
+    : target
+      ? { value: target.value, direction: target.direction, label: `Target ${targetText}` }
+      : undefined;
+  const modeIdx = result.histogram.counts.indexOf(Math.max(...result.histogram.counts));
+  const modeVal = (result.histogram.edges[modeIdx] + result.histogram.edges[modeIdx + 1]) / 2;
+  const alt = `Bar chart of ${fullNumber(result.trials, 0)} simulated futures. Values range from ${out(st.min)} to ${out(st.max)}, peaking near ${out(modeVal)}.${
+    answerP !== undefined ? ` ${fmtProbability(answerP)} of futures ${mt ? `have ${mt.a} winning` : `are ${target?.direction === "below" ? "at or under" : "above"} the target of ${targetText}`}.` : ""
+  }`;
+
+  // drivers
+  const drivers = result.sensitivity.slice(0, 6);
+  const top = drivers[0];
+  const noDriver = !top || Math.abs(top.rho) < 0.2;
+
+  // summary
+  const parts: string[] = [];
+  if (mt && winP !== undefined) parts.push(`You have roughly ${chanceWords(winP).replace("about ", "a ").replace(/(\d) in (\d+)/, "$1-in-$2")} chance that ${mt.a} beats ${mt.b}.`);
+  else if (target && prob !== undefined)
+    parts.push(`You have roughly ${chanceWords(prob).replace("about ", "a ").replace(/(\d) in (\d+)/, "$1-in-$2")} chance of ${target.direction === "above" ? `reaching more than ${targetText}` : `staying at or under ${targetText}`}.`);
+  parts.push(`Most likely you'll land near ${out(st.p50)}; 9 in 10 futures fall between ${out(st.p5)} and ${out(st.p95)}.`);
+  parts.push(noDriver ? "No single input dominates the outcome." : `${top.label} matters more than anything else${spec.model.kind === "rows" ? " in your data" : ""}.`);
+  const summary = parts.join(" ");
+
+  const download = () => {
+    const blob = new Blob([buildCsv(result, spec, question)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${dataset.name.replace(/[^\w.-]+/g, "_")}-simulation-run${spec.seed}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(summary);
+      onCopied();
+    } catch {
+      /* clipboard unavailable */
+    }
+  };
+
+  const moe = answerP !== undefined ? 1.96 * Math.sqrt((answerP * (1 - answerP)) / result.trials) : 0;
+
+  return (
+    <section className={`results${stale ? " results--stale" : ""}`} aria-labelledby={headingId}>
+      <h2 className="sr-only" id={headingId} tabIndex={-1}>
+        Results
+      </h2>
+      {stale && (
+        <div className="note note--warning stale-note" role="status">
+          <div className="note__body">
+            <strong className="note__title">Out of date</strong>
+            <span className="note__text">Settings changed since this run.</span>
+          </div>
+          <div className="note__actions">
+            <Button variant="secondary" size="sm" onClick={onRerun}>
+              Run again to update
+            </Button>
+          </div>
+        </div>
+      )}
+      <div className="headline" aria-live="polite">
+        <p className="headline__text" data-testid="headline">
+          {headline}
+        </p>
+        <p className="headline__sub">{sub}</p>
+        {outside && <p className="headline__sub">Your target is outside every simulated future, so treat this as "very unlikely" (or "almost certain"), not impossible.</p>}
+      </div>
+
+      {mt && winP !== undefined && (
+        <div className="card card--glass stack stack--sm">
+          <div className="winbar" role="img" aria-label={`Win probability bar: ${mt.a} ${Math.round(winP * 100)} percent, ${mt.b} ${100 - Math.round(winP * 100)} percent`}>
+            <div className="winbar__a" style={{ "--a": `${winP * 100}%` } as CSSProperties} />
+          </div>
+          <div className="winbar__legend">
+            <span>
+              {mt.a} {Math.round(winP * 100)}%
+            </span>
+            <span>
+              {mt.b} {100 - Math.round(winP * 100)}%
+            </span>
+          </div>
+        </div>
+      )}
+
+      <dl className="metrics">
+        {answerLabel ? <MetricTile tone="accent" label={answerLabel} value={answerValue} /> : <MetricTile tone="accent" label="Average" value={out(st.mean)} />}
+        <MetricTile label={mt ? "Most likely margin" : "Most likely"} value={out(st.p50)} help="Half of the simulated futures came in below this, half above." />
+        <MetricTile label="Downside (1 in 20)" value={out(st.p5)} help="Only 1 in 20 futures came in lower than this. A cautious planning number." />
+        <MetricTile label="Upside (1 in 20)" value={out(st.p95)} help="Only 1 in 20 futures came in higher than this. A stretch outcome." />
+      </dl>
+
+      {degenerate ? (
+        <div className="note note--warning" role="status">
+          <div className="note__body">
+            <span className="note__text">
+              Every simulated future gave the same result, {out(st.mean)}. Nothing in this model is uncertain. Check that at least one input has a spread.
+            </span>
+          </div>
+        </div>
+      ) : (
+        <section className="chart" aria-labelledby={`${headingId}-chart`}>
+          <div className="chart__head">
+            <h3 className="chart__title" id={`${headingId}-chart`}>
+              {mt ? `Margin of victory for ${mt.a}` : `Range of ${spec.output.label}`}
+            </h3>
+            <span className="chart__meta">
+              {fullNumber(result.trials, 0)} simulated futures · run #{spec.seed}
+            </span>
+            <Button variant="quiet" size="sm" aria-pressed={asTable} onClick={() => setAsTable(!asTable)}>
+              {asTable ? "Show as chart" : "Show as table"}
+            </Button>
+          </div>
+          {asTable ? (
+            <div className="table-wrap chart__table" role="region" aria-label="Histogram as a table" tabIndex={0}>
+              <table className="table">
+                <thead>
+                  <tr>
+                    <th scope="col">Range</th>
+                    <th scope="col" className="table__num">
+                      Futures
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {result.histogram.counts.map((c, i) => (
+                    <tr key={i}>
+                      <td>
+                        {out(result.histogram.edges[i])} to {out(result.histogram.edges[i + 1])}
+                      </td>
+                      <td className="table__num">{fullNumber(c, 0)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : (
+            <Histogram edges={result.histogram.edges} counts={result.histogram.counts} target={chartTarget} fmt={axis} alt={alt} />
+          )}
+          {mt && <p className="chart__summary">Bars to the right of zero are games {mt.a} wins.</p>}
+        </section>
+      )}
+
+      <div className="results__row">
+        <div className="card card--glass">
+          <h3 className="card__title">What drives the result</h3>
+          {noDriver ? (
+            <p className="card__text">No single input stands out. The range comes from many small uncertainties adding up.</p>
+          ) : (
+            <>
+              <ul className="tornado">
+                {drivers.map((d) => (
+                  <li className="tornado__row" key={d.label}>
+                    <span className="tornado__label" title={d.label}>
+                      {d.label}
+                    </span>
+                    <span className="tornado__track">
+                      <span className={`tornado__bar tornado__bar--${d.rho >= 0 ? "pos" : "neg"}`} style={{ "--value": Math.min(1, Math.abs(d.rho)) } as CSSProperties} />
+                    </span>
+                    <span className="tornado__value">
+                      {d.rho >= 0 ? "+" : "−"}
+                      {Math.abs(d.rho).toFixed(2)}
+                      <span className="sr-only">
+                        . {strength(d.rho)}: higher {d.label} gives a {d.rho >= 0 ? "higher" : "lower"} result.
+                      </span>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="tornado__dir">Longer bars matter more. Narrow these down and your range narrows too.</p>
+            </>
+          )}
+        </div>
+        <div className="card card--glass stack stack--sm">
+          <h3 className="card__title">In plain English</h3>
+          <p className="card__text">{summary}</p>
+          <div className="row row--wrap row--sm">
+            <Button variant="secondary" size="sm" onClick={download}>
+              Download results CSV
+            </Button>
+            <Button variant="secondary" size="sm" onClick={copy}>
+              Copy summary
+            </Button>
+            <Button variant="secondary" size="sm" onClick={onRerun}>
+              Run again
+            </Button>
+          </div>
+        </div>
+      </div>
+
+      <details className="disclosure">
+        <summary className="disclosure__summary">More details</summary>
+        <div className="disclosure__body stack stack--sm">
+          <p>Average (mean): {out(st.mean)}</p>
+          <p>
+            10th / 25th / 75th / 90th percentile: {out(st.p10)} / {out(st.p25)} / {out(st.p75)} / {out(st.p90)}
+          </p>
+          {answerP !== undefined && (
+            <p>
+              With {fullNumber(result.trials, 0)} futures, the chance shown may shift by about ±{(moe * 100).toFixed(1)} percentage points between runs.
+            </p>
+          )}
+          <p>Ran in {(result.durationMs / 1000).toFixed(2)} s</p>
+        </div>
+      </details>
+    </section>
+  );
+}
