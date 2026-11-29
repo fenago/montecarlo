@@ -645,9 +645,9 @@ function smoothQuantile(sorted: ArrayLike<number>, u: number, t?: Truncate): num
 }
 
 function needColumn(empirical: EmpiricalSource | undefined, column: string): ArrayLike<number> {
-  if (!empirical) throw new Error(`No data available to resample column '${column}'.`);
+  if (!empirical) throw new Error(`There's no data to replay for the column '${column}'.`);
   const vals = empirical(column);
-  if (!vals || vals.length === 0) throw new Error(`Column '${column}' has no numbers to resample.`);
+  if (!vals || vals.length === 0) throw new Error(`The column '${column}' has no numbers to replay.`);
   return vals;
 }
 
