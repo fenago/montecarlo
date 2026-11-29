@@ -225,7 +225,7 @@ function profileColumn(ds: Dataset, col: string): ColumnProfile {
         (lower.every((x) => OUTCOME_VOCAB.has(x)) ||
           (lower.every((x) => OUTCOME_VOCAB.has(x) || OUTCOME_WEAK_VOCAB.has(x)) && has(tokens, OUTCOME_NAME_RE)));
       if (outcomeCat) add("outcome");
-      else if (type === "category" && distinct >= 2 && count / distinct >= 3) add("group");
+      else if (type === "category" && distinct >= 2 && (count / distinct >= 3 || (has(tokens, GROUP_RE) && count / distinct >= 2))) add("group");
       if (type === "id" || has(tokens, LABEL_RE)) add("label");
       if (has(tokens, PERIOD_RE)) add("period");
     }

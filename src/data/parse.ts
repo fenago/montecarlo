@@ -24,6 +24,12 @@ export function columnFormat(ds: Dataset, column: string): ColumnFormat | undefi
   return formats.get(ds)?.[column];
 }
 
+/** Carry raw formatting flags over to a derived dataset (prepare's cleaned copy) so profiling it keeps currency/percent. */
+export function inheritFormats(from: Dataset, to: Dataset): void {
+  const f = formats.get(from);
+  if (f) formats.set(to, { ...f });
+}
+
 const CURRENCY_RE = /[$€£¥₹₩₽₪฿]|\b(?:USD|EUR|GBP|JPY|CAD|AUD|CHF|INR|NZD)\b/i;
 
 interface NumberParse {

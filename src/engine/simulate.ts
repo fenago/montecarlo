@@ -302,13 +302,20 @@ function runVariables(m: VariablesModel, ds: Dataset, trials: number, rng: Rng, 
     }
     return vals;
   };
-  const empirical = (column: string): number => {
-    const vals = columnValues(column);
-    if (vals.length === 0) throw new Error(`Column '${column}' has no numbers to resample.`);
-    return vals[Math.floor(rng.next() * vals.length)];
+  // EmpiricalSource: the column's values sorted ascending (same array object each call, so KDE stats are cached).
+  const sortedCache = new Map<string, Float64Array>();
+  const empirical = (column: string): Float64Array => {
+    let sorted = sortedCache.get(column);
+    if (!sorted) {
+      const vals = columnValues(column);
+      if (vals.length === 0) throw new Error(`Column '${column}' has no numbers to resample.`);
+      sorted = Float64Array.from(vals).sort();
+      sortedCache.set(column, sorted);
+    }
+    return sorted;
   };
   // Validate empirical columns up front so the error is immediate and readable.
-  for (const inp of inputs) if (inp.dist.type === "empirical") columnValues(inp.dist.column);
+  for (const inp of inputs) if (inp.dist.type === "empirical") empirical(inp.dist.column);
 
   // Bootstrap: matrix of row values (NaN = missing) for inputs that have a column.
   const bootstrap = m.sampling === "bootstrapRows";
