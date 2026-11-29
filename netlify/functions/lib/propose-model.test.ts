@@ -1,6 +1,6 @@
 // Lives in lib/ so Netlify doesn't deploy it as a function.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
+import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { ProposalChoiceSchema } from "../../../src/engine/spec";
 import { cfbMatchup, salesPipeline } from "../../../src/engine/propose.fixtures";
 
@@ -8,7 +8,7 @@ const parse = vi.fn();
 vi.mock("@anthropic-ai/sdk", async (orig) => {
   const actual = await orig<typeof import("@anthropic-ai/sdk")>();
   class FakeAnthropic {
-    messages = { parse };
+    beta = { messages: { parse } };
     static APIError = actual.default.APIError;
     static RateLimitError = actual.default.RateLimitError;
   }
@@ -50,7 +50,7 @@ describe("propose-model function", () => {
   });
 
   it("builds a JSON schema from the choice schema", () => {
-    const f = zodOutputFormat(ProposalChoiceSchema);
+    const f = betaZodOutputFormat(ProposalChoiceSchema);
     expect(f.type).toBe("json_schema");
   });
 
@@ -71,7 +71,12 @@ describe("propose-model function", () => {
     expect((await handler(post({ ...validBody, pad: "x".repeat(210_000) }))).status).toBe(413);
   });
 
-  it("returns a validated Claude proposal and caps sample rows at 20", async () => {
+  it("rejects more than 500 rows", async () => {
+    const rows = Array.from({ length: 501 }, () => ({ amount: 1 }));
+    expect((await handler(post({ ...validBody, sampleRows: rows }))).status).toBe(400);
+  });
+
+  it("returns a validated Claude proposal, shows Claude 20 rows, uses fallbacks", async () => {
     parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: goodChoice });
     const rows = Array.from({ length: 50 }, () => salesPipeline.dataset.rows[0]);
     const res = await handler(post({ ...validBody, sampleRows: rows }));
@@ -83,6 +88,8 @@ describe("propose-model function", () => {
     const args = parse.mock.calls[0][0];
     expect(args.model).toBe("claude-opus-5-5");
     expect(args.output_config.effort).toBe("medium");
+    expect(args.betas).toEqual(["server-side-fallback-2026-07-01"]);
+    expect(args.fallbacks).toBe("default");
     expect(args.messages[0].content).toContain('sample_rows count="20"');
   });
 
@@ -114,9 +121,11 @@ describe("propose-model function", () => {
         matchup: { teamColumn: "team", pointsFor: "points_for", pointsAgainst: "points_against", teamA: "Georgia Bulldogs", teamB: "Alabama Crimson Tide" },
       },
     });
-    const res = await handler(post({ question: "Georgia vs Alabama?", profiles, sampleRows: dataset.rows.slice(0, 20) }));
+    const res = await handler(post({ question: "Georgia vs Alabama?", profiles, sampleRows: dataset.rows }));
     expect(res.status).toBe(200);
     const p = await res.json();
+    // Georgia PF 238/7 and Alabama PA 122/7 come from all 14 rows, all received rows
+    expect(p.spec.model.inputs[0].dist.mean).toBeCloseTo((238 + 122) / 14, 2);
     expect(p.spec.model.expression).toBe("a_points - b_points + home_edge");
     expect(p.spec.parameters.map((x: { bind: string }) => x.bind)).toContain("model.inputs.2.dist.value");
   });
