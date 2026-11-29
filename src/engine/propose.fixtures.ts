@@ -121,3 +121,41 @@ export const inventoryDemand = makeDataset(
   ],
   demand.map((d, i) => [`2026-06-${String(i + 1).padStart(2, "0")}`, d, leadTimes[i]]),
 );
+
+/** Two-team college-football style data: one row per completed game per team. */
+export function cfbMatchup(gamesA = 7, gamesB = 7) {
+  const a: [string, number, string, number, number][] = [
+    ["Texas", 1, "home", 38, 17],
+    ["Rice", 2, "away", 45, 10],
+    ["Oklahoma", 3, "neutral", 24, 27],
+    ["Baylor", 4, "home", 31, 14],
+    ["TCU", 5, "away", 28, 21],
+    ["Kansas", 6, "home", 52, 3],
+    ["Iowa St", 7, "away", 20, 24],
+  ];
+  const b: [string, number, string, number, number][] = [
+    ["Auburn", 1, "away", 27, 24],
+    ["LSU", 2, "home", 17, 20],
+    ["Ole Miss", 3, "home", 35, 13],
+    ["Tennessee", 4, "away", 24, 31],
+    ["Florida", 5, "neutral", 30, 10],
+    ["Missouri", 6, "home", 21, 17],
+    ["Kentucky", 7, "away", 41, 7],
+  ];
+  const rows = [
+    ...a.slice(0, gamesA).map(([opp, w, ha, pf, pa]) => ["Georgia Bulldogs", opp, w, ha, pf, pa]),
+    ...b.slice(0, gamesB).map(([opp, w, ha, pf, pa]) => ["Alabama Crimson Tide", opp, w, ha, pf, pa]),
+  ];
+  return makeDataset(
+    "cfb",
+    [
+      { name: "team", type: "category", roles: [] },
+      { name: "opponent", type: "category", roles: [] },
+      { name: "week", type: "number", roles: ["period"] },
+      { name: "home_away", type: "category", roles: [] },
+      { name: "points_for", type: "number", roles: [] },
+      { name: "points_against", type: "number", roles: [] },
+    ],
+    rows,
+  );
+}

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { zodOutputFormat } from "@anthropic-ai/sdk/helpers/zod";
 import { ProposalChoiceSchema } from "../../../src/engine/spec";
-import { salesPipeline } from "../../../src/engine/propose.fixtures";
+import { cfbMatchup, salesPipeline } from "../../../src/engine/propose.fixtures";
 
 const parse = vi.fn();
 vi.mock("@anthropic-ai/sdk", async (orig) => {
@@ -30,6 +30,7 @@ const goodChoice = {
   aggregate: null,
   output: { label: "Total won amount", unit: "currency" },
   target: { value: 400000, direction: "above", label: null },
+  matchup: null,
   confidence: "high",
   alternatives: [],
 };
@@ -96,6 +97,28 @@ describe("propose-model function", () => {
     const res = await handler(post(validBody));
     expect(res.status).toBe(422);
     expect((await res.json()).details.join()).toMatch(/80 words/);
+  });
+
+  it("builds a matchup spec server-side from Claude's column choices", async () => {
+    const { dataset, profiles } = cfbMatchup();
+    parse.mockResolvedValue({
+      stop_reason: "end_turn",
+      parsed_output: {
+        ...goodChoice,
+        template: "matchup",
+        title: "Game simulation — Georgia Bulldogs vs Alabama Crimson Tide",
+        explanation: "Each simulated game blends each team's scoring with the other's defence.",
+        columns: { label: null, amount: null, probability: null, low: null, mode: null, high: null },
+        output: { label: "Georgia Bulldogs win margin", unit: "number" },
+        target: { value: 0, direction: "above", label: "Win" },
+        matchup: { teamColumn: "team", pointsFor: "points_for", pointsAgainst: "points_against", teamA: "Georgia Bulldogs", teamB: "Alabama Crimson Tide" },
+      },
+    });
+    const res = await handler(post({ question: "Georgia vs Alabama?", profiles, sampleRows: dataset.rows.slice(0, 20) }));
+    expect(res.status).toBe(200);
+    const p = await res.json();
+    expect(p.spec.model.expression).toBe("a_points - b_points + home_edge");
+    expect(p.spec.parameters.map((x: { bind: string }) => x.bind)).toContain("model.inputs.2.dist.value");
   });
 
   it("502 when the API call throws", async () => {

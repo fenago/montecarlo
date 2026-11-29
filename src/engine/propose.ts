@@ -819,6 +819,7 @@ function heuristicChoice(question: string, dataset: Dataset, profiles: ColumnPro
         aggregate: "sum",
         output: { label: `Total profit over ${pl}`, unit },
         target: targetFrom(q, "above"),
+        matchup: null,
         confidence: "high",
         alternatives: [`Project ${revenue.name} alone over the same horizon.`],
       };

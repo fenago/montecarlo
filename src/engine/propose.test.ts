@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildSpecFromChoice, defaultDistribution, defaultRange, niceCeil, parseQuestion, pearson, proposeModel, ProposalBuildError } from "./propose";
 import { validateSpec, wordCount } from "./spec";
-import { inventoryDemand, makeDataset, monthlyFinancials, projectEstimates, salesPipeline, stats } from "./propose.fixtures";
+import { cfbMatchup, inventoryDemand, makeDataset, monthlyFinancials, projectEstimates, salesPipeline, stats } from "./propose.fixtures";
 import type { Proposal } from "./types";
 
 describe("parseQuestion", () => {
@@ -242,6 +242,7 @@ describe("buildSpecFromChoice", () => {
           aggregate: null,
           output: { label: "x", unit: "currency" },
           target: null,
+          matchup: null,
           confidence: "high",
           alternatives: [],
         },
@@ -249,5 +250,63 @@ describe("buildSpecFromChoice", () => {
         profiles,
       ),
     ).toThrow(ProposalBuildError);
+  });
+});
+
+describe("matchup", () => {
+  it("detects two teams + points columns and wins over period-projection", () => {
+    const { dataset, profiles } = cfbMatchup();
+    const p = proposeModel("Will Alabama beat Georgia?", dataset, profiles);
+    expectValid(p, profiles);
+    expect(p.spec.template).toBe("matchup");
+    expect(p.spec.title).toBe("Game simulation — Alabama Crimson Tide vs Georgia Bulldogs");
+    expect(p.spec.output).toEqual({ label: "Alabama Crimson Tide win margin", unit: "number" });
+    expect(p.spec.target).toEqual({ value: 0, direction: "above", label: "Win" });
+    expect(p.confidence).toBe("high");
+    const m = p.spec.model;
+    if (m.kind !== "variables") throw new Error("expected variables");
+    expect(m).toMatchObject({ expression: "a_points - b_points + home_edge", horizon: 1, aggregate: "sum", sampling: "independent" });
+    expect(m.inputs.map((i) => i.id)).toEqual(["a_points", "b_points", "home_edge"]);
+    // A = Alabama: PF mean 195/7, Georgia PA mean 116/7 → (195+116)/14
+    expect(m.inputs[0].dist).toMatchObject({ type: "normal", truncateAtZero: true });
+    expect((m.inputs[0].dist as { mean: number }).mean).toBeCloseTo((195 + 116) / 14, 2);
+    expect((m.inputs[1].dist as { mean: number }).mean).toBeCloseTo((238 + 122) / 14, 2);
+    expect(m.inputs[0].label).toBe("Alabama Crimson Tide points");
+    expect(m.inputs[0].range).toEqual({ min: 0, max: 80 });
+    expect(m.inputs[2]).toMatchObject({ dist: { type: "constant", value: 0 }, range: { min: -10, max: 10 } });
+    const edge = p.spec.parameters.find((x) => x.id === "homeEdge")!;
+    expect(edge).toMatchObject({ bind: "model.inputs.2.dist.value", min: -10, max: 10, step: 0.5, format: "number" });
+    expect(p.spec.parameters.map((x) => x.bind)).toEqual(["trials", "target.value", "model.inputs.2.dist.value"]);
+  });
+
+  it("team A = first named; falls back to row order; reads 'by more than 7'", () => {
+    const { dataset, profiles } = cfbMatchup();
+    const p = proposeModel("Will Georgia beat Alabama by more than 7 in week 12?", dataset, profiles);
+    expectValid(p, profiles);
+    expect(p.spec.output.label).toBe("Georgia Bulldogs win margin");
+    expect(p.spec.target).toMatchObject({ value: 7, direction: "above" });
+    const q = proposeModel("Who wins?", dataset, profiles);
+    expect(q.spec.output.label).toBe("Georgia Bulldogs win margin");
+    const r = proposeModel("Can the crimson tide cover -3.5?", dataset, profiles);
+    expect(r.spec.output.label).toBe("Alabama Crimson Tide win margin");
+    expect(r.spec.target).toMatchObject({ value: 3.5, direction: "above" });
+  });
+
+  it("confidence drops and sd is blended with few games", () => {
+    const med = cfbMatchup(7, 3);
+    expect(proposeModel("x", med.dataset, med.profiles).confidence).toBe("medium");
+    const low = cfbMatchup(2, 7);
+    const p = proposeModel("x", low.dataset, low.profiles);
+    expectValid(p, low.profiles);
+    expect(p.confidence).toBe("low");
+    expect(p.spec.assumptions.some((a) => /only 2 games.*blended/.test(a))).toBe(true);
+  });
+
+  it("validateSpec rejects bootstrapRows for a matchup", () => {
+    const { dataset, profiles } = cfbMatchup();
+    const s = proposeModel("x", dataset, profiles).spec;
+    const bad = { ...s, model: { ...s.model, sampling: "bootstrapRows" } };
+    const v = validateSpec(bad, profiles);
+    expect(v.ok).toBe(false);
   });
 });
