@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Tune and run simulation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#0062CC}a:hover{color:#004A99}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1024px; box-sizing: border-box; position: relative; overflow: hidden; background: #EEF1F6; font-family: Inter, -apple-system, system-ui, sans-serif; color: #1D1D1F;">
+  <div aria-hidden="true" style="position: absolute; width: 720px; height: 720px; left: -160px; top: -220px; border-radius: 50%; background: #9CC8FF; filter: blur(120px); opacity: 0.7;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 640px; height: 640px; right: -120px; top: 160px; border-radius: 50%; background: #D9C6FF; filter: blur(120px); opacity: 0.7;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 560px; height: 560px; left: 420px; bottom: -260px; border-radius: 50%; background: #BFF0E0; filter: blur(120px); opacity: 0.6;"></div>
+
+  <div style="position: relative; height: 100%; box-sizing: border-box; padding: 24px 40px 40px; display: flex; flex-direction: column; gap: 24px;">
+    <header style="display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-radius: 18px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 32px rgba(31,38,64,0.08); backdrop-filter: blur(24px) saturate(180%);">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="16" width="4" height="10" rx="2" fill="#0A84FF"></rect><rect x="9" y="8" width="4" height="18" rx="2" fill="#0A84FF"></rect><rect x="16" y="4" width="4" height="22" rx="2" fill="#5E5CE6"></rect><rect x="23" y="12" width="4" height="14" rx="2" fill="#5E5CE6"></rect></svg>
+        <span style="font-size: 17px; font-weight: 600; letter-spacing: -0.01em;">Monte Carlo Studio</span>
+      </div>
+      <nav aria-label="Progress" style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500;">
+        <span style="padding: 6px 14px; border-radius: 999px; background: #1D1D1F; color: #FFFFFF;">1 · Data</span>
+        <span style="padding: 6px 14px; border-radius: 999px; background: #1D1D1F; color: #FFFFFF;">2 · Question</span>
+        <span style="padding: 6px 14px; border-radius: 999px; background: #1D1D1F; color: #FFFFFF;">3 · Model</span>
+        <span style="padding: 6px 14px; border-radius: 999px; background: rgba(10,132,255,0.14); color: #0062CC;">4 · Simulate</span>
+      </nav>
+      <a href="Main.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(0,0,0,0.08); background: rgba(255,255,255,0.7); font: 500 13px Inter, sans-serif; color: #1D1D1F; text-decoration: none;">Back to model</a>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: flex; gap: 24px;">
+      <aside aria-label="Controls" style="width: 400px; flex-shrink: 0; display: flex; flex-direction: column; gap: 18px; padding: 24px; border-radius: 28px; background: rgba(255,255,255,0.5); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 12px 40px rgba(31,38,64,0.10); backdrop-filter: blur(30px) saturate(180%);">
+        <h2 style="margin: 0; font-size: 22px; font-weight: 700; letter-spacing: -0.015em;">Assumptions</h2>
+
+        <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: rgba(255,255,255,0.78);">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <label for="amt" style="font-size: 14px; font-weight: 600;">Deal size variability</label>
+            <span style="font-size: 14px; font-weight: 600; color: #0062CC;">±10%</span>
+          </div>
+          <input id="amt" type="range" min="0" max="50" value="10" style="width: 100%; accent-color: #0A84FF;">
+          <div style="display: flex; gap: 6px;" role="group" aria-label="Distribution">
+            <button style="flex: 1; height: 32px; border-radius: 10px; border: none; background: #1D1D1F; color: #FFFFFF; font: 500 12px Inter, sans-serif;">Normal</button>
+            <button style="flex: 1; height: 32px; border-radius: 10px; border: none; background: rgba(0,0,0,0.05); color: #1D1D1F; font: 500 12px Inter, sans-serif;">Triangular</button>
+            <button style="flex: 1; height: 32px; border-radius: 10px; border: none; background: rgba(0,0,0,0.05); color: #1D1D1F; font: 500 12px Inter, sans-serif;">Lognormal</button>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: rgba(255,255,255,0.78);">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <label for="prob" style="font-size: 14px; font-weight: 600;">Win-probability adjustment</label>
+            <span style="font-size: 14px; font-weight: 600; color: #0062CC;">×1.00</span>
+          </div>
+          <input id="prob" type="range" min="50" max="150" value="100" style="width: 100%; accent-color: #0A84FF;">
+          <span style="font-size: 12px; color: #5C5C61;">Scale every deal’s chance up or down.</span>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: rgba(255,255,255,0.78);">
+          <label for="thr" style="font-size: 14px; font-weight: 600;">Target to beat</label>
+          <input id="thr" type="text" value="$400,000" style="height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.1); background: #FFFFFF; font: 500 15px Inter, sans-serif; color: #1D1D1F;">
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: rgba(255,255,255,0.78);">
+          <div style="display: flex; justify-content: space-between; align-items: center;">
+            <label for="iter" style="font-size: 14px; font-weight: 600;">Trials</label>
+            <span style="font-size: 14px; font-weight: 600; color: #0062CC;">10,000</span>
+          </div>
+          <input id="iter" type="range" min="1000" max="100000" value="10000" style="width: 100%; accent-color: #0A84FF;">
+        </div>
+
+        <button style="margin-top: auto; height: 52px; border-radius: 16px; border: none; background: #0A84FF; color: #FFFFFF; font: 600 17px Inter, sans-serif; box-shadow: 0 8px 24px rgba(10,132,255,0.35);">Run simulation</button>
+      </aside>
+
+      <section aria-label="Results" style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px;">
+        <div style="display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 16px;">
+          <div style="padding: 20px; border-radius: 22px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); backdrop-filter: blur(24px);">
+            <div style="font-size: 13px; color: #5C5C61;">Chance of beating $400k</div>
+            <div style="font-size: 40px; font-weight: 700; letter-spacing: -0.03em; margin-top: 6px; color: #0062CC;">38%</div>
+          </div>
+          <div style="padding: 20px; border-radius: 22px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); backdrop-filter: blur(24px);">
+            <div style="font-size: 13px; color: #5C5C61;">Most likely (median)</div>
+            <div style="font-size: 40px; font-weight: 700; letter-spacing: -0.03em; margin-top: 6px;">$372k</div>
+          </div>
+          <div style="padding: 20px; border-radius: 22px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); backdrop-filter: blur(24px);">
+            <div style="font-size: 13px; color: #5C5C61;">Downside (P5)</div>
+            <div style="font-size: 40px; font-weight: 700; letter-spacing: -0.03em; margin-top: 6px;">$241k</div>
+          </div>
+          <div style="padding: 20px; border-radius: 22px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); backdrop-filter: blur(24px);">
+            <div style="font-size: 13px; color: #5C5C61;">Upside (P95)</div>
+            <div style="font-size: 40px; font-weight: 700; letter-spacing: -0.03em; margin-top: 6px;">$508k</div>
+          </div>
+        </div>
+
+        <div style="flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 28px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.75); box-shadow: 0 12px 40px rgba(31,38,64,0.10); backdrop-filter: blur(30px) saturate(180%);">
+          <div style="display: flex; justify-content: space-between; align-items: baseline;">
+            <h2 style="margin: 0; font-size: 20px; font-weight: 700;">Distribution of total closed</h2>
+            <span style="font-size: 13px; color: #5C5C61;">10,000 trials · seed 42</span>
+          </div>
+          <div role="img" aria-label="Histogram: outcomes cluster around 372 thousand dollars; bars at or above the 400 thousand target are highlighted" style="flex: 1; min-height: 0; display: flex; align-items: flex-end; gap: 6px; padding: 8px 0; border-bottom: 1px solid rgba(0,0,0,0.12); position: relative;">
+            <div style="flex: 1; height: 6%; border-radius: 6px 6px 2px 2px; background: #A9B4C6;"></div>
+            <div style="flex: 1; height: 12%; border-radius: 6px 6px 2px 2px; background: #A9B4C6;"></div>
+            <div style="flex: 1; height: 22%; border-radius: 6px 6px 2px 2px; background: #A9B4C6;"></div>
+            <div style="flex: 1; height: 38%; border-radius: 6px 6px 2px 2px; background: #A9B4C6;"></div>
+            <div style="flex: 1; height: 56%; border-radius: 6px 6px 2px 2px; background: #A9B4C6;"></div>
+            <div style="flex: 1; height: 74%; border-radius: 6px 6px 2px 2px; background: #A9B4C6;"></div>
+            <div style="flex: 1; height: 90%; border-radius: 6px 6px 2px 2px; background: #A9B4C6;"></div>
+            <div style="flex: 1; height: 98%; border-radius: 6px 6px 2px 2px; background: #A9B4C6;"></div>
+            <div style="flex: 1; height: 88%; border-radius: 6px 6px 2px 2px; background: #0A84FF;"></div>
+            <div style="flex: 1; height: 70%; border-radius: 6px 6px 2px 2px; background: #0A84FF;"></div>
+            <div style="flex: 1; height: 50%; border-radius: 6px 6px 2px 2px; background: #0A84FF;"></div>
+            <div style="flex: 1; height: 32%; border-radius: 6px 6px 2px 2px; background: #0A84FF;"></div>
+            <div style="flex: 1; height: 18%; border-radius: 6px 6px 2px 2px; background: #0A84FF;"></div>
+            <div style="flex: 1; height: 9%; border-radius: 6px 6px 2px 2px; background: #0A84FF;"></div>
+            <div style="flex: 1; height: 4%; border-radius: 6px 6px 2px 2px; background: #0A84FF;"></div>
+          </div>
+          <div style="display: flex; justify-content: space-between; font-size: 12px; color: #5C5C61;"><span>$180k</span><span>$300k</span><span>$400k target</span><span>$560k</span></div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;">
+          <div style="padding: 20px; border-radius: 22px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); backdrop-filter: blur(24px); display: flex; flex-direction: column; gap: 10px;">
+            <h3 style="margin: 0; font-size: 15px; font-weight: 600;">What drives the result</h3>
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 13px;"><span style="width: 130px;">Litware platform</span><div style="height: 10px; width: 62%; border-radius: 5px; background: #5E5CE6;"></div></div>
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 13px;"><span style="width: 130px;">Contoso expansion</span><div style="height: 10px; width: 44%; border-radius: 5px; background: #5E5CE6;"></div></div>
+            <div style="display: flex; align-items: center; gap: 10px; font-size: 13px;"><span style="width: 130px;">Northwind renewal</span><div style="height: 10px; width: 21%; border-radius: 5px; background: #5E5CE6;"></div></div>
+          </div>
+          <div style="padding: 20px; border-radius: 22px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); backdrop-filter: blur(24px); display: flex; flex-direction: column; gap: 8px;">
+            <h3 style="margin: 0; font-size: 15px; font-weight: 600;">In plain English</h3>
+            <p style="margin: 0; font-size: 14px; line-height: 1.55; color: #3A3A3E;">You have roughly a 2-in-5 chance of closing more than $400k. Whether Litware closes matters more than anything else in the pipeline.</p>
+            <button style="align-self: flex-start; height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(0,0,0,0.1); background: rgba(255,255,255,0.8); font: 500 13px Inter, sans-serif; color: #1D1D1F;">Download results CSV</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1024}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

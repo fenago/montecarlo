@@ -1,0 +1,42 @@
+# Skills catalogue
+
+Owner: meta-agent · Last updated: 2026-11-29 · Generated from `.claude/skills/*/SKILL.md`
+
+| Skill | Used by | What it's for |
+|---|---|---|
+| `accessibility-audit` | ux-designer | Audit UI for WCAG 2.2 AA including glass-specific risks (contrast over blur, reduced transparency/motion). Use before release and on every new component. |
+| `agent-audit` | meta-agent | Audit the agent team for overlap, missing skills, over-broad tools and weak descriptions. Use periodically or when delegation goes to the wrong agent. |
+| `architecture-decision-record` | architect | Write a short ADR in docs/architecture/adr for any significant technical decision. Use when choosing a library, a boundary, or a data flow. |
+| `claude-design-mockup` | ui-designer | Create or revise screen mockups on a Claude Design canvas (the Design artifact type) before implementation. Use when a new screen or a visual change needs sign-off. |
+| `claude-structured-proposal` | ai-model-proposer | Call Claude from a Netlify Function to propose a ModelSpec as validated structured output. Use when building or changing /api/propose-model. |
+| `column-profiling` | data-engineer | Profile each column (type, stats, role hints) so a model can be proposed from field structure. Use after ingestion and before proposing. |
+| `create-agent` | meta-agent | Create a new Claude Code subagent file in .claude/agents with correct frontmatter, least-privilege tools and preloaded skills. Use when the team needs a new specialist. |
+| `create-skill` | meta-agent | Create a new skill folder with SKILL.md (frontmatter + instructions + optional scripts/references). Use when an agent needs reusable know-how. |
+| `data-ingestion` | data-engineer | Parse CSV, Excel and JSON files in the browser into a clean Dataset with numeric cleaning. Use when reading user uploads or samples. |
+| `data-visualization` | frontend-engineer, ui-designer | Specify and build charts for simulation results — histogram, percentile tiles, tornado sensitivity, convergence. Use for any chart. |
+| `delegate-task` | orchestrator | Write a self-contained brief for a specialist subagent. Use every time the orchestrator hands work to another agent. |
+| `distribution-fitting` | monte-carlo-statistician | Choose and fit a default probability distribution to a column of data. Use when turning historical values into a random input. |
+| `docs-maintenance` | research-librarian | Keep the docs/ folder organised and indexed. Use after any change that affects architecture, UX, design, agents or research. |
+| `dynamic-controls` | frontend-engineer | Generate sliders, number inputs, selects and toggles automatically from ModelSpec.parameters with sensible defaults. Use when building the controls step. |
+| `e2e-browser-check` | qa-engineer | Drive the built app in Chromium with Playwright through the full flow on each sample dataset. Use to verify UI changes end to end. |
+| `glass-design-system` | ui-designer | Apple-inspired glassmorphism design tokens and rules for Monte Carlo Studio. Use when styling anything. |
+| `integration-review` | orchestrator | Integrate and verify specialist output — read diffs, run typecheck/tests/build, route failures back. Use after each wave of delegated work. |
+| `model-spec-contract` | ai-model-proposer, architect | The ModelSpec JSON contract shared by the heuristic proposer, Claude and the simulation engine. Use whenever producing, validating or changing a model specification. |
+| `model-templates` | monte-carlo-statistician | The library of Monte Carlo model families the proposer chooses from and how each maps to columns. Use when proposing or extending model types. |
+| `monte-carlo-simulation` | monte-carlo-statistician | Implement and run the Monte Carlo engine — seeded RNG, samplers, trial loop, summary statistics. Use when writing or debugging simulation code. |
+| `netlify-deploy` | devops-engineer | Configure and deploy the Vite SPA and Functions to Netlify. Use for netlify.toml, functions, env vars and deploys. |
+| `netlify-supabase-architecture` | architect | Reference architecture for a Vite SPA on Netlify with Functions, and a Supabase phase 2 behind a Repository seam. Use when placing new code or planning persistence. |
+| `orchestrate-build` | orchestrator | Plan a Monte Carlo Studio change as tasks owned by specialist agents, with dependencies and a verification step. Use at the start of any multi-agent request. |
+| `plain-language-copy` | ux-designer | Write microcopy and model explanations a non-statistician understands. Use for every user-facing string. |
+| `question-to-model` | ai-model-proposer | Turn a natural-language question plus column profiles into a ModelSpec deterministically (no LLM). Use for the offline/heuristic proposer and as the Claude fallback. |
+| `react-glass-components` | frontend-engineer | Reusable React components implementing the glass design system (GlassPanel, Button, Pill, Stepper, MetricTile, Field). Use when building UI. |
+| `release-checklist` | qa-engineer | Pre-deploy checklist for Monte Carlo Studio. Use before every Netlify deploy. |
+| `research-and-cite` | research-librarian | Research a question with primary sources and write findings with citations and dates. Use for methodology, tooling or product research. |
+| `sample-datasets` | data-engineer | The four bundled sample datasets, their shapes and the question each demonstrates. Use when adding, changing or testing samples. |
+| `secrets-hygiene` | devops-engineer | Keep API keys and credentials out of the repo, the client bundle and logs. Use whenever env vars or keys are involved. |
+| `sensitivity-analysis` | monte-carlo-statistician | Compute and explain which inputs drive the simulated output (rank correlation / tornado). Use after a run to build the 'what drives the result' panel. |
+| `supabase-integration` | devops-engineer | Phase-2 plan and patterns for adding Supabase (auth, Postgres with RLS, storage) behind the Repository interface. Use only when the orchestrator green-lights persistence. |
+| `usability-heuristics` | ux-designer | Review a screen against Nielsen's 10 heuristics and Apple HIG principles; produce prioritized findings. Use to review UI before it ships. |
+| `ux-flow-design` | ux-designer | Design user journeys and screen flows for Monte Carlo Studio, using progressive disclosure and one decision per step. Use before building any new screen or step. |
+| `vitest-testing` | qa-engineer | Write fast unit and statistical tests with Vitest for engine, data and proposer code. Use for any new pure function. |
+| `web-worker-simulation` | frontend-engineer | Run simulations in a Web Worker with progress and cancellation, using Vite's worker import. Use when wiring the Run button. |
