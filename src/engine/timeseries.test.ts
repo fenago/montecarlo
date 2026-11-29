@@ -103,6 +103,9 @@ describe("periodsPerYear / flowOrStock", () => {
     expect(flowOrStock("arrivals", "")).toBe("flow"); // not "arr"
     expect(flowOrStock("stockouts", "")).toBe("flow");
     expect(flowOrStock("users", "how many users at the end of next year")).toBe("stock");
+    // contract.md §7.8: "by the end of" is a flow (the horizon), only a stock column word makes it a stock
+    expect(flowOrStock("revenue", "revenue by the end of March")).toBe("flow");
+    expect(flowOrStock("cash_balance", "cash balance by the end of March")).toBe("stock");
   });
 });
 

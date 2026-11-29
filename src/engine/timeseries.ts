@@ -305,11 +305,12 @@ function tokens(name: string): string[] {
 /**
  * "stock" (aggregate with `last`) when the column name contains a stock word (balance, headcount, inventory, stock,
  * level, subscribers, ARR, MRR, cash; matched as whole tokens so "arrivals" or "stockouts" don't count) or the question
- * asks for a value "at the end of" a period; otherwise "flow" (aggregate with `sum`).
+ * asks for a value "at the end of" a period; otherwise "flow" (aggregate with `sum`). "By the end of" is a flow, like
+ * "by March": "by" sets the horizon, not the aggregation (contract.md §7.8).
  */
 export function flowOrStock(column: string, question: string): "flow" | "stock" {
   if (tokens(column).some((t) => STOCK_TOKENS.has(t))) return "stock";
-  if (/\b(at the end of|end-of-|by the end of|closing|ending)\b/i.test(question)) return "stock";
+  if (/\b(at the end of|end-of-|closing|ending)\b/i.test(question)) return "stock";
   return "flow";
 }
 
