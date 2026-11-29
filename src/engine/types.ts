@@ -79,9 +79,16 @@ export interface ColumnProfile {
   robustOutliers?: number;
   /** Probability-like columns: how many values read as fractions [0,1], percents (1,100] and invalid (§2.3). */
   scaleMix?: { fractions: number; percents: number; invalid: number };
-  /** Date / period columns: detected grain and whether the spacing is regular (no gaps). */
+  /**
+   * Date / period columns: detected grain and whether the spacing is regular (no gaps).
+   * `granularity: "irregular"` means "no calendar grain detected"; it is NOT a verdict on spacing. Spacing is `regular`.
+   * A period-index column (1, 2, 3 …) is `granularity: "irregular", regular: true, calendar: false` (contract decision
+   * 2026-11-29): evenly spaced, unit unknown, so the grain is asked for or assumed and stated.
+   */
   granularity?: Granularity;
   regular?: boolean;
+  /** false = the column is a period index (plain numbers), not dates. Absent = dates or not a time column. */
+  calendar?: boolean;
   /** Unit chosen by the user (ColumnSetting) or inferred; the proposer uses it for inputs and the output. */
   unit?: Unit;
 }
@@ -128,7 +135,12 @@ export type ContextHint =
   | { kind: "bias"; column?: string; factor: number } // "our estimates run 20% optimistic" → 1.2
   | { kind: "meaning"; column?: string; value: BoundsMeaning | "flow" | "stock" | "missing-is-zero" }
   | { kind: "asOf"; date: string }
-  | { kind: "recency"; halfLifePeriods?: number }; // "recent data matters most" (phase 2: recorded, engine gives info only)
+  | { kind: "recency"; halfLifePeriods?: number } // "recent data matters most" (phase 2: recorded, engine gives info only)
+  /**
+   * "Amounts are in USD", "durations are in days". column absent = every amount-like (currency/number) column and the
+   * output. Precedence: the user's ColumnSetting.unit/currencySymbol > this hint > the profile's inferred unit.
+   */
+  | { kind: "unit"; column?: string; unit: Unit; currencySymbol?: string };
 
 /** A hint plus where it came from and what happened to it. This is also one "We'll use this" line. */
 export type HintEntry = ContextHint & {
@@ -199,12 +211,8 @@ export interface Truncate {
   upper?: number;
 }
 
-/**
- * v2-shim: `Distribution` keeps the v1 members (now with the optional v2 fields) because spec.ts, ui/dist.ts and
- * distributions.ts switch exhaustively on it. Wave-1 modules (fit, quantile/cdf, timeseries) use `DistributionV2`.
- * Contract flip (start of wave 2, architect): `Distribution` becomes `DistributionV2` and every switch site gets its case.
- */
-export type Distribution =
+/** v1 families (with the optional v2 fields). Contract flip (wave 2): `Distribution` now includes gamma and studentT. */
+export type DistributionV1 =
   | {
       type: "normal";
       mean: number;
@@ -224,11 +232,14 @@ export type Distribution =
 export type GammaDist = { type: "gamma"; shape: number; scale: number; truncate?: Truncate };
 /** Student-t predictive for small n: mean + scale·T_df. logScale: the t is on ln x and exponentiated (positive data). */
 export type StudentTDist = { type: "studentT"; mean: number; scale: number; df: number; logScale?: boolean; truncate?: Truncate };
-/** The full v2 family set. */
-export type DistributionV2 = Distribution | GammaDist | StudentTDist;
+/** The full v2 family set (contract flip, start of wave 2). */
+export type Distribution = DistributionV1 | GammaDist | StudentTDist;
+/** v2-shim alias, folded in wave 4. */
+export type DistributionV2 = Distribution;
 
-export type DistributionType = Distribution["type"]; // v2-shim: = DistributionV2["type"] after the contract flip
-export type DistributionTypeV2 = DistributionV2["type"];
+export type DistributionType = Distribution["type"];
+/** v2-shim alias, folded in wave 4. */
+export type DistributionTypeV2 = DistributionType;
 /** Families the fitter can be pinned to ("Distribution per input" knob). */
 export type FitFamily = Exclude<DistributionTypeV2, "constant"> | "empirical-smooth";
 
@@ -292,10 +303,10 @@ export interface RowsModel {
   amountNoise?: { cv: number; discount: number; source: "data" | "assumed" };
   probabilityCalibration?: "as-recorded" | "stage-history";
   /**
-   * @deprecated v1. v2-shim: still required because spec.ts reads it; migrateSpec → amountNoise {cv, discount 0,
-   * source "assumed"} and CanonicalSpec omits it. Becomes optional in wave 2, deleted in wave 4.
+   * @deprecated v1. v2-shim: optional since the wave-2 contract flip; migrateSpec → amountNoise {cv, discount 0,
+   * source "assumed"} and CanonicalSpec omits it. Deleted in wave 4.
    */
-  amountCv: number;
+  amountCv?: number;
 }
 
 export interface VariableInput {
@@ -363,13 +374,10 @@ export interface CompoundModel {
   dependence?: Dependence; // lead time vs demand (rare)
 }
 
-/**
- * v2-shim: `compound` is not yet in ModelDef because v1 switch sites (spec.ts validateSpec/defaultParameters,
- * simulate.ts, ui/ProposalCard.tsx) treat "not rows" as variables. Contract flip (start of wave 2, architect):
- * ModelDef becomes ModelDefV2, together with the Distribution flip.
- */
-export type ModelDef = RowsModel | VariablesModel;
-export type ModelDefV2 = RowsModel | VariablesModel | CompoundModel;
+/** Contract flip (start of wave 2): ModelDef includes the compound kind (ADR 0005). */
+export type ModelDef = RowsModel | VariablesModel | CompoundModel;
+/** v2-shim alias, folded in wave 4. */
+export type ModelDefV2 = ModelDef;
 
 /** A UI knob bound to a scalar field of the spec via a dot path, e.g. "model.dependence.strength", "prep.outliers". */
 export interface ParameterDef {
@@ -436,7 +444,8 @@ export interface PrepReport {
   excluded: {
     row: number;
     column?: string; // absent = whole row
-    reason: "missing" | "duplicate" | "outlier" | "invalid" | "hint" | "window" | "user";
+    /** aggregated: a duplicate period of a series, folded into the first row for that period (see changed). */
+    reason: "missing" | "duplicate" | "outlier" | "invalid" | "hint" | "window" | "user" | "aggregated";
     expectedImpact?: number; // rows models: expected value removed
   }[];
   changed: {
@@ -444,7 +453,17 @@ export interface PrepReport {
     column: string;
     from: CellValue;
     to: number;
-    reason: "imputed-median" | "imputed-group-median" | "interpolated" | "capped" | "rescaled" | "adjusted" | "swapped" | "zero";
+    /** aggregated: the first row of a duplicated period now holds the period total (flow) or the last value (stock). */
+    reason:
+      | "imputed-median"
+      | "imputed-group-median"
+      | "interpolated"
+      | "capped"
+      | "rescaled"
+      | "adjusted"
+      | "swapped"
+      | "zero"
+      | "aggregated";
     hint?: string; // HintEntry.id when a hint caused it
   }[];
   outliers: { row: number; column: string; value: number; z: number; extreme: boolean; action: OutlierRule }[];
@@ -452,6 +471,9 @@ export interface PrepReport {
   discrete: string[];
   timeColumn?: string;
   granularity?: Granularity;
+  /** Spacing of the time column after prep (same meaning as ColumnProfile.regular / calendar). */
+  regular?: boolean;
+  calendar?: boolean;
 }
 
 /** Time-series structure chosen for one series (display + validation). */
@@ -481,6 +503,8 @@ export interface FitReport {
   aicc?: Partial<Record<FitFamily, number>>;
   gof: { ad?: number; ks?: number; p?: number; verdict: FitVerdict };
   paramUncertainty: boolean;
+  /** Draw and round to integers: a discrete input with a parametric fit (the proposer copies it to VariableInput.round). */
+  round?: boolean;
   alternatives: { dist: DistributionV2; verdict: FitVerdict; deltaAicc?: number }[]; // the next 2, best first
   histogram?: { edges: number[]; counts: number[] }; // the data, for the sparkline
   series?: SeriesSummary; // time-series inputs

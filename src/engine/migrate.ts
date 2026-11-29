@@ -79,7 +79,7 @@ function migrateRows(m: RowsModel): CanonicalModel {
     dependence: m.dependence ?? { method: "independent", source: "default" },
     boundsMeaning: m.boundsMeaning ?? "absolute",
     estimateBias: m.estimateBias ?? 1,
-    amountNoise: m.amountNoise ?? { cv: Number.isFinite(amountCv) && amountCv > 0 ? amountCv : 0, discount: 0, source: "assumed" },
+    amountNoise: m.amountNoise ?? { cv: amountCv !== undefined && Number.isFinite(amountCv) && amountCv > 0 ? amountCv : 0, discount: 0, source: "assumed" },
   };
 }
 

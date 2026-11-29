@@ -245,7 +245,7 @@ function prepareRows(m: RowsModel, ds: Dataset): PreparedRow[] {
 
 function runRows(m: RowsModel, ds: Dataset, trials: number, rng: Rng, onProgress?: ProgressFn) {
   const rows = prepareRows(m, ds);
-  const cv = Number.isFinite(m.amountCv) && m.amountCv > 0 ? m.amountCv : 0;
+  const cv = m.amountCv !== undefined && Number.isFinite(m.amountCv) && m.amountCv > 0 ? m.amountCv : 0;
   const pert = m.threePointShape !== "triangular";
 
   // Track the rows with the largest |expected contribution| for sensitivity.
@@ -375,6 +375,8 @@ function runVariables(m: VariablesModel, ds: Dataset, trials: number, rng: Rng, 
 
 export function simulate(spec: ModelSpec, dataset: Dataset, onProgress?: ProgressFn): SimulationResult {
   const start = typeof performance !== "undefined" ? performance.now() : Date.now();
+  // Contract flip: the compound kind (ADR 0005) is implemented by the statistician in wave 2.
+  if (spec.model.kind === "compound") throw new Error("Compound (lead-time demand) models are not yet supported.");
   const trials = clampTrials(spec.trials);
   const rng = createRng(Number.isFinite(spec.seed) ? spec.seed : 1);
   const run = spec.model.kind === "rows" ? runRows(spec.model, dataset, trials, rng, onProgress) : runVariables(spec.model, dataset, trials, rng, onProgress);

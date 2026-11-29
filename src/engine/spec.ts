@@ -22,6 +22,7 @@ export const TemplateIdSchema = z.enum([
 ]);
 
 const finite = z.number().finite();
+const TruncateSchema = z.strictObject({ lower: finite.optional(), upper: finite.optional() });
 
 export const DistributionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("normal"), mean: finite, sd: finite, truncateAtZero: z.boolean().optional() }),
@@ -31,6 +32,16 @@ export const DistributionSchema = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("uniform"), min: finite, max: finite }),
   z.strictObject({ type: z.literal("empirical"), column: z.string().min(1) }),
   z.strictObject({ type: z.literal("constant"), value: finite }),
+  // Contract flip (wave 2, architect): minimal v2 families; ai-model-proposer completes the v2 schemas in wave 2.
+  z.strictObject({ type: z.literal("gamma"), shape: finite, scale: finite, truncate: TruncateSchema.optional() }),
+  z.strictObject({
+    type: z.literal("studentT"),
+    mean: finite,
+    scale: finite,
+    df: finite,
+    logScale: z.boolean().optional(),
+    truncate: TruncateSchema.optional(),
+  }),
 ]);
 
 export const RowsModelSchema = z.strictObject({
@@ -42,7 +53,7 @@ export const RowsModelSchema = z.strictObject({
   modeColumn: z.string().min(1).optional(),
   highColumn: z.string().min(1).optional(),
   threePointShape: z.enum(["pert", "triangular"]),
-  amountCv: finite,
+  amountCv: finite.optional(), // @deprecated v1 (optional since the contract flip; deleted in wave 4)
   probabilityMultiplier: finite,
 });
 
@@ -291,6 +302,13 @@ function checkDistribution(d: z.infer<typeof DistributionSchema>, where: string,
       break;
     case "constant":
       break;
+    case "gamma":
+      if (!(d.shape > 0) || !(d.scale > 0)) errors.push(`${where}: a gamma needs a positive shape and scale.`);
+      break;
+    case "studentT":
+      if (!(d.scale > 0)) errors.push(`${where}: scale must be > 0.`);
+      if (!(d.df > 0)) errors.push(`${where}: df must be > 0.`);
+      break;
   }
 }
 
@@ -334,9 +352,12 @@ export function validateSpec(
     if (triple !== 0 && triple !== 3) errors.push("model: low, mode and high columns must be set together.");
     if (triple === 0 && m.amountColumn === undefined)
       errors.push("model: a rows model needs an amount column or a low/mode/high triple.");
-    if (m.amountCv < 0 || m.amountCv > 5) errors.push("model.amountCv: must be between 0 and 5.");
+    if (m.amountCv !== undefined && (m.amountCv < 0 || m.amountCv > 5)) errors.push("model.amountCv: must be between 0 and 5.");
     if (m.probabilityMultiplier < 0 || m.probabilityMultiplier > 10)
       errors.push("model.probabilityMultiplier: must be between 0 and 10.");
+  } else if (m.kind === "compound") {
+    // Contract flip: unreachable while ModelDefSchema has no compound member; ai-model-proposer implements it in wave 2.
+    throw new Error("validateSpec: compound models are not yet supported.");
   } else {
     const ids = new Set<string>();
     m.inputs.forEach((inp, i) => {
@@ -453,6 +474,9 @@ export function defaultParameters(spec: ModelSpec): ParameterDef[] {
         ],
       });
     }
+  } else if (m.kind === "compound") {
+    // Contract flip: ai-model-proposer implements the compound knobs (§10) in wave 2.
+    throw new Error("defaultParameters: compound models are not yet supported.");
   } else {
     if (spec.template === "period-projection") {
       params.push({

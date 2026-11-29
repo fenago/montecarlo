@@ -2,6 +2,17 @@
 
 Owner: architect · Date: 2026-11-29 · Contract: [`contract.md`](contract.md) · Decisions: [ADR 0004](adr/0004-robust-modeling-v2.md), [ADR 0005](adr/0005-compound-model-kind.md) · Method: `docs/research/robust-modeling.md` (§, KAT ids) · UX: `docs/ux/data-context.md`, `docs/ux/journeys.md` criteria 26–44
 
+## Status (2026-11-29)
+| Step | State |
+|---|---|
+| Wave 0: contract | **done** |
+| Wave 1: building blocks | **done** (committed; typecheck + 460 tests green) |
+| Contract flip | **done** (uncommitted change by the architect; typecheck + tests green). Wave-1 owners' contract questions decided in [`contract.md` §7](contract.md#7-contract-decisions-at-the-wave-2-start-2026-11-29-architect) and [ADR 0006](adr/0006-period-index-time-axis.md). |
+| Wave 2: engine on v2 | **next** |
+| Waves 3–4, acceptance gate | pending |
+
+Statistician's wave-1 rule and tolerance changes (`docs/research/robust-modeling.md` §13.1: the lognormal/gamma AICc tie rule, the bimodality guard, Besag–Clifford GOF stopping, log-t only for non-negative quantities, the horizon overhang rule, the log-linear convexity guard, the sequential seasonal F-test, KAT-4.4a checked over replications, KAT-4.5's conditional variance, the empirical bank error, the new normCdf) are **acknowledged** by the architect and are the method of record. Acceptance gate 1 still requires the final §13 note to list every tolerance changed in waves 2–3.
+
 ## Decided defaults (confirmed by Dr. Lee, 2026-11-29)
 1. **Three-point bounds are read as P5/P95 by default** (`boundsMeaning: "p5-p95"`). The user can switch to hard min/max (`"absolute"`) or P10/P90. Stated as an assumption: *"We read your optimistic/pessimistic as 'only 1 in 20 tasks beats these'…"*.
 2. **Small default correlation:** ρ = **0.15** for weighted pipelines, **0.3** for three-point and uncertain-amount roll-ups (`V2_DEFAULTS.correlation`). It is stated as an assumption and has a slider. The results show a stress band at independent (ρ = 0) and strongly linked (ρ = 0.5).
@@ -17,14 +28,14 @@ These are not open questions any more. Proposers read them from `src/engine/migr
 
 ---
 
-## Wave 0: contract (architect, done in this change)
+## Wave 0: contract (architect) — done
 | File | Content |
 |---|---|
 | `src/engine/types.ts` | v2 types with the `v2-shim`s (contract.md §4) |
 | `src/engine/migrate.ts` + `migrate.test.ts` | `migrateSpec`, `V2_DEFAULTS`, `defaultPrep`, `defaultTimePrefs` |
 | `docs/architecture/contract.md`, `adr/0004`, `adr/0005`, this plan, `overview.md` | |
 
-## Wave 1: pure building blocks (all four in parallel; no shared files)
+## Wave 1: pure building blocks (all four in parallel; no shared files) — done
 | Owner | Files | Deliverable | Known-answer tests |
 |---|---|---|---|
 | **statistician** | `src/engine/distributions.ts` | `quantile`, `cdf`, `normQuantile`, `sampleTruncatedNormal`, gamma / studentT / smoothed-empirical / discrete-empirical sampling on `DistributionV2` (the v1 `Distribution` switch stays exhaustive until the flip) | KAT-3.4 (N(1,1) truncated at 0: mean 1.2876 ± 0.006, no zeros) · KAT-5.2c (`quantile(cdf(x)) = x`, 1e−6, every family) · 50k-draw mean and variance test for every new sampler |
@@ -35,13 +46,17 @@ These are not open questions any more. Proposers read them from `src/engine/migr
 | **ai-model-proposer** | `src/engine/hints.ts` (new), `src/engine/critic.ts` (new) | `CHIPS`, `chipHint`, `interpretNotes`, `resolveHints`; `critique` for every check that needs only spec, prep and fits (C-01…C-25, C-27–C-29, C-31), against fixture reports | §11 table: each example sentence → its hint · chip toggle round-trip · a hint for a missing column → `applied: false` + `note` · critic: one positive and one negative fixture per check · clean samples raise no fix-severity findings except C-25 on uncertain-amount |
 | **frontend-engineer** | new `src/ui/ColumnsPanel.tsx`, `ContextPanel.tsx`, `PrepPanel.tsx`, `QualityCard.tsx`, `ChecksList.tsx`, `FitsPanel.tsx`, `BehavePanel.tsx` | Presentational components on the v2 types with fixture props, not yet wired into `App.tsx`. Copy from `docs/ux/copy.md`, look from ui-designer. | Component tests where they exist. Keyboard and a11y per `accessibility.md` §11. |
 
-## Contract flip (architect, at the start of wave 2; one commit, after the sports work has landed)
+## Contract flip (architect, at the start of wave 2; one commit, after the sports work has landed) — done 2026-11-29
 - `Distribution := DistributionV2`, `DistributionType := DistributionTypeV2`, `ModelDef := ModelDefV2`. `RowsModel.amountCv` becomes optional.
 - To keep typecheck green, the same commit adds minimal branches, with the owners' review:
   - gamma and studentT cases in `spec.ts#DistributionSchema` and `ui/dist.ts` labels;
   - a `compound` branch that throws "not yet supported" in `simulate.ts`, `spec.ts#validateSpec/defaultParameters` and `ui/ProposalCard.tsx`.
 
   Wave 2 replaces each of these with the real implementation.
+
+  As landed: `DistributionV1` names the v1 members; `DistributionV2`, `DistributionTypeV2`, `ModelDefV2` are aliases until wave 4. `spec.ts#RowsModelSchema.amountCv` is optional; `checkDistribution` has gamma/studentT cases. `ui/dist.ts` has gamma/studentT labels, params, moments and conversion (placeholder copy for ux-designer). `ui/ProposalCard.tsx` shows "2 (daily demand and lead time)" for compound instead of throwing, so a wave-2 compound proposal can't crash the page before wave 3. `migrate.ts` and `simulate.ts` guard the now-optional `amountCv`.
+
+  Contract additions in the same change (contract.md §7, all optional): `FitReport.round`; `ColumnProfile.calendar`, `PrepReport.regular/calendar`, `detectGranularity → calendar` (ADR 0006: C-13 fires only on `regular === false`); hint kind `unit`; PrepReport reason `aggregated`; `PrepUse.roles` and the `SeriesFit` fields accepted.
 
 ## Wave 2: the engine on v2 (three owners in parallel)
 | Owner | Files | Deliverable | Known-answer tests |

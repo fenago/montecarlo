@@ -8,6 +8,9 @@ export const DIST_LABELS: Record<DistributionType, string> = {
   uniform: "Anything in a range (Uniform)",
   empirical: "Replay your history (Historical)",
   constant: "Fixed (no uncertainty)",
+  // Contract flip (architect): minimal labels; frontend-engineer / ux-designer own the final copy in wave 2.
+  gamma: "Skewed, never negative (Gamma)",
+  studentT: "Bell curve with wider tails, for little data (Student-t)",
 };
 
 export const DIST_HELP: Record<DistributionType, string> = {
@@ -18,6 +21,8 @@ export const DIST_HELP: Record<DistributionType, string> = {
   uniform: "Every value between low and high is equally likely. Use when you only know the limits.",
   empirical: "Picks real values from your column at random. No shape is assumed; the future looks like your past.",
   constant: "Uses one value every time. Use for things you know for sure.",
+  gamma: "Usually modest, sometimes larger, never below zero. A lighter tail than Lognormal.",
+  studentT: "Like a bell curve, but allows for bigger surprises because there is little data to go on.",
 };
 
 export interface ParamDef {
@@ -54,6 +59,17 @@ export function paramsFor(type: DistributionType): ParamDef[] {
       return [{ key: "value", label: "Fixed value", help: "Used in every simulated future." }];
     case "empirical":
       return [];
+    case "gamma":
+      return [
+        { key: "shape", label: "Shape", help: "Small values give a long tail; large values look like a bell curve." },
+        { key: "scale", label: "Scale", help: "Stretches the curve. The average is shape × scale." },
+      ];
+    case "studentT":
+      return [
+        { key: "mean", label: "Typical value", help: "The middle of the curve." },
+        { key: "scale", label: "Spread", help: "How far values typically land from the typical value." },
+        { key: "df", label: "Tail weight", help: "Lower numbers mean bigger surprises are more likely." },
+      ];
   }
 }
 
@@ -81,6 +97,18 @@ function moments(d: Distribution, input: VariableInput, profiles: ColumnProfile[
       const n = profiles.find((p) => p.name === d.column)?.numeric;
       if (n) return { center: n.mean, sd: n.sd, lo: n.p5, hi: n.p95 };
       return { center: (input.range.min + input.range.max) / 2, sd: span / 6, lo: input.range.min, hi: input.range.max };
+    }
+    case "gamma": {
+      const mean = d.shape * d.scale;
+      const sd = Math.sqrt(d.shape) * d.scale;
+      return { center: mean, sd, lo: Math.max(0, mean - 2 * sd), hi: mean + 2 * sd };
+    }
+    case "studentT": {
+      // Display moments only (logScale is approximated on the natural scale); wave 2 replaces this with quantile().
+      const sd = d.df > 2 ? d.scale * Math.sqrt(d.df / (d.df - 2)) : d.scale * 2;
+      const center = d.logScale ? Math.exp(d.mean) : d.mean;
+      const s = d.logScale ? center * sd : sd;
+      return { center, sd: s, lo: center - 2 * s, hi: center + 2 * s };
     }
   }
 }
@@ -111,6 +139,13 @@ export function convertDist(input: VariableInput, to: DistributionType, profiles
       return { type: "constant", value: r(m.center) };
     case "empirical":
       return { type: "empirical", column: input.column ?? "" };
+    case "gamma": {
+      const mean = Math.max(m.center, 1e-6);
+      const shape = (mean / sd) ** 2;
+      return { type: "gamma", shape: r(shape), scale: r(mean / shape) };
+    }
+    case "studentT":
+      return { type: "studentT", mean: r(m.center), scale: r(sd), df: 5 };
   }
 }
 

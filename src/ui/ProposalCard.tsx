@@ -41,7 +41,9 @@ export function ProposalCard({
   const nInputs =
     m.kind === "variables"
       ? `${m.inputs.length}`
-      : `${(m.probabilityColumn ? 1 : 0) + (m.lowColumn || m.amountColumn ? 1 : 0)} per row`;
+      : m.kind === "compound"
+        ? "2 (daily demand and lead time)" // contract flip; frontend-engineer finalises in wave 3
+        : `${(m.probabilityColumn ? 1 : 0) + (m.lowColumn || m.amountColumn ? 1 : 0)} per row`;
   const t = spec.target;
   const answers = t
     ? spec.template === "matchup"

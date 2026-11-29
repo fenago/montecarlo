@@ -25,4 +25,5 @@ Owner: architect · Last updated: 2026-11-29
   - [0003 Supabase in phase 2](adr/0003-supabase-phase-2.md)
   - [0004 Contract v2 for robust modelling](adr/0004-robust-modeling-v2.md)
   - [0005 Compound model kind for lead-time demand](adr/0005-compound-model-kind.md)
+  - [0006 Period-index time axis (calendar flag)](adr/0006-period-index-time-axis.md)
 - Phase 2 persistence plan: `supabase-plan.md`.
