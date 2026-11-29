@@ -50,7 +50,7 @@ function propose(text: string, name: string, question: string, opts: { notes?: s
 
 /** The worker's `run` path (worker.ts execRun): migrate → prepareForSpec on the RAW upload → simulate. */
 function run(spec: ModelSpec, raw: Dataset): SimulationResult & { prepared: Dataset } {
-  const canon = migrateSpec({ ...spec, seed: spec.seed + Number(process.env.SEED_OFF ?? 0) });
+  const canon = migrateSpec(spec);
   const { dataset } = prepareForSpec(raw, canon);
   return { ...simulate(canon, dataset), prepared: dataset };
 }
@@ -360,6 +360,35 @@ describe("the other High findings on the samples (WP-2, TP-1, UA-1, PP-3)", () =
     const linked = run(setAtPath(c.spec, "model.timeSeries.trendUncertainty", false), c.raw);
     const apart = run(setAtPath(setAtPath(c.spec, "model.timeSeries.trendUncertainty", false), "model.dependence", { method: "independent", source: "user" }), c.raw);
     expect(apart.stats.sd / linked.stats.sd).toBeGreaterThan(2); // audit: ×5.2 without trend uncertainty
+  });
+});
+
+describe("KAT-11 end to end: a one-off in the notes reaches prep, the notes used and the answer", () => {
+  const NOTE = "Revenue includes a one-off $50k in Sept 2024.";
+  const Q = "Profit over the next 12 months above $400k?";
+  const plain = propose(csv("monthly_financials.csv"), "monthly_financials.csv", Q);
+  const noted = propose(csv("monthly_financials.csv"), "monthly_financials.csv", Q, { notes: NOTE });
+
+  it("the worker's prep moves 2024-09 revenue to 255,800 and clears its outlier flag; the assumption says one-off", () => {
+    const row = plain.raw.rows.findIndex((r) => String(r.month).startsWith("2024-09"));
+    expect(plain.raw.rows[row].revenue).toBe(305_800);
+    const before = prepareForSpec(plain.raw, migrateSpec(plain.spec));
+    const after = prepareForSpec(noted.raw, migrateSpec(noted.spec));
+    expect(before.dataset.rows[row].revenue).toBe(305_800);
+    expect(after.dataset.rows[row].revenue).toBe(255_800);
+    expect(after.report.outliers.some((o) => o.column === "revenue" && o.row === row)).toBe(false);
+    // the hint is listed in notesUsed ("Take $50k off revenue in Sep 2024: it was a one-off.")
+    expect(noted.proposal.notesUsed?.some((a) => /one-off/i.test(a))).toBe(true);
+  });
+
+  // Gap (ai-model-proposer, propose.ts): KAT-11 asks for the one-off in `spec.assumptions` ("every default, hint and
+  // prep action that matters appears here", types.ts). Today it is only in `notesUsed`.
+  it.todo("the adjust hint's text ('one-off') appears in spec.assumptions");
+
+  it("removing a past one-off lowers the projected profit (it no longer props up the trend)", () => {
+    const a = run(plain.spec, plain.raw);
+    const b = run(noted.spec, noted.raw);
+    expect(b.stats.mean).toBeLessThan(a.stats.mean);
   });
 });
 

@@ -52,8 +52,8 @@ export function QuestionPanel(p: Props) {
           <Switch checked={p.useClaude} onChange={p.onClaude} label="Use Claude for smarter proposals" />
           <span className="field__hint">
             {p.useClaude
-              ? "On. Sends column summaries and up to 500 rows to Claude."
-              : "Sends column summaries and up to 500 rows to Claude. The rest of your data and the simulation stay in your browser."}
+              ? "On — Claude will see your notes, column summaries and up to 20 rows."
+              : "Sends your question, your notes about the data, your column names and settings, summary numbers (like min, average and max) and up to 20 rows to Claude to suggest a better model. The rest of your data and the simulation stay in your browser."}
           </span>
         </div>
       )}

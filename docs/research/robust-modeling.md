@@ -1,6 +1,6 @@
 # Robust modelling standard (methodology spec for contract v2)
 
-Owner: monte-carlo-statistician · Status: waves 1–2 implemented (wave 1: distributions, fit, timeseries, dependence, expression AST, §13.1; wave 2: simulate v2, validate, §13.2); wave 3 (audit regressions) pending · Date: 2026-11-29
+Owner: monte-carlo-statistician · Status: waves 1–2 implemented (wave 1: distributions, fit, timeseries, dependence, expression AST, §13.1; wave 2: simulate v2, validate, §13.2); wave 3 audit regressions written (`src/engine/pipeline.test.ts`, §13.3), sign-off pending the open items there · Date: 2026-11-29
 Inputs: `docs/research/model-audit.md` (each finding ID is cited where it is fixed) · Skills: `data-preparation`, `distribution-fitting`, `time-series-projection`, `correlation-modeling`, `model-validation`, `model-critic`.
 
 Every model the app proposes or the user edits must pass through this pipeline:
@@ -656,6 +656,16 @@ Implemented in `src/engine/simulate.ts` (v2) and `src/engine/validate.ts`, with 
 - **§8.2:** `probabilityCI` is the Wilson score interval. `converged` is true when there is no target. Auto-trials extend to min(100k, max(N*, 1.1N)) on the same random stream, at most 4 rounds.
 - **§5.3 stress band** runs for every rows model and for copula models. At ρ = 0 the group factor is off too. At ρ = 0.5 the within-group ρ is max(0.5, ρ_w).
 - **Drift precedence (§11):** the `timeSeries.drift` knob applies to every series. A drift hint with a column applies to that column's input. A column-less drift hint applies to the series only when the knob is unset, so a knob the user moved wins. Level hints apply from their `from` period. Dismissed hints, and hints with `applied: false`, are ignored.
+
+### 13.3 Wave 3 audit regressions (statistician, 2026-11-29)
+`src/engine/pipeline.test.ts` runs the app's own chain on the bundled samples: parse → profile → prepare → `proposeModel` → `validateSpec` → `migrateSpec` → `prepareForSpec` → `simulate` (and `validateModel` / the worker's `execAssess`). It covers PP-1 (KAT-4.3d), LT-1 (KAT-6d), WP-1, WP-3 (KAT-2.1, 2.3, 2.4), PP-2, PP-4, TP-2, and the other High findings on the samples (WP-2, TP-1/KAT-5.3b, UA-1, PP-3), plus KAT-11 end to end. Every assertion held on 15 seeds. Measured values, and what differs from the text:
+- **PP-1:** fitted on 2023–24, the 12-month profit has P5–P95 $526k–$990k and P50 $754k. The 2025 actual of 761,800 has PIT 0.52, the same as the audit's trend model.
+- **LT-1:** P(X > 1200) = 8.1% with `block`, and sd 200. At the bundled 900 units, P(X > 900) is 34.5–35.7% across seeds. The audit's 39.2% was from a non-circular block (§13.2), so this check uses [0.30, 0.45].
+- **WP-1:** the 9 Q4 deals have an expected total of **$184,450** (the audit rounded it to $184k), and P(> $400k) = 0.54%.
+- **TP-2:** at ρ = 0, P(≤ 120 d) is 55.75% for absolute bounds (v1: 55.6%) and **20.6%** for `p5-p95`, with a mean of 129.5. The audit's 31.7% (mean 126) came from the common-k widening, which §13.2 replaced because it cannot hit both percentiles. The test checks 20.6% against a normal approximation to the sum of the widened PERTs (±2 pts) and the mean within 4 SE. The shipped default (`p5-p95`, ρ = 0.3) gives 36.3%, against 52.9% for absolute bounds at the same ρ.
+- **KAT-5.3b through the chain:** this runs with 100k trials, because ±0.15 on the mean is only about 1 SE at the proposal's 10k trials.
+- **Seasonality wording:** when the month-of-year F-test has p < 0.05 but AICc rejects the 11 extra factors, the reason now says "borderline … too little history" instead of "too weak". This happens on monthly_financials revenue after the KAT-11 one-off adjustment (p ≈ 0.04).
+- **`flowOrStock`:** "by the end of" is now a flow (contract §7.8).
 
 ## References
 - Anderson, T. W. & Darling, D. A. (1954). A test of goodness of fit. *JASA* 49, 765–769. Stephens, M. A. (1974). EDF statistics for goodness of fit. *JASA* 69, 730–737. D'Agostino & Stephens (1986), *Goodness-of-Fit Techniques*, ch. 4 (modified A*² critical values 0.752 / 1.035).

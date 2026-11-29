@@ -14,13 +14,12 @@ mkdirSync(shots, { recursive: true });
 const PORT = process.env.E2E_PORT ?? "4173";
 const URL_ = `http://localhost:${PORT}/`;
 
-const only = process.env.E2E_SKIP ? new Set(process.env.E2E_SKIP.split(",")) : new Set(); // e.g. E2E_SKIP=inventory_demand
 const samples = [
   { id: "sales_pipeline", chip: "Sales pipeline" },
   { id: "project_estimates", chip: "Project estimates" },
   { id: "monthly_financials", chip: "Monthly financials" },
   { id: "inventory_demand", chip: "Inventory demand" },
-].filter((x) => !only.has(x.id));
+];
 
 const server = spawn(join(root, "node_modules/.bin/vite"), ["preview", "--port", PORT, "--strictPort"], { cwd: root, stdio: "ignore" });
 const stop = () => server.kill("SIGTERM");
@@ -70,6 +69,90 @@ try {
     }
     await page.close();
   }
+  const fail = (msg) => {
+    failed = true;
+    console.error(`  FAIL: ${msg}`);
+  };
+  const watchErrors = (page, list) => {
+    page.on("console", (m) => {
+      if (m.type() === "error" && !/Failed to load resource/.test(m.text())) list.push(m.text());
+    });
+    page.on("pageerror", (e) => list.push(String(e)));
+  };
+
+  // Notes flow: a typed note is echoed under "We'll use this"; changing it after proposing marks the proposal out of date.
+  {
+    const errs = [];
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1024 }, deviceScaleFactor: 1 });
+    watchErrors(page, errs);
+    await page.goto(URL_);
+    await page.getByRole("button", { name: "Monthly financials", exact: true }).click();
+    await page.getByLabel(/Tell us about this data/).fill("Sept 2024 revenue included a one-off $50k");
+    const use = page.locator(".understood");
+    await use.waitFor({ timeout: 5000 });
+    const useText = (await use.textContent()) ?? "";
+    console.log(`notes echo: ${useText}`);
+    if (!/We'll use this/.test(useText) || !/50k/.test(useText)) fail("note not echoed under We'll use this");
+    await page.screenshot({ path: join(shots, "data-step.png"), fullPage: true });
+    await page.getByRole("button", { name: "Propose a model" }).click();
+    await page.getByText(/From your notes:/).waitFor({ timeout: 10000 });
+    await page.locator(".quality .badge").filter({ hasText: /Solid|Usable|Shaky/ }).waitFor({ timeout: 30000 });
+    await page.screenshot({ path: join(shots, "model-quality.png"), fullPage: true });
+    // changing the notes afterwards marks the proposal out of date (not cleared)
+    await page.getByLabel(/Tell us about this data/).fill("Sept 2024 revenue included a one-off $50k. The business is seasonal.");
+    await page.getByText(/You've changed your data settings/).waitFor({ timeout: 5000 });
+    if (!(await page.getByRole("button", { name: /Looks right/ }).isDisabled())) fail("Looks right should wait for Propose again");
+    await page.getByRole("button", { name: "Propose again" }).click();
+    await page.getByRole("button", { name: /Looks right/ }).isEnabled();
+    await page.getByRole("button", { name: /Looks right/ }).click();
+    await page.getByRole("button", { name: "Run simulation" }).click();
+    await page.getByTestId("headline").waitFor({ timeout: 30000 });
+    if (errs.length) fail(`console errors ${errs}`);
+    await page.close();
+  }
+
+  // Check fix + undo: a series with one big value raises "worth fixing"; the fix removes it; Undo brings it back.
+  {
+    const errs = [];
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1024 }, deviceScaleFactor: 1 });
+    watchErrors(page, errs);
+    const csv = ["month,revenue", ...Array.from({ length: 14 }, (_, i) => `${i < 12 ? 2025 : 2026}-${String((i % 12) + 1).padStart(2, "0")}-01,${i === 8 ? 400 : 100 + i * 3 + ((i * 5) % 7) - 3}`)].join("\n");
+    await page.goto(URL_);
+    await page.locator("#file-input").setInputFiles({ name: "spike.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+    await page.locator("#question-input").fill("What will revenue add up to over the next 6 months?");
+    await page.getByRole("button", { name: "Propose a model" }).click();
+    const finding = page.locator(".checks__item").filter({ hasText: /unusual value/ });
+    await finding.waitFor({ timeout: 30000 });
+    await page.screenshot({ path: join(shots, "model-checks.png"), fullPage: true });
+    await finding.getByRole("button", { name: "Leave them out" }).click();
+    await page.locator(".note--toast").filter({ hasText: /done/ }).waitFor({ timeout: 5000 });
+    await page.locator(".checks__item").filter({ hasText: /unusual value/ }).waitFor({ state: "detached", timeout: 30000 });
+    console.log("check fix applied: finding gone");
+    await page.locator(".note--toast").getByRole("button", { name: "Undo" }).click();
+    await page.locator(".checks__item").filter({ hasText: /unusual value/ }).waitFor({ timeout: 30000 });
+    console.log("check fix undone: finding back");
+    // dismiss and bring back
+    await page.locator(".checks__item").filter({ hasText: /unusual value/ }).getByRole("button", { name: /Dismiss this check/ }).click();
+    await page.getByText(/Dismissed checks \(1\)/).click();
+    await page.getByRole("button", { name: "Bring back" }).click();
+    await page.locator(".checks__item").filter({ hasText: /unusual value/ }).waitFor({ timeout: 5000 });
+    if (errs.length) fail(`console errors ${errs}`);
+    await page.close();
+  }
+
+  // Phone: the data step with columns, notes and preparation must not overflow.
+  {
+    const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    await page.goto(URL_);
+    await page.getByRole("button", { name: "Sales pipeline", exact: true }).click();
+    await page.getByLabel(/Tell us about this data/).fill("Each row is a deal. Amounts are in USD.");
+    await page.waitForTimeout(400);
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (overflow > 1) fail(`phone data step overflows by ${overflow}px`);
+    await page.screenshot({ path: join(shots, "data-step-phone.png"), fullPage: true });
+    await page.close();
+  }
+
   // Matchup flow with a mocked /api/cfb (plain `vite preview` has no Netlify functions).
   const teams = [
     { id: "61", name: "Georgia Bulldogs", abbreviation: "UGA", logo: null },

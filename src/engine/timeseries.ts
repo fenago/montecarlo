@@ -737,6 +737,9 @@ export function analyzeSeries(ds: Dataset, timeColumn: string, valueColumn: stri
           seasonFitted = t.map((ti) => seasonalFactors![((ti % m) + m) % m]);
           seasonWhy = `A ${SEASON_WORD[granularity]} pattern is clear (${fmtP(p)}); it is used, shrunk by ${Math.round((1 - shrink) * 100)}% to allow for noise.`;
           if (!seasonality) seasonWhy = `The ${SEASON_WORD[granularity]} pattern is too weak to use (${fmtP(p)}).`;
+        } else if (p < 0.05) {
+          // significant on its own, but the m − 1 extra factors don't pay for themselves in AICc at this n
+          seasonWhy = `The ${SEASON_WORD[granularity]} pattern is borderline (${fmtP(p)}), but too little history to estimate ${m - 1} separate factors, so it isn't used.`;
         } else seasonWhy = `The ${SEASON_WORD[granularity]} pattern is too weak to use (${fmtP(p)}).`;
       }
     }

@@ -8,7 +8,7 @@ import { CRITIC_CHECKS } from "./engine/critic";
 import { setAtPath } from "./engine/spec";
 import { cfbHomeEdge, readCfbMeta } from "./engine/sports/specs";
 import type { Site } from "./engine/sports/types";
-import type { ColumnProfile, ContextChipId, Dataset, ModelSpec, PrepReport } from "./engine/types";
+import type { ColumnProfile, ContextChipId, DataContext, Dataset, ModelSpec, PrepReport } from "./engine/types";
 import { gradeModel } from "./engine/validate";
 import { fetchClaudeEnabled, prepareDataStep, proposeModelSmart } from "./services/proposeModel";
 import { assessModel, CancelledError, runModel, RunError } from "./services/runSimulation";
@@ -17,7 +17,7 @@ import { ColumnsPanel, DataHealth, flagsFor } from "./ui/ColumnsPanel";
 import { Button, Icon, Stepper } from "./ui/components";
 import { ContextPanel } from "./ui/ContextPanel";
 import type { ChipAsk } from "./ui/ContextPanel";
-import { effectiveProfiles, fixCount, fixedColumns, fixNotes } from "./ui/context";
+import { effectiveProfiles, fixCount, fixedColumns, fixNotes, newContext } from "./ui/context";
 import { Controls } from "./ui/Controls";
 import { DataPanel } from "./ui/DataPanel";
 import { FitsPanel } from "./ui/FitsPanel";
@@ -106,14 +106,21 @@ export function App() {
     const id = s.toast.id;
     const t = setTimeout(() => {
       if (stateRef.current.toast?.id === id) dispatch({ type: "patch", patch: { toast: null } });
-    }, s.toast.undo ? 10000 : 4000);
+    }, s.toast.undo || s.toast.undoPatch ? 10000 : 4000);
     return () => clearTimeout(t);
   }, [s.toast?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const propose = useCallback(
-    async (question: string, dataset: Dataset, profiles: ColumnProfile[], matchup?: { teams: { a: string; b: string }; venue: Venue } | null) => {
+    async (
+      question: string,
+      dataset: Dataset,
+      profiles: ColumnProfile[],
+      matchup?: { teams: { a: string; b: string }; venue: Venue } | null,
+      // A dataset loaded in this same event has not reached `stateRef` yet: the caller passes the context it will have.
+      fresh?: { context: DataContext; contextVersion: number },
+    ) => {
       const id = ++reqId.current;
-      const { context, contextVersion } = stateRef.current;
+      const { context, contextVersion } = fresh ?? stateRef.current;
       dispatch({ type: "patch", patch: { proposing: true, proposeError: null } });
       try {
         let proposal = await proposeModelSmart(question, dataset, profiles, { useClaude: stateRef.current.useClaude && stateRef.current.claudeEnabled, context });
@@ -171,7 +178,7 @@ export function App() {
       const q = matchupQuestion(a.name, b.name);
       const profiles = useDataset(ds, null, q, { a: a.name, b: b.name });
       if (!profiles) return stateRef.current.dataError;
-      void propose(q, ds, profiles, { teams: { a: a.name, b: b.name }, venue: stateRef.current.venue });
+      void propose(q, ds, profiles, { teams: { a: a.name, b: b.name }, venue: stateRef.current.venue }, { context: newContext(ds, profiles, stateRef.current.context.notes), contextVersion: stateRef.current.contextVersion + 1 });
       return null;
     } catch (e) {
       dispatch({ type: "patch", patch: { loadingData: null } });
@@ -304,7 +311,7 @@ export function App() {
         if (!(e instanceof CancelledError)) dispatch({ type: "assessFailed" });
       });
     return () => job.cancel();
-  }, [trust, s.spec, s.dataset, s.proposal, showSimulate]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [trust, s.spec, s.dataset, s.proposal, !!showSimulate]); // eslint-disable-line react-hooks/exhaustive-deps
   const allChecks = checksOf(s);
   const activeChecks = allChecks.filter((c) => !s.dismissedChecks.includes(c.key));
   const dismissedChecks = allChecks.filter((c) => s.dismissedChecks.includes(c.key));
@@ -387,6 +394,11 @@ export function App() {
                   onRerun={run}
                   onCopied={() => dispatch({ type: "patch", patch: { toast: { id: Date.now(), message: "Summary copied." } } })}
                   headingId="results-heading"
+                  checks={s.resultChecks}
+                  dismissed={s.dismissedChecks}
+                  onApplyCheck={(key, fix) => dispatch({ type: "applyFix", key, fix })}
+                  onDismissCheck={(key) => dispatch({ type: "dismissCheck", key })}
+                  onRestoreCheck={(key) => dispatch({ type: "restoreCheck", key })}
                 />
               ) : (
                 <section className="results" aria-label="Results">
@@ -421,7 +433,54 @@ export function App() {
                   onSample={onSample}
                   onMatchup={() => dispatch({ type: "patch", patch: { matchupOpen: true, dataError: null } })}
                   headingId="data-heading"
-                />
+                  previewRows={fixes > 0 && !showOriginal && working ? working.rows : undefined}
+                >
+                  {!cfb && (
+                    <>
+                      <DataHealth
+                        flagCount={flagCount}
+                        duplicates={dupCount}
+                        fixesApplied={fixes}
+                        onFixAll={() => dispatch({ type: "fixAll" })}
+                        showingOriginal={showOriginal}
+                        onToggleOriginal={setShowOriginal}
+                      />
+                      <ColumnsPanel
+                        profiles={eff}
+                        settings={s.context.columns}
+                        rows={s.dataset?.rows.length ?? 0}
+                        settled={settled}
+                        fixNotes={{ ...notes, ...mixedNotes }}
+                        onChange={(name, patch) => dispatch({ type: "setColumn", name, patch })}
+                        onFix={(name, fix) => dispatch({ type: "fixColumn", name, fix })}
+                        onUndoFix={(name) => dispatch({ type: "undoFix", name })}
+                      />
+                      <ContextPanel
+                        notesId="notes-input"
+                        notes={s.context.notes}
+                        onNotes={(v) => dispatch({ type: "setNotes", notes: v })}
+                        hints={s.context.hints}
+                        onChip={onChip}
+                        onRemoveHint={(id) => dispatch({ type: "removeHint", id })}
+                        placeholder={PLACEHOLDER[s.sampleId ?? (s.matchupTeams ? "matchup" : "default")] ?? PLACEHOLDER.default}
+                        claudeAvailable={s.claudeEnabled}
+                        ask={ask}
+                        onAsk={(chip, value) => dispatch({ type: "chip", id: chip, on: true, value })}
+                        onCancelAsk={() => dispatch({ type: "askChip", chip: null })}
+                      />
+                      <PrepPanel
+                        prep={s.context.prep}
+                        time={timeShown}
+                        dateColumns={dateCols}
+                        showTime={dateCols.length > 0 || rowIsPeriod}
+                        detected={detected}
+                        onPrep={(patch) => dispatch({ type: "setPrep", patch })}
+                        onTime={(patch) => dispatch({ type: "setTime", patch })}
+                        onReset={() => dispatch({ type: "resetPrep" })}
+                      />
+                    </>
+                  )}
+                </DataPanel>
               )}
               <div className="layout__col">
                 <QuestionPanel
@@ -465,6 +524,24 @@ export function App() {
                     headingId="proposal-heading"
                   />
                 )}
+                {trust && s.proposal && s.dataset && (
+                  <>
+                    <QualityCard report={report} pending={s.quality.status === "idle" || s.quality.status === "running"} failed={s.quality.status === "failed"} />
+                    <ChecksList
+                      findings={activeChecks}
+                      dismissed={dismissedChecks}
+                      passed={passedChecks}
+                      onApply={(key, fix) => dispatch({ type: "applyFix", key, fix })}
+                      onDismiss={(key) => dispatch({ type: "dismissCheck", key })}
+                      onRestore={(key) => dispatch({ type: "restoreCheck", key })}
+                    />
+                    {s.proposal.fits && s.proposal.fits.length > 0 && (
+                      <div className="card card--glass fits-card">
+                        <FitsPanel fits={s.proposal.fits} canUse={(id) => shapeIds.has(id)} onUseShape={(fitId, dist) => dispatch({ type: "useShape", fitId, dist })} />
+                      </div>
+                    )}
+                  </>
+                )}
               </div>
             </div>
           )}
@@ -480,9 +557,13 @@ export function App() {
             <div className="note__body">
               <span className="note__text">{s.toast.message}</span>
             </div>
-            {s.toast.undo && (
+            {(s.toast.undo || s.toast.undoPatch) && (
               <div className="note__actions">
-                <Button variant="secondary" size="sm" onClick={() => dispatch({ type: "restore", snapshot: s.toast!.undo! })}>
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => (s.toast!.undo ? dispatch({ type: "restore", snapshot: s.toast!.undo }) : dispatch({ type: "undoPatch", patch: s.toast!.undoPatch! }))}
+                >
                   Undo
                 </Button>
               </div>
