@@ -277,11 +277,17 @@ export const DEFAULT_GRID: TuneGrid = {
 export const BRIER_TIE_BAND = 0.001;
 
 /**
- * Grid search scored on the tuning segment (weeks 4–8) only. The margin hyperparameters (λ, half-life, cap,
- * λ_H) are chosen by Brier, with configs within BRIER_TIE_BAND of the best treated as ties and broken by
- * margin MAE; λ_total is then chosen by total-points MAE with the margin choice fixed.
+ * Fixed starting point for tuning, independent of the committed defaults (so re-running the tuner is
+ * reproducible): untuned fields come from DEFAULT_RATING_OPTIONS, variance scales start at 1 (pure posterior).
  */
-export function tune(games: readonly SeasonGame[], grid: TuneGrid = DEFAULT_GRID, base: RatingOptions = DEFAULT_RATING_OPTIONS): { best: RatingOptions; margin: TuneResult[]; total: TuneResult[]; spread: TuneResult[] } {
+export const TUNING_BASE: RatingOptions = { ...DEFAULT_RATING_OPTIONS, ratingVarScale: 1, totalVarScale: 1 };
+
+/**
+ * Grid search scored on the tuning segment (weeks 4–8) only, in three stages from TUNING_BASE:
+ * (1) λ, half-life, cap, λ_H by Brier, configs within BRIER_TIE_BAND of the best treated as ties and broken by
+ * margin MAE; (2) λ_total by total-points MAE; (3) the rating-variance scales κ by Gaussian log score.
+ */
+export function tune(games: readonly SeasonGame[], grid: TuneGrid = DEFAULT_GRID, base: RatingOptions = TUNING_BASE): { best: RatingOptions; margin: TuneResult[]; total: TuneResult[]; spread: TuneResult[] } {
   const clean = cleanGames(games).games;
   const fbs = fbsTeamIds(clean);
   // only rounds up to the end of the tuning segment are needed

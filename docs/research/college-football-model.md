@@ -1,0 +1,366 @@
+# College-football matchup model
+
+Owner: sports-analytics-modeler · Last updated: 2026-11-29 · Status: **ready for statistical review** (monte-carlo-statistician has not signed off yet; see the last section)
+
+## Summary for Dr. Lee
+
+The old matchup model averaged each team's own points scored and allowed. It never asked who those points came against. It simulated the two scores independently, used a guessed 2.5-point home edge, and was never checked against results.
+
+The new model rates every FBS team from **every game of the season**. It credits a win by the margin, adjusted for the opponent's strength and for where the game was played. In effect it is a regularised least-squares "power rating". The fitted home edge is 3.0 points. A second rating per team covers scoring environment, and that one drives total-points questions. Each answer combines two uncertainties: the game-day swing (about 15 points of margin, one SD) and how unsure we still are about the ratings. Early in the season the second one is large.
+
+**Does it work?** We replayed 2025 week by week. Each prediction used only games that had already kicked off. The hyperparameters were chosen on weeks 4–8. The headline test covers weeks 9 onward plus the postseason (405 games):
+
+| Model | Brier ↓ | Log loss ↓ | Accuracy | Margin MAE ↓ | Calibration error (ECE) ↓ |
+|---|---:|---:|---:|---:|---:|
+| Coin flip | 0.250 | 0.693 | 50.0% | 16.3 | 0.063 |
+| Home team always | 0.261 | 0.717 | 54.9% | 17.4 | 0.120 |
+| Old app model (no venue) | 0.200 | 0.586 | 70.6% | 13.5 | 0.088 |
+| Old app model + 2.5 home edge | 0.198 | 0.581 | 69.9% | 13.3 | 0.074 |
+| **New ratings model** | **0.181** | **0.531** | **70.6%** | **12.0** | **0.041** |
+
+- Against the old model, the new one improves Brier by 0.017. The round-clustered bootstrap 95% CI is −0.028 to −0.006. Margin MAE improves by 1.3 points (CI −2.3 to −0.5). Both CIs exclude zero, so **the gate is passed**.
+- Straight-up accuracy is **not** better: 70.6% for both. The gain comes from **better-sized probabilities** (calibration error halves) and **better margins**, not from picking more winners.
+- Calibration: across the test games, the model's 70–80% calls came true 70% of the time, its 80–90% calls 91%, and its 90%+ calls 100%. Every decile's Wilson 95% CI contains the predicted mean.
+- **Totals:** the new model is **no better than the old points average at predicting the total** (MAE 13.13 vs 13.17; CI includes 0). Its spread *is* calibrated: 65% of totals fall within ±1σ against a 68% target, and 78% within ±1.28σ against 80%. The old model never produced a σ for totals. Read over/under answers as "honest uncertainty, no edge".
+- **Weeks 1–3 are weak.** The ratings start at "everyone is average", with no preseason prior from last year. Week-1 predictions are essentially home-field only, and the σ shown in weeks 1–3 is too narrow (59% inside ±1σ against a 68% target). The app says so in the assumptions.
+
+## What the model does
+
+### Margin ratings (ridge regression)
+For game *g* with home team *h*, away team *a* and site *s_g* (1 = on campus, 0 = neutral):
+
+```
+margin_g = HFA·s_g + r_h − r_a + ε_g,            ε_g ~ N(0, σ²)
+min Σ_g w_g (margin_g − HFA·s_g − r_h + r_a)² + λ Σ_i r_i² + λ_FCS r_FCS² + λ_H (HFA − 2.5)²
+```
+- **λ = 1**, in games-equivalent: one phantom game against an average team that ended level. Under the Bayesian reading this is a prior SD of team strength of σ/√λ ≈ 15 points, which is about the real spread of FBS ratings.
+- **Non-FBS opponents** are pooled into one "FCS" pseudo-team with a light penalty (λ_FCS = 0.5). FBS membership comes from ESPN `teams?groups=80` when live. For the fixture it comes from FBS conference ids (1, 4, 5, 8, 9, 12, 15, 17, 18, 37, 151), which is pre-season knowledge. Note that the data's "non-null conference ⇒ FBS" rule is wrong: FCS teams carry conference ids too.
+- **HFA** is pulled towards 2.5 with λ_H = 300 games-equivalent. That holds it near 2.5 early, when it is confounded with FBS teams hosting FCS teams (a lightly penalised fit, λ_H = 10 with a capped target, gave 11–12 points after week 1). It lets the data move it later. The season-end value is 3.0.
+- **Recency:** w_g = 0.5^(Δweeks/8), with Δ computed from kickoff dates and never from the `week` field.
+- **Margin-of-victory cap:** tested (21, 28, 35) and **not used**. No capped configuration made the tie band on the tuning weeks (best capped: Brier 0.1828, MAE 13.57). Capping also needs a slope recalibration back to points, and that inflated HFA.
+- Ratings are shown on a points scale with the FBS mean = 0. "Georgia 13.4" means 13.4 points better than an average FBS team on a neutral field.
+- Solver: dense (n+1)² normal equations (n ≈ 137), Cholesky, and the explicit inverse factor L⁻¹. Any variance xᵀA⁻¹x then costs O(n). A full fit takes well under 10 ms in the browser.
+
+### Totals (the offense/defense model)
+```
+pts_h = μ + o_h − d_a + (HFA/2)s,   pts_a = μ + o_a − d_h − (HFA/2)s
+```
+With equal ridge on *o* and *d*, this splits **exactly** into the margin model above (r = o + d) and a separate total model:
+```
+total_g = c + t_h + t_a + ε,   t = o − d,   min Σ w (…)² + λ_T Σ t_i² + 1·(c − 56)²
+```
+So the app fits two (n+1)-dimensional systems instead of one 2n-dimensional system. It shows offense = (r + t)/2 and defense = (r − t)/2. λ_T = 5 was tuned. A unit test checks that off + def = rating.
+
+### Predictive distribution
+```
+μ_M = r_A − r_B + HFA·site_A
+σ_M² = σ_ε² + κ_M · s²·xᵀA⁻¹x        (x = e_A − e_B + site·e_HFA)
+P(A wins) = Φ(μ_M / σ_M)              (overtime ⇒ no ties)
+μ_T = c + t_A + t_B,   σ_T² = σ_T,ε² + κ_T · s_T²·xᵀA_T⁻¹x
+```
+- **σ_ε** is the in-sample weighted residual SD with an effective-degrees-of-freedom correction, (ν₀σ₀² + RSS_w) / (ν₀ + Σw − tr H), where tr H = (n+1) − Σ Λ_ii (A⁻¹)_ii. It is blended with a prior σ₀ = 15 (margin) or 17 (total) at weight ν₀ = 30 games. The priors are general CFB knowledge, not fitted to 2025. During the 2025 test weeks σ_ε averaged 15.0, and at season end it is 16.2.
+- I first tried σ from out-of-sample residuals by method of moments, (Σe² − v)/n. It over-inflated σ, because week 1–3 errors carry ridge *bias* that v does not include, so I dropped it. The walk-forward PIT and coverage are now the out-of-sample check.
+- **κ (rating-variance scale):** the weighted-ridge posterior s²A⁻¹ treats down-weighted old games as if they were noisy, and that overstates rating uncertainty. κ_M = 0.5 and κ_T = 0.25 were chosen by Gaussian log score on weeks 4–8. 0.25 is the bottom of the grid, kept as a floor so early-season uncertainty never disappears.
+- ρ(margin residual, total residual) = 0.12 at season end. It is not used by the spec, which treats margin and total as separate questions. The MC helper `simulateGame` supports joint questions.
+
+### How the app uses it (variables model on the existing contract)
+- **Margin / win / spread:** `rating_edge ~ N(r_A − r_B, √(κ s² xᵀA⁻¹x))` + `home_edge = HFA × site` (a constant, the venue slider) + `noise ~ N(0, σ_ε)`. The expression is `rating_edge + home_edge + noise` and the target is the spread (0 = win). "+7" means A must not lose by 7 or more, so the target is −7.
+- **Total:** `expected_total ~ N(μ_T, √(κ_T s_T² xᵀA_T⁻¹x))` + `noise_total ~ N(0, σ_T,ε)`. The expression is `expected_total + noise_total`, and the target is the line with direction over/under. With no number in the question, the line is μ_T rounded to x.5.
+- Whole-number spreads and totals can push. The simulation treats the score as continuous, and the spec's assumptions say so. `lineProbabilities()` gives exact cover/push/lose with a ±0.5 continuity correction for any UI that wants them.
+- Monte Carlo agrees with the closed form within 3 SE. This is a unit test across five (μ, σ) pairs including μ = 0, and the spec path is also checked end to end through `simulate()`.
+
+### Where the fit runs, and the data
+- **Decision: the browser fits the ratings; the function only fetches.** `GET /api/cfb?action=season&season=YYYY` pulls 24 seven-day windows from the light `scoreboard/header` endpoint. It runs 6 requests at a time, each with a 4.5 s timeout and one retry, inside a 9 s deadline. It fetches the FBS team list in parallel, de-duplicates by event id and returns `{ games, fbsTeamIds, fetchedAt, complete, missing }`. It never returns a silently partial season: missing windows are listed, the client warns, and partial responses are only cached for 5 minutes. A complete season is cached with `public, max-age=3600, stale-while-revalidate=86400`. Reasons:
+  - the fit takes milliseconds for about 140 teams;
+  - keeping it client-side keeps the function well inside the 10 s limit;
+  - one cached season response serves every matchup;
+  - the model code is the same TypeScript that the backtest runs.
+- **Fallbacks:**
+  1. If the live season fails and the season is 2025, the saved `data/cfb/2025-games.json` loads as a lazy 24 KB-gzip chunk, labelled "data as of 2026-11-29".
+  2. Otherwise the app falls back to the two teams' own schedules and the **old** model, with an explicit warning that the scores aren't adjusted for opponents.
+- Header payload caveat: I could not reach ESPN from this container. The mapper accepts both header and scoreboard shapes defensively. If `neutralSite` is missing it guesses (bowls neutral, regular season on campus) and counts those guesses. **Check the first deployed response** for `neutralGuessed` and `rejected`.
+
+## Backtest protocol
+- Rounds: each regular-season ESPN week, then 7-day postseason windows from the first bowl. Cutoff = the round's earliest kickoff. **Train = games with kickoff < cutoff.** That includes ratings, HFA, σ, κ and both baselines' averages. A unit test changes week 4+ scores and checks that week-4 predictions are bit-for-bit unchanged.
+- Segments: **burn-in** weeks 1–3 (prior-driven, reported separately), **tuning** weeks 4–8 (all hyperparameters chosen here), **test** week 9+ and the postseason (headline). The test segment includes weeks 15–16 and the bowls.
+- Baselines, on the same games:
+  - coin flip;
+  - home team (training home win rate and mean home margin; 0.5 and 0 at neutral sites);
+  - the **old app model** reproduced exactly: (PF_A + PA_B)/2 normals clamped at 0, the same small-sample SD blending, P(A > B) by quadrature;
+  - the old model with no home edge, and with the ±2.5 the app adds when a venue is set.
+- Differences are reported as per-game loss differences with a **round-clustered bootstrap** (2,000 reps, seed 2025).
+
+## Hyperparameters and how they were chosen
+Grid on weeks 4–8 only, run in three stages from a fixed base (κ = 1), with `npm run backtest:cfb -- --tune` (about 18 s):
+1. λ ∈ {0.25, 0.5, 1, 2, 3, 5} × half-life ∈ {4, 8, 16, ∞} × cap ∈ {21, 28, 35, ∞} × λ_H ∈ {10, 30, 100, 300, 1000}, 480 configs, scored by Brier. Brier differences under 0.001 are noise on 286 games, so configs within 0.001 of the best count as ties and are broken by margin MAE. → **λ = 1, H = 8, no cap, λ_H = 300** (Brier 0.1823, MAE 13.13; the best raw Brier was 0.1816 with MAE 13.60).
+2. λ_T ∈ {2, 3, 5, 8, 12} by total MAE → **5**.
+3. κ_M, κ_T ∈ {0.25, 0.5, 0.75, 1} by Gaussian log score → **0.5 / 0.25**.
+
+Not tuned, set from general CFB knowledge before looking at 2025: H0 = 2.5, σ₀ = 15/17, ν₀ = 30, λ_FCS = 0.5, the points prior of 28, and the FBS conference list.
+
+Honest caveat: the Brier surface is flat (0.1816–0.1827 across the top 20 of 480 configs). With a single season, tuning and testing are split in time but drawn from the same season, so expect a slightly worse result on a new season. The test numbers above were not used for any choice.
+
+## Known limits
+- **Not modelled:** injuries, quarterback changes, opt-outs (bowl season especially: postseason round 1 MAE was 15.5), weather, motivation (rivalries, nothing to play for), coaching changes and the transfer portal. Each spec's `assumptions` lists these.
+- **No preseason prior.** There is only one season of data, so ratings start at 0 and weeks 1–3 are weak, with σ too narrow then. A prior from the previous season's final ratings, regressed 40–60% to the mean, is supported in `fitCore(…, priors)` but not wired up. It needs the 2024 season and a backtest.
+- **FCS pooling:** all non-FBS opponents share one rating (−30.5 points vs an average FBS team at season end). A strong FCS team (e.g. North Dakota State) is treated as average-FCS.
+- **σ slightly too wide** in weeks 4+ (71% inside ±1σ against a 68.3% target, and 82% against 80%). Probabilities are well calibrated anyway, but the 80% ranges shown are a little conservative.
+- **Normal margins:** CFB margins cluster on 3, 7, 10 and 14. Spread probabilities on or next to key numbers are approximate. There are no sportsbook lines in the data, so cover calibration against real lines is not tested.
+- **Totals have no edge** over a simple points average (see above).
+- Neutral-site and home flags come from ESPN. In the live season mapper an unknown flag is guessed and counted.
+
+## Review request for monte-carlo-statistician
+Please review the method, numbers and diff. In particular:
+1. σ_ε: in-sample weighted RSS / (ν₀ + Σw − tr H), blended with a prior. Is the dof correction right for **weighted** ridge with w ≤ 1, or should Σw be replaced by (Σw)²/Σw² (Kish effective N)?
+2. κ_M = 0.5, κ_T = 0.25 scaling of s²A⁻¹. Would a sandwich estimator, (XᵀWX + Λ)⁻¹ XᵀW²X (XᵀWX + Λ)⁻¹ · s², be more defensible than a tuned scalar?
+3. Burn-in under-dispersion (weeks 1–3). Is it acceptable to disclose, or should κ depend on games played (e.g. κ = 1 until each team has 4 games)?
+4. The spec draws `rating_edge` and `noise` independently with the existing samplers (`normal`). No new RNG or sampler was written. `simulateGame` uses `createRng` (mulberry32 + Box–Muller).
+5. The bootstrap resamples whole rounds. Are rounds the right cluster, or should it be teams?
+
+Files: `src/engine/sports/{ratings,predict,montecarlo,metrics,backtest,naive,games,linalg,specs,report}.ts`, `scripts/backtest-cfb.mjs`, and the full JSON in [`college-football-backtest.json`](college-football-backtest.json).
+
+Reproduce: `npm run backtest:cfb` (about 0.4 s) prints everything below and rewrites the JSON. `npm run backtest:cfb -- --tune` re-runs the grid and checks that the winner matches the committed defaults.
+
+## Full backtest output (`npm run backtest:cfb`)
+
+Source: ESPN public scoreboard API (site.api.espn.com / site.web.api.espn.com), fetched 2026-11-29 — data/cfb/2025-games.json (942 games). Generated 2026-11-29T16:09:59.433Z. Bootstrap seed 2025.
+
+Hyperparameters: λ = 1, half-life = 8 weeks, MOV cap = ∞, λ_H = 300 (H0 = 2.5), λ_FCS = 0.5, λ_total = 5, κ_margin = 0.5, κ_total = 0.25, σ priors = 15/17 pts (weight 30 games).
+
+### test: week 9+ and postseason (headline) (N = 405)
+
+| Model | N | Brier | Log loss | Accuracy | Margin MAE | Margin RMSE | ECE | Total MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| coin flip | 405 | 0.2500 | 0.6931 | 50.0% | 16.31 | 20.56 | 0.063 | 13.45 |
+| home team | 405 | 0.2607 | 0.7171 | 54.9% | 17.35 | 21.37 | 0.120 | 13.45 |
+| naive pts-avg (current app, no venue) | 405 | 0.2002 | 0.5856 | 70.6% | 13.49 | 17.08 | 0.088 | 13.17 |
+| naive pts-avg + 2.5 home edge (app with venue set) | 405 | 0.1984 | 0.5811 | 69.9% | 13.33 | 16.77 | 0.074 | 13.17 |
+| ratings model | 405 | 0.1814 | 0.5310 | 70.6% | 12.01 | 15.15 | 0.041 | 13.13 |
+
+Ratings model minus baseline, per game (negative = ratings better), round-clustered bootstrap 95% CI:
+
+| Baseline | Metric | Mean diff | 95% CI | Verdict |
+|---|---|---:|---|---|
+| naive pts-avg (current app, no venue) | brier | -0.0188 | -0.0339 to -0.0041 | model better |
+| naive pts-avg (current app, no venue) | logLoss | -0.0546 | -0.0921 to -0.0180 | model better |
+| naive pts-avg (current app, no venue) | absError | -1.4813 | -2.5533 to -0.5425 | model better |
+| naive pts-avg (current app, no venue) | totalAbsError | -0.0415 | -0.2626 to 0.1415 | no clear difference |
+| naive pts-avg + 2.5 home edge (app with venue set) | brier | -0.0170 | -0.0282 to -0.0058 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | logLoss | -0.0502 | -0.0789 to -0.0204 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | absError | -1.3206 | -2.2713 to -0.4969 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | totalAbsError | -0.0415 | -0.2626 to 0.1415 | no clear difference |
+| home team | brier | -0.0794 | -0.0998 to -0.0541 | model better |
+| home team | logLoss | -0.1861 | -0.2319 to -0.1259 | model better |
+| home team | absError | -5.3430 | -6.3259 to -3.8704 | model better |
+| home team | totalAbsError | -0.3231 | -0.6769 to 0.0031 | no clear difference |
+
+σ check — margin: predicted σ (RMS) 16.1 vs empirical RMSE 15.2; |error| ≤ 1σ 70.6% (target 68.3%), ≤ 1.28σ 82.5% (target 80%); PIT deciles 34 / 43 / 44 / 44 / 44 / 50 / 38 / 33 / 38 / 37.
+σ check — total: predicted σ 15.5 vs empirical RMSE 16.1; ≤ 1σ 65.2%, ≤ 1.28σ 77.8%; PIT deciles 46 / 50 / 47 / 37 / 41 / 33 / 34 / 33 / 40 / 44.
+Over/under at a pseudo-line (naive total rounded to x.5; no sportsbook lines in the data): Brier ratings 0.2484, naive 0.2499, coin 0.2500.
+
+Calibration, ratings model, home-team perspective (10 equal-width bins):
+
+| Bin | n | Mean predicted | Observed | Wilson 95% CI |
+|---|---:|---:|---:|---|
+| 0.0–0.1 | 11 | 0.069 | 0.000 | 0.000–0.259 |
+| 0.1–0.2 | 17 | 0.161 | 0.118 | 0.033–0.343 |
+| 0.2–0.3 | 23 | 0.260 | 0.217 | 0.097–0.419 |
+| 0.3–0.4 | 48 | 0.353 | 0.313 | 0.199–0.453 |
+| 0.4–0.5 | 55 | 0.453 | 0.473 | 0.347–0.602 |
+| 0.5–0.6 | 69 | 0.555 | 0.522 | 0.406–0.635 |
+| 0.6–0.7 | 52 | 0.644 | 0.615 | 0.480–0.735 |
+| 0.7–0.8 | 46 | 0.750 | 0.696 | 0.552–0.809 |
+| 0.8–0.9 | 43 | 0.840 | 0.907 | 0.784–0.963 |
+| 0.9–1.0 | 41 | 0.952 | 1.000 | 0.914–1.000 |
+
+ECE 0.041.
+
+Calibration, ratings model, folded to the favourite (p ≥ 0.5):
+
+| Bin | n | Mean predicted | Observed | Wilson 95% CI |
+|---|---:|---:|---:|---|
+| 0.0–0.1 | 0 | – | – | – |
+| 0.1–0.2 | 0 | – | – | – |
+| 0.2–0.3 | 0 | – | – | – |
+| 0.3–0.4 | 0 | – | – | – |
+| 0.4–0.5 | 0 | – | – | – |
+| 0.5–0.6 | 124 | 0.552 | 0.524 | 0.437–0.610 |
+| 0.6–0.7 | 100 | 0.646 | 0.650 | 0.553–0.736 |
+| 0.7–0.8 | 69 | 0.747 | 0.725 | 0.610–0.816 |
+| 0.8–0.9 | 60 | 0.840 | 0.900 | 0.799–0.953 |
+| 0.9–1.0 | 52 | 0.948 | 1.000 | 0.931–1.000 |
+
+ECE 0.029.
+
+For comparison, naive + 2.5 home edge ECE 0.074.
+
+### test, FBS vs FBS only (N = 397)
+
+| Model | N | Brier | Log loss | Accuracy | Margin MAE | Margin RMSE | ECE | Total MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| coin flip | 397 | 0.2500 | 0.6931 | 50.0% | 15.89 | 19.97 | 0.059 | 13.49 |
+| home team | 397 | 0.2620 | 0.7198 | 54.5% | 17.05 | 21.05 | 0.124 | 13.49 |
+| naive pts-avg (current app, no venue) | 397 | 0.2021 | 0.5904 | 70.3% | 13.22 | 16.69 | 0.087 | 13.16 |
+| naive pts-avg + 2.5 home edge (app with venue set) | 397 | 0.2007 | 0.5867 | 69.3% | 13.10 | 16.44 | 0.071 | 13.16 |
+| ratings model | 397 | 0.1833 | 0.5372 | 70.5% | 12.08 | 15.20 | 0.039 | 13.13 |
+
+Ratings model minus baseline, per game (negative = ratings better), round-clustered bootstrap 95% CI:
+
+| Baseline | Metric | Mean diff | 95% CI | Verdict |
+|---|---|---:|---|---|
+| naive pts-avg (current app, no venue) | brier | -0.0188 | -0.0318 to -0.0071 | model better |
+| naive pts-avg (current app, no venue) | logLoss | -0.0533 | -0.0832 to -0.0248 | model better |
+| naive pts-avg (current app, no venue) | absError | -1.1395 | -1.6816 to -0.5715 | model better |
+| naive pts-avg (current app, no venue) | totalAbsError | -0.0303 | -0.2577 to 0.1653 | no clear difference |
+| naive pts-avg + 2.5 home edge (app with venue set) | brier | -0.0174 | -0.0259 to -0.0091 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | logLoss | -0.0495 | -0.0709 to -0.0278 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | absError | -1.0134 | -1.4721 to -0.5422 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | totalAbsError | -0.0303 | -0.2577 to 0.1653 | no clear difference |
+| home team | brier | -0.0788 | -0.0997 to -0.0529 | model better |
+| home team | logLoss | -0.1827 | -0.2299 to -0.1217 | model better |
+| home team | absError | -4.9724 | -5.9663 to -3.5079 | model better |
+| home team | totalAbsError | -0.3641 | -0.7022 to -0.0375 | model better |
+
+σ check — margin: predicted σ (RMS) 16.2 vs empirical RMSE 15.2; |error| ≤ 1σ 70.3% (target 68.3%), ≤ 1.28σ 82.4% (target 80%); PIT deciles 33 / 43 / 43 / 42 / 43 / 49 / 36 / 33 / 38 / 37.
+σ check — total: predicted σ 15.5 vs empirical RMSE 16.1; ≤ 1σ 65.2%, ≤ 1.28σ 77.8%; PIT deciles 45 / 50 / 45 / 37 / 40 / 31 / 34 / 33 / 39 / 43.
+Over/under at a pseudo-line (naive total rounded to x.5; no sportsbook lines in the data): Brier ratings 0.2497, naive 0.2499, coin 0.2500.
+
+### tuning: weeks 4–8 (hyperparameters chosen here) (N = 286)
+
+| Model | N | Brier | Log loss | Accuracy | Margin MAE | Margin RMSE | ECE | Total MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| coin flip | 286 | 0.2500 | 0.6931 | 50.0% | 16.67 | 21.12 | 0.122 | 12.70 |
+| home team | 286 | 0.2541 | 0.7109 | 62.1% | 18.39 | 22.41 | 0.136 | 12.70 |
+| naive pts-avg (current app, no venue) | 286 | 0.2094 | 0.6067 | 66.8% | 14.59 | 18.20 | 0.116 | 12.17 |
+| naive pts-avg + 2.5 home edge (app with venue set) | 286 | 0.2005 | 0.5841 | 69.9% | 14.03 | 17.54 | 0.074 | 12.17 |
+| ratings model | 286 | 0.1823 | 0.5378 | 72.0% | 13.13 | 16.50 | 0.073 | 11.86 |
+
+Ratings model minus baseline, per game (negative = ratings better), round-clustered bootstrap 95% CI:
+
+| Baseline | Metric | Mean diff | 95% CI | Verdict |
+|---|---|---:|---|---|
+| naive pts-avg (current app, no venue) | brier | -0.0270 | -0.0382 to -0.0181 | model better |
+| naive pts-avg (current app, no venue) | logLoss | -0.0688 | -0.0930 to -0.0459 | model better |
+| naive pts-avg (current app, no venue) | absError | -1.4561 | -2.3713 to -0.5834 | model better |
+| naive pts-avg (current app, no venue) | totalAbsError | -0.3021 | -0.4990 to -0.0447 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | brier | -0.0182 | -0.0309 to -0.0099 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | logLoss | -0.0462 | -0.0743 to -0.0228 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | absError | -0.8968 | -1.6864 to -0.1235 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | totalAbsError | -0.3021 | -0.4990 to -0.0447 | model better |
+| home team | brier | -0.0718 | -0.0971 to -0.0518 | model better |
+| home team | logLoss | -0.1730 | -0.2458 to -0.1138 | model better |
+| home team | absError | -5.2566 | -6.3934 to -3.9717 | model better |
+| home team | totalAbsError | -0.8389 | -1.5567 to -0.1151 | model better |
+
+σ check — margin: predicted σ (RMS) 16.6 vs empirical RMSE 16.5; |error| ≤ 1σ 71.3% (target 68.3%), ≤ 1.28σ 82.2% (target 80%); PIT deciles 21 / 31 / 33 / 23 / 27 / 34 / 27 / 31 / 29 / 30.
+σ check — total: predicted σ 15.4 vs empirical RMSE 15.3; ≤ 1σ 70.6%, ≤ 1.28σ 78.7%; PIT deciles 26 / 27 / 23 / 37 / 34 / 40 / 17 / 26 / 21 / 35.
+Over/under at a pseudo-line (naive total rounded to x.5; no sportsbook lines in the data): Brier ratings 0.2453, naive 0.2504, coin 0.2500.
+
+### all weeks 4+ (tuning + test) (N = 691)
+
+| Model | N | Brier | Log loss | Accuracy | Margin MAE | Margin RMSE | ECE | Total MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| coin flip | 691 | 0.2500 | 0.6931 | 50.0% | 16.46 | 20.80 | 0.088 | 13.14 |
+| home team | 691 | 0.2580 | 0.7145 | 57.9% | 17.78 | 21.81 | 0.127 | 13.14 |
+| naive pts-avg (current app, no venue) | 691 | 0.2040 | 0.5943 | 69.0% | 13.94 | 17.55 | 0.083 | 12.75 |
+| naive pts-avg + 2.5 home edge (app with venue set) | 691 | 0.1993 | 0.5824 | 69.9% | 13.62 | 17.09 | 0.068 | 12.75 |
+| ratings model | 691 | 0.1818 | 0.5338 | 71.2% | 12.47 | 15.73 | 0.038 | 12.61 |
+
+Ratings model minus baseline, per game (negative = ratings better), round-clustered bootstrap 95% CI:
+
+| Baseline | Metric | Mean diff | 95% CI | Verdict |
+|---|---|---:|---|---|
+| naive pts-avg (current app, no venue) | brier | -0.0222 | -0.0320 to -0.0119 | model better |
+| naive pts-avg (current app, no venue) | logLoss | -0.0605 | -0.0837 to -0.0357 | model better |
+| naive pts-avg (current app, no venue) | absError | -1.4709 | -2.2193 to -0.7787 | model better |
+| naive pts-avg (current app, no venue) | totalAbsError | -0.1494 | -0.3244 to 0.0139 | no clear difference |
+| naive pts-avg + 2.5 home edge (app with venue set) | brier | -0.0175 | -0.0256 to -0.0096 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | logLoss | -0.0486 | -0.0689 to -0.0279 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | absError | -1.1452 | -1.8399 to -0.5126 | model better |
+| naive pts-avg + 2.5 home edge (app with venue set) | totalAbsError | -0.1494 | -0.3244 to 0.0139 | no clear difference |
+| home team | brier | -0.0762 | -0.0921 to -0.0597 | model better |
+| home team | logLoss | -0.1807 | -0.2185 to -0.1385 | model better |
+| home team | absError | -5.3072 | -6.0408 to -4.3722 | model better |
+| home team | totalAbsError | -0.5366 | -0.9436 to -0.1599 | model better |
+
+σ check — margin: predicted σ (RMS) 16.3 vs empirical RMSE 15.7; |error| ≤ 1σ 70.9% (target 68.3%), ≤ 1.28σ 82.3% (target 80%); PIT deciles 55 / 74 / 77 / 67 / 71 / 84 / 65 / 64 / 67 / 67.
+σ check — total: predicted σ 15.5 vs empirical RMSE 15.8; ≤ 1σ 67.4%, ≤ 1.28σ 78.1%; PIT deciles 72 / 77 / 70 / 74 / 75 / 73 / 51 / 59 / 61 / 79.
+Over/under at a pseudo-line (naive total rounded to x.5; no sportsbook lines in the data): Brier ratings 0.2471, naive 0.2501, coin 0.2500.
+
+### burn-in: weeks 1–3 (N = 251)
+
+| Model | N | Brier | Log loss | Accuracy | Margin MAE | Margin RMSE | ECE | Total MAE |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| coin flip | 251 | 0.2500 | 0.6931 | 50.0% | 25.24 | 31.03 | 0.297 | 13.82 |
+| home team | 251 | 0.2019 | 0.5924 | 67.3% | 22.20 | 27.11 | 0.153 | 13.82 |
+| naive pts-avg (current app, no venue) | 251 | 0.2475 | 0.7047 | 45.0% | 24.24 | 29.42 | 0.289 | 14.85 |
+| naive pts-avg + 2.5 home edge (app with venue set) | 251 | 0.2211 | 0.6420 | 72.5% | 22.80 | 27.89 | 0.242 | 14.85 |
+| ratings model | 251 | 0.1658 | 0.4869 | 80.5% | 18.57 | 23.59 | 0.155 | 13.73 |
+
+Ratings model minus baseline, per game (negative = ratings better), round-clustered bootstrap 95% CI:
+
+| Baseline | Metric | Mean diff | 95% CI | Verdict |
+|---|---|---:|---|---|
+| naive pts-avg (current app, no venue) | brier | -0.0816 | -0.1335 to -0.0262 | model better |
+| naive pts-avg (current app, no venue) | logLoss | -0.2178 | -0.3786 to -0.0525 | model better |
+| naive pts-avg (current app, no venue) | absError | -5.6661 | -8.4483 to -1.5663 | model better |
+| naive pts-avg (current app, no venue) | totalAbsError | -1.1197 | -2.7148 to 0.0000 | no clear difference |
+| naive pts-avg + 2.5 home edge (app with venue set) | brier | -0.0553 | -0.1073 to 0.0041 | no clear difference |
+| naive pts-avg + 2.5 home edge (app with venue set) | logLoss | -0.1551 | -0.3046 to 0.0083 | no clear difference |
+| naive pts-avg + 2.5 home edge (app with venue set) | absError | -4.2279 | -6.9604 to 0.0000 | no clear difference |
+| naive pts-avg + 2.5 home edge (app with venue set) | totalAbsError | -1.1197 | -2.7148 to 0.0000 | no clear difference |
+| home team | brier | -0.0361 | -0.0660 to -0.0228 | model better |
+| home team | logLoss | -0.1055 | -0.1985 to -0.0522 | model better |
+| home team | absError | -3.6295 | -6.9266 to -1.5663 | model better |
+| home team | totalAbsError | -0.0882 | -0.4255 to 0.0922 | no clear difference |
+
+σ check — margin: predicted σ (RMS) 19.7 vs empirical RMSE 23.6; |error| ≤ 1σ 59.4% (target 68.3%), ≤ 1.28σ 74.9% (target 80%); PIT deciles 11 / 18 / 16 / 14 / 22 / 25 / 17 / 38 / 38 / 52.
+σ check — total: predicted σ 18.3 vs empirical RMSE 16.9; ≤ 1σ 67.7%, ≤ 1.28σ 81.7%; PIT deciles 18 / 23 / 28 / 26 / 29 / 18 / 26 / 29 / 26 / 28.
+Over/under at a pseudo-line (naive total rounded to x.5; no sportsbook lines in the data): Brier ratings 0.2308, naive 0.2495, coin 0.2500.
+
+### Per round
+
+| Round | Segment | N | Brier ratings | Brier naive+HFA | Brier home | MAE ratings | MAE naive+HFA | MAE home |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| Week 1 | burnin | 98 | 0.2240 | 0.2199 | 0.2500 | 23.55 | 23.55 | 25.11 |
+| Week 2 | burnin | 83 | 0.1338 | 0.2411 | 0.1566 | 16.60 | 23.56 | 19.89 |
+| Week 3 | burnin | 70 | 0.1223 | 0.1991 | 0.1883 | 13.95 | 20.86 | 20.88 |
+| Week 4 | tune | 63 | 0.1617 | 0.1731 | 0.2413 | 13.80 | 15.81 | 19.90 |
+| Week 5 | tune | 53 | 0.1762 | 0.2198 | 0.3005 | 12.40 | 13.64 | 19.51 |
+| Week 6 | tune | 52 | 0.1707 | 0.1847 | 0.2249 | 11.94 | 13.45 | 17.57 |
+| Week 7 | tune | 58 | 0.2070 | 0.2137 | 0.2676 | 14.75 | 14.53 | 17.73 |
+| Week 8 | tune | 60 | 0.1956 | 0.2132 | 0.2390 | 12.54 | 12.51 | 17.14 |
+| Week 9 | test | 53 | 0.1695 | 0.1833 | 0.2653 | 10.95 | 11.54 | 16.79 |
+| Week 10 | test | 52 | 0.2082 | 0.2111 | 0.2904 | 12.73 | 13.19 | 18.19 |
+| Week 11 | test | 54 | 0.2202 | 0.2128 | 0.2617 | 11.54 | 11.86 | 16.53 |
+| Week 12 | test | 59 | 0.1439 | 0.1764 | 0.2184 | 11.62 | 13.50 | 16.48 |
+| Week 13 | test | 64 | 0.1414 | 0.1812 | 0.2363 | 11.85 | 15.83 | 18.98 |
+| Week 14 | test | 67 | 0.1779 | 0.1928 | 0.3084 | 12.97 | 14.10 | 20.61 |
+| Week 15 | test | 9 | 0.2252 | 0.2371 | 0.2271 | 11.72 | 11.86 | 11.21 |
+| Week 16 | test | 1 | 0.1393 | 0.1888 | 0.2500 | 4.24 | 1.55 | 1.00 |
+| Postseason 1 | test | 11 | 0.2412 | 0.2405 | 0.2577 | 15.51 | 16.03 | 16.64 |
+| Postseason 2 | test | 15 | 0.2152 | 0.2507 | 0.2417 | 11.50 | 12.02 | 11.87 |
+| Postseason 3 | test | 17 | 0.2311 | 0.2373 | 0.2500 | 11.41 | 12.08 | 13.35 |
+| Postseason 4 | test | 2 | 0.1465 | 0.2015 | 0.2500 | 14.98 | 16.55 | 19.00 |
+| Postseason 6 | test | 1 | 0.0345 | 0.0810 | 0.1256 | 9.56 | 3.47 | 3.07 |
+
+### Final fit (all games)
+
+HFA 3.01 pts · σ_margin 16.18 · σ_total 16.37 · ρ(margin, total residuals) 0.116 · average-vs-average total 52.2.
+
+| Rank | Team | Rating | SE | Off | Def |
+|---:|---|---:|---:|---:|---:|
+| 1 | Indiana Hoosiers | 30.8 | 4.4 | 15.9 | 14.9 |
+| 2 | Notre Dame Fighting Irish | 22.8 | 5.4 | 12.9 | 9.9 |
+| 3 | Ohio State Buckeyes | 21.9 | 4.8 | 8.5 | 13.4 |
+| 4 | Texas Tech Red Raiders | 20.7 | 4.9 | 8.9 | 11.8 |
+| 5 | Miami Hurricanes | 20.5 | 4.3 | 7.9 | 12.6 |
+| 6 | Oregon Ducks | 20.3 | 4.6 | 11.2 | 9.2 |
+| 7 | Utah Utes | 16.2 | 5.1 | 10.6 | 5.6 |
+| 8 | Ole Miss Rebels | 15.0 | 4.6 | 9.5 | 5.4 |
+| 9 | James Madison Dukes | 13.9 | 4.9 | 8.6 | 5.4 |
+| 10 | Georgia Bulldogs | 13.4 | 4.9 | 5.7 | 7.7 |
+
+Monte Carlo cross-check (Indiana Hoosiers vs Georgia Bulldogs, neutral, 100,000 trials, seed 2025): closed form 0.8421, MC 0.8435 ± 0.0011 → within 3 SE.
+
+Gate (headline segment): Brier beats naive yes, MAE beats naive yes; vs naive + home edge: Brier yes, MAE yes → SHIP.
