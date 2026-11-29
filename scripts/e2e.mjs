@@ -21,7 +21,7 @@ const samples = [
   { id: "inventory_demand", chip: "Inventory demand" },
 ];
 
-const server = spawn("npx", ["vite", "preview", "--port", PORT, "--strictPort"], { cwd: root, stdio: "ignore" });
+const server = spawn(join(root, "node_modules/.bin/vite"), ["preview", "--port", PORT, "--strictPort"], { cwd: root, stdio: "ignore" });
 const stop = () => server.kill("SIGTERM");
 process.on("exit", stop);
 
