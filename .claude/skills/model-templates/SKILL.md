@@ -9,5 +9,6 @@ description: The library of Monte Carlo model families the proposer chooses from
 3. **Uncertain-amount roll-up** (rows): Normal(value, cv·value) per row, sum. Signals: one amount column, no probability. Default cv 10%.
 4. **Period projection** (variables): fit each relevant column, evaluate expression per period, sum over horizon. Signals: period/date column + numeric columns; question mentions "next N months/weeks".
 5. **Lead-time demand / stockout** (variables): demand per day × lead time (sampled), compare to stock target (below). Signals: demand + lead time columns.
-6. **Single-metric distribution** (variables): fit one column, horizon 1 — fallback when nothing else fits.
+6. **Matchup / game outcome** (variables): team A points − team B points + home edge; each team's points ~ Normal(blend of its scoring offense and the opponent's scoring defense). Signals: a column with exactly 2 teams + points_for/points_against. Answers P(A wins), margin, cover a spread. Fed live from ESPN via `/api/cfb`.
+7. **Single-metric distribution** (variables): fit one column, horizon 1 — fallback when nothing else fits.
 Each template yields parameters with defaults; the user can always switch distribution per input.

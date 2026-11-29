@@ -3,7 +3,7 @@
  * Owner: architect. Producers: heuristic proposer, Claude proposer. Consumer: simulation engine + UI.
  * Change only via the architect (bump SPEC_VERSION and update docs/architecture/contract.md).
  */
-export const SPEC_VERSION = 1;
+export const SPEC_VERSION = 1; // v1.1: added "matchup" template (additive, no shape change)
 
 // ---------- Data ----------
 export type CellValue = string | number | null;
@@ -65,6 +65,7 @@ export type TemplateId =
   | "uncertain-amount-rollup" // rows: amount × N(1, cv), sum
   | "period-projection" // variables: expression per period, aggregated over horizon
   | "lead-time-demand" // variables: demand × lead time vs stock
+  | "matchup" // variables: team A points − team B points (+ home edge), from game-by-game scores
   | "single-metric"; // variables: one fitted column
 
 /**
