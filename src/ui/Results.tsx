@@ -24,8 +24,12 @@ export function matchupTeams(spec: ModelSpec): { a: string; b: string } | null {
   return { a: a.label.replace(/ points$/, ""), b: b.label.replace(/ points$/, "") };
 }
 
+const TWO_WORD_MASCOTS = ["crimson tide","golden gophers","red raiders","fighting irish","blue devils","tar heels","yellow jackets","scarlet knights","green wave","golden bears","sun devils","wolf pack","demon deacons","horned frogs","mean green","black knights","nittany lions","fighting illini","golden eagles","red wolves","rainbow warriors","mountain hawks","ragin' cajuns","blue raiders","golden flashes","thundering herd","runnin' rebels","red storm","golden hurricane","blue hens","war eagles","gamecocks","bluejays"];
+
 export function shortTeam(name: string): string {
   const w = name.trim().split(/\s+/);
+  const last2 = w.slice(-2).join(" ").toLowerCase();
+  if (w.length >= 3 && TWO_WORD_MASCOTS.includes(last2)) return w.slice(0, -2).join(" ");
   return w.length >= 3 ? w.slice(0, -1).join(" ") : w.length === 2 ? w[0] : name;
 }
 
