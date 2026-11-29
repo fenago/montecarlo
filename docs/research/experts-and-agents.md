@@ -11,6 +11,7 @@ Owner: research-librarian · Last checked: 2026-11-29
 | Visual / UI designer | Glass design system, Claude Design mockups, chart styling | **ui-designer** |
 | Data engineer | Messy CSV/Excel in, clean typed data + column roles out | **data-engineer** |
 | Statistician / quantitative risk analyst | Distribution choice, correct samplers, convergence, sensitivity | **monte-carlo-statistician** |
+| Sports analytics / quantitative sports modeler | Opponent-adjusted team ratings, home-field advantage, calibrated win/spread/total probabilities, walk-forward backtests; replaces the naive points-average matchup model | **sports-analytics-modeler** (added 2026-11-29 after Dr. Lee's review of the college-football matchup feature) |
 | Applied AI / prompt engineer | Question + profile → model spec; Claude structured output; validation | **ai-model-proposer** |
 | Frontend engineer | React app, auto-generated controls, Web Worker, charts | **frontend-engineer** |
 | QA / test engineer | Statistical tests, E2E on all samples, release checklist | **qa-engineer** |

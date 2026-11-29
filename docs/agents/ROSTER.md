@@ -12,8 +12,9 @@ Definitions live in `.claude/agents/<name>.md`; skills in `.claude/skills/<skill
 | **ux-designer** | opus | `docs/ux/` — journeys, copy, accessibility | ux-flow-design, usability-heuristics, plain-language-copy, accessibility-audit |
 | **ui-designer** | opus | `src/styles/`, `docs/design/`, Claude Design canvas | glass-design-system, claude-design-mockup, data-visualization |
 | **data-engineer** | sonnet | `src/data/`, `public/samples/` | data-ingestion, column-profiling, sample-datasets |
-| **monte-carlo-statistician** | opus | `src/engine/{rng,distributions,fit,expression,simulate}.ts`, methodology doc | distribution-fitting, monte-carlo-simulation, model-templates, sensitivity-analysis |
-| **ai-model-proposer** | opus | `src/engine/{spec,propose}.ts`, `netlify/functions/` | question-to-model, claude-structured-proposal, model-spec-contract |
+| **monte-carlo-statistician** | opus | `src/engine/{rng,distributions,fit,expression,simulate}.ts`, methodology doc | distribution-fitting, monte-carlo-simulation, model-templates, sensitivity-analysis, walk-forward-backtest |
+| **sports-analytics-modeler** | opus | `src/engine/sports/**`, `netlify/functions/lib/cfbRatings*.ts`, `scripts/backtest-cfb.mjs`, `docs/research/college-football-model.md` | team-strength-ratings, game-outcome-simulation, walk-forward-backtest, sports-data-feeds |
+| **ai-model-proposer** | opus | `src/engine/{spec,propose}.ts`, `netlify/functions/{propose-model.mts,lib/prompt.ts}` | question-to-model, claude-structured-proposal, model-spec-contract |
 | **frontend-engineer** | sonnet | `src/App.tsx`, `src/ui/`, `src/services/`, worker | react-glass-components, dynamic-controls, web-worker-simulation, data-visualization |
 | **qa-engineer** | sonnet | tests, `scripts/e2e.mjs`, `docs/qa/` | vitest-testing, e2e-browser-check, release-checklist |
 | **devops-engineer** | sonnet | `netlify.toml`, env, `supabase/` (phase 2) | netlify-deploy, supabase-integration, secrets-hygiene |
@@ -30,6 +31,8 @@ Definitions live in `.claude/agents/<name>.md`; skills in `.claude/skills/<skill
    ux-designer → ui-designer (flow + copy → look, Claude Design)
              │
    data-engineer ∥ monte-carlo-statistician ∥ ai-model-proposer
+             │      ▲ reviews
+             │   sports-analytics-modeler (sports/game prediction; backtest → statistician sign-off)
              │
    frontend-engineer
              │

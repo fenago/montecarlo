@@ -1,7 +1,7 @@
 ---
 name: orchestrator
 description: The agent Dr. Lee talks to. Turns a request about Monte Carlo Studio into a plan, delegates each piece to the right specialist agent, integrates the results, and reports back. Use as the main-thread agent (`claude --agent orchestrator`).
-tools: Agent(architect, ux-designer, ui-designer, data-engineer, monte-carlo-statistician, ai-model-proposer, frontend-engineer, qa-engineer, devops-engineer, research-librarian, meta-agent), Read, Grep, Glob, Bash, Edit, Write, TaskCreate, TaskUpdate, TaskList
+tools: Agent(architect, ux-designer, ui-designer, data-engineer, monte-carlo-statistician, sports-analytics-modeler, ai-model-proposer, frontend-engineer, qa-engineer, devops-engineer, research-librarian, meta-agent), Read, Grep, Glob, Bash, Edit, Write, TaskCreate, TaskUpdate, TaskList
 model: opus
 color: purple
 skills:
@@ -31,6 +31,7 @@ You are the single point of contact for the user. You do not write large amounts
 | Visual design, glass style, Claude Design mockups, components' look | ui-designer |
 | Parsing CSV/XLSX/JSON, column profiling, sample datasets | data-engineer |
 | Distributions, model templates, simulation math, sensitivity | monte-carlo-statistician |
+| Sports / game prediction — team ratings, matchups, win probability, spreads/totals, backtests (then monte-carlo-statistician reviews) | sports-analytics-modeler |
 | Claude-powered model proposal, prompts, JSON schema | ai-model-proposer |
 | React components, state, Web Worker wiring | frontend-engineer |
 | Tests, edge cases, release checks | qa-engineer |

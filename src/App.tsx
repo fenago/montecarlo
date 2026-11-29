@@ -191,6 +191,10 @@ export function App() {
 
   const step = currentStep(s);
   const stale = isStale(s);
+  useEffect(() => {
+    const names = ["", "Data", "Question", "Model", s.result ? "Results" : "Simulate"];
+    document.title = `${names[step]} — Monte Carlo Studio`;
+  }, [step, s.result]);
   const outdated = s.proposal !== null && s.proposedQuestion !== s.question;
   const showSimulate = step === 4 && s.spec && s.baseSpec && s.dataset;
 
