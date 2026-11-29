@@ -65,6 +65,13 @@ describe("parseCfbQuestion", () => {
     expect(parseCfbQuestion("Will the total be less than 50 points?")).toMatchObject({ market: "total", totalLine: 50, totalDirection: "below" });
     expect(parseCfbQuestion("Will they score no more than 45 total points?")).toMatchObject({ totalDirection: "below", totalCut: 45.5, totalInclusive: true });
     expect(parseCfbQuestion("over/under 52.5 total?")).toMatchObject({ totalLine: 52.5, totalDirection: "above" });
+    // statistician wave-5 fix: the stated line must not be dropped (previously replaced by ⌊μ_T⌋ + 0.5), and
+    // "combine for … points" is a total, not a margin of 52
+    expect(parseCfbQuestion("Will the total be 50 or more?")).toEqual({ market: "total", totalLine: 50, totalDirection: "above", totalCut: 49.5, totalInclusive: true });
+    expect(parseCfbQuestion("45 or fewer total points?")).toEqual({ market: "total", totalLine: 45, totalDirection: "below", totalCut: 45.5, totalInclusive: true });
+    expect(parseCfbQuestion("Will both teams score more than 52 combined?")).toEqual({ market: "total", totalLine: 52, totalDirection: "above", totalCut: 52.5 });
+    expect(parseCfbQuestion("Will Georgia and Alabama combine for more than 52 points?")).toEqual({ market: "total", totalLine: 52, totalDirection: "above", totalCut: 52.5 });
+    expect(parseCfbQuestion("Will the 2025 Georgia vs Alabama total be 50 or more?")).toMatchObject({ totalLine: 50, totalCut: 49.5 });
   });
 });
 

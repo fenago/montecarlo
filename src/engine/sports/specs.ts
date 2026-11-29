@@ -119,13 +119,18 @@ export interface CfbQuestion {
 }
 
 const BY_MARGIN_RE = /\bby\s+(?:more than|over|under|fewer than|less than|at least|\d)/;
-const TOTAL_RE = /\b(totals?|combined|o\/u|over\/under|points scored|both teams score|total points)\b|\b(over|under)\s+\d/;
+const TOTAL_RE = /\b(totals?|combined?|combines|o\/u|over\/under|points scored|both teams score|total points)\b|\b(over|under)\s+\d/;
 
 export function parseCfbQuestion(question: string): CfbQuestion {
   const q = question.toLowerCase();
   const isTotal = TOTAL_RE.test(q) && !BY_MARGIN_RE.test(q);
   if (isTotal) {
-    const m = /\b(over|under|total(?: points)?(?: of)?|o\/u)\s*(\d+(?:\.\d+)?)/.exec(q) ?? /(\d+(?:\.\d+)?)\s*(?:total\s*)?points/.exec(q);
+    // Last resort: the first 1–3 digit number ("total be 50 or more", "45 or fewer total points", "more than 52
+    // combined"), so a stated line is never silently replaced by the model's own μ (statistician wave-5 fix).
+    const m =
+      /\b(over|under|total(?: points)?(?: of)?|o\/u)\s*(\d+(?:\.\d+)?)/.exec(q) ??
+      /(\d+(?:\.\d+)?)\s*(?:total\s*)?points/.exec(q) ??
+      /(?:^|[^\d.+-])(\d{1,3}(?:\.\d+)?)(?!\d)/.exec(q);
     const line = m ? Number(m[2] ?? m[1]) : undefined;
     const dir = totalDirection(q);
     if (line === undefined || !Number.isFinite(line)) return { market: "total", totalDirection: dir };
