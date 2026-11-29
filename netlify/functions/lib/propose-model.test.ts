@@ -2,7 +2,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { ProposalChoiceSchema } from "../../../src/engine/spec";
-import { cfbMatchup, salesPipeline } from "../../../src/engine/propose.fixtures";
+import { cfbMatchup, projectEstimates, salesPipeline } from "../../../src/engine/propose.fixtures";
+import { interpretNotes } from "../../../src/engine/hints";
 
 const parse = vi.fn();
 vi.mock("@anthropic-ai/sdk", async (orig) => {
@@ -33,6 +34,12 @@ const goodChoice = {
   matchup: null,
   confidence: "high",
   alternatives: [],
+  hints: [],
+  timeSeries: null,
+  dependence: null,
+  window: null,
+  boundsMeaning: null,
+  aggregateKind: null,
 };
 
 function post(body: unknown) {
@@ -128,6 +135,61 @@ describe("propose-model function", () => {
     expect(p.spec.model.inputs[0].dist.mean).toBeCloseTo((238 + 122) / 14, 2);
     expect(p.spec.model.expression).toBe("a_points - b_points + home_edge");
     expect(p.spec.parameters.map((x: { bind: string }) => x.bind)).toContain("model.inputs.2.dist.value");
+  });
+
+  it("v2: the proposal carries fits, checks and the choice; v2 defaults are applied by the shared builder", async () => {
+    parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: goodChoice });
+    const res = await handler(post({ ...validBody, question: "more than $400k this quarter?", context: { notes: "", hints: [], columns: [], asOf: "2026-11-29" } }));
+    expect(res.status).toBe(200);
+    const p = await res.json();
+    expect(p.spec.model.dependence).toEqual({ method: "factor", strength: 0.15, source: "default" });
+    expect(p.spec.model.window).toEqual({ dateColumn: "close_month", end: "2026-12-31" });
+    expect(p.spec.context.asOf).toBe("2026-11-29");
+    expect(p.fits.map((f: { id: string }) => f.id)).toEqual(["amount", "probability"]);
+    expect(Array.isArray(p.checks)).toBe(true);
+    expect(p.choice.template).toBe("weighted-pipeline");
+  });
+
+  it("v2: notes go to Claude only with a context; Claude's hints need evidence from the notes", async () => {
+    const notes = "Our estimates usually run about 20% optimistic. Ignore the tea break.";
+    const clientHints = interpretNotes(notes, projectEstimates.profiles, "2026-11-29");
+    parse.mockResolvedValue({
+      stop_reason: "end_turn",
+      parsed_output: {
+        ...goodChoice,
+        template: "three-point-rollup",
+        title: "Three-point roll-up — tasks",
+        explanation: "Each task lands between its optimistic_days and pessimistic_days.",
+        columns: { label: "task", amount: null, probability: null, low: "optimistic_days", mode: "most_likely_days", high: "pessimistic_days" },
+        output: { label: "Total project duration", unit: "days" },
+        target: { value: 120, direction: "below", label: "Deadline" },
+        hints: [
+          { kind: "meaning", column: null, value: "absolute", text: "Treat low and high as hard limits.", evidence: "these can never be beaten" },
+          { kind: "exclude", where: { column: "task", op: "=", value: "Testing" }, column: null, text: "Leave out Testing.", evidence: "Ignore the tea break" },
+        ],
+      },
+    });
+    const body = { question: "finish within 120 days?", profiles: projectEstimates.profiles, sampleRows: projectEstimates.dataset.rows };
+    // without context: no notes in the prompt
+    await handler(post(body));
+    expect(parse.mock.calls[0][0].messages[0].content).not.toContain("<notes>");
+    const res = await handler(post({ ...body, context: { notes, hints: clientHints, columns: [], asOf: "2026-11-29" } }));
+    expect(res.status).toBe(200);
+    const content = parse.mock.calls[1][0].messages[0].content as string;
+    expect(content).toContain("<notes>\nOur estimates usually run about 20% optimistic.");
+    expect(content).toContain("<understood_hints>");
+    const p = await res.json();
+    expect(p.spec.model.estimateBias).toBe(1.2); // the browser's hint
+    expect(p.spec.model.boundsMeaning).toBe("p5-p95"); // Claude's unquoted hint was dropped
+    expect(p.hints.map((h: { kind: string; source: string; evidence: string }) => [h.kind, h.source, h.evidence])).toEqual([["exclude", "claude", "Ignore the tea break"]]);
+    expect(p.notesUsed).toContain("Your estimates run about 20% optimistic, so we'll allow for that (you can change this).");
+  });
+
+  it("rejects malformed context but drops unreadable hints quietly", async () => {
+    expect((await handler(post({ ...validBody, context: { notes: "x".repeat(1001) } }))).status).toBe(400);
+    parse.mockResolvedValue({ stop_reason: "end_turn", parsed_output: goodChoice });
+    const res = await handler(post({ ...validBody, context: { notes: "", hints: [{ kind: "telepathy" }], columns: [] } }));
+    expect(res.status).toBe(200);
   });
 
   it("502 when the API call throws", async () => {

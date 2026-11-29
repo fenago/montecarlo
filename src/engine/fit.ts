@@ -552,8 +552,8 @@ function isDiscreteData(s: Sample): boolean {
  *  n ≥ 8 (auto)   → AICc over normal / lognormal / gamma / PERT / triangular / uniform, Δ ≤ 2 → first in that order,
  *                    Anderson–Darling verdict; poor (or bimodal and not good) with n ≥ 30 and ≥ 10 distinct values →
  *                    empirical KDE
- * Discrete inputs with a parametric fit should be drawn with `round: true` (the proposer sets it on the input: the rule
- * is `discrete && dist.type !== "empirical"`).
+ * Discrete inputs with a parametric fit (incl. the small-n Student-t) carry `round: true` in the report; the proposer
+ * copies it to `VariableInput.round` and simulate rounds those draws (contract §7.1).
  */
 export function fitInput(values: number[], opts: FitOptions): FitReport {
   const s = describeSample(values);
@@ -647,6 +647,7 @@ export function fitInput(values: number[], opts: FitOptions): FitReport {
           : `Only ${s.n} values in ${name}, so we used a Student-t range around their average${logScale ? " (on a log scale, because the values are positive and skewed)" : ""}. It is wider than a plain curve to allow for how little we know.`,
       gof: { verdict: "untested" },
       paramUncertainty: true,
+      ...(discrete ? { round: true } : {}),
       alternatives: [],
       ...(histogram ? { histogram } : {}),
       warnings: s.n < 8 ? [...warnings, `Too few values in ${name} to test the shape.`] : warnings,
@@ -684,7 +685,7 @@ export function fitInput(values: number[], opts: FitOptions): FitReport {
       const d = empiricalDist(!discrete);
       if (d) return empiricalReport(d, `No standard curve can describe ${name}, so we replay your history.`, { verdict: "untested" }, [], aicc);
       const { dist } = studentTPredictive(s, nonNegative, opts.bounds);
-      return { ...base, source: "data", dist, chosenBecause: `No standard curve can describe ${name}, so we used a Student-t range around the average.`, gof: { verdict: "untested" }, paramUncertainty: true, alternatives: [], ...(histogram ? { histogram } : {}), warnings };
+      return { ...base, source: "data", dist, chosenBecause: `No standard curve can describe ${name}, so we used a Student-t range around the average.`, gof: { verdict: "untested" }, paramUncertainty: true, ...(discrete ? { round: true } : {}), alternatives: [], ...(histogram ? { histogram } : {}), warnings };
     }
     const best = Math.min(...eligible.map((c) => c.aicc));
     chosen = ORDER.map((f) => eligible.find((c) => c.family === f)).find((c) => c && c.aicc - best <= 2)!;
@@ -755,6 +756,7 @@ export function fitInput(values: number[], opts: FitOptions): FitReport {
     aicc,
     gof,
     paramUncertainty: pu(false),
+    ...(discrete ? { round: true } : {}),
     alternatives,
     ...(histogram ? { histogram } : {}),
     warnings,

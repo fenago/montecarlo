@@ -228,8 +228,10 @@ describe("interpretNotes — the sample placeholders (copy context.placeholder.*
     );
     expect(hs.map(core)).toEqual([
       { kind: "rowMeaning", is: "item", noun: "deal" },
+      { kind: "unit", unit: "currency", currencySymbol: "$" },
       { kind: "correlate", group: "industry", strength: "medium" },
     ]);
+    expect(hs[1].text).toBe("Amounts are in dollars ($).");
   });
 
   it("projects: a task per row; 20% optimistic", () => {
@@ -248,6 +250,7 @@ describe("interpretNotes — the sample placeholders (copy context.placeholder.*
     );
     expect(hs.map(core)).toEqual([
       { kind: "rowMeaning", is: "period", period: "month" },
+      { kind: "unit", unit: "currency", currencySymbol: "$" },
       { kind: "seasonality", on: true },
       { kind: "trend", expect: "growth" },
     ]);
@@ -269,8 +272,16 @@ describe("interpretNotes — the sample placeholders (copy context.placeholder.*
     const hs = interpretNotes("Each row is a month of sales in euros. March 2023 had a one-off bulk order.", financials.profiles, AS_OF);
     expect(hs.map(core)).toEqual([
       { kind: "rowMeaning", is: "period", period: "month" },
+      { kind: "unit", column: "revenue", unit: "currency", currencySymbol: "€" },
       { kind: "exclude", where: { column: "month", op: "=", value: "2023-03" } },
     ]);
+    expect(hs[1].text).toBe("revenue is in euros (€).");
+  });
+
+  it("units from notes (contract §7.5): currency words and symbols, days; a money amount is not a unit", () => {
+    expect(core(interpretNotes("Amounts are in GBP.", financials.profiles, AS_OF)[0])).toEqual({ kind: "unit", unit: "currency", currencySymbol: "£" });
+    expect(core(interpretNotes("lead_time_days is in days.", inventory.profiles, AS_OF)[0])).toEqual({ kind: "unit", column: "lead_time_days", unit: "days" });
+    expect(interpretNotes("We lost $50k in March.", financials.profiles, AS_OF).filter((h) => h.kind === "unit")).toEqual([]);
   });
 
   it("unrecognised text produces nothing", () => {

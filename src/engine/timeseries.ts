@@ -93,26 +93,27 @@ function grainFromDelta(d: number): Granularity {
 /**
  * Grain of a time column from the median spacing (§4.1 table), whether it is regular (every period present once) and
  * how many periods are missing. A plain integer index (1, 2, 3 …; not years) has no calendar grain: it returns
- * `irregular` with `regular` = evenly spaced, and the caller must ask for (or assume and state) the grain.
+ * `irregular` with `regular` = evenly spaced and `calendar: false` (ADR 0006), and the caller must ask for (or assume
+ * and state) the grain. Dates return `calendar: true`.
  */
-export function detectGranularity(values: CellValue[]): { granularity: Granularity; regular: boolean; missingPeriods: number } {
+export function detectGranularity(values: CellValue[]): { granularity: Granularity; regular: boolean; missingPeriods: number; calendar?: boolean } {
   const present = values.filter((v) => v !== null && v !== undefined && String(v).trim() !== "");
   const pts = present.map(parseTimeValue);
   if (present.length > 0 && pts.every((p) => p === null)) {
     // Period index column.
     const nums = present.map((v) => Number(v)).filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
-    if (nums.length < 2) return { granularity: "irregular", regular: false, missingPeriods: 0 };
+    if (nums.length < 2) return { granularity: "irregular", regular: false, missingPeriods: 0, calendar: false };
     const uniq = [...new Set(nums)];
     const steps = uniq.slice(1).map((x, i) => x - uniq[i]);
     const step = median(steps);
     const missing = step > 0 ? Math.round((uniq[uniq.length - 1] - uniq[0]) / step) + 1 - uniq.length : 0;
-    return { granularity: "irregular", regular: missing === 0 && uniq.length === nums.length && steps.every((s) => s === step), missingPeriods: Math.max(0, missing) };
+    return { granularity: "irregular", regular: missing === 0 && uniq.length === nums.length && steps.every((s) => s === step), missingPeriods: Math.max(0, missing), calendar: false };
   }
   const ok = pts.filter((p): p is TimePoint => p !== null).sort((a, b) => a.day - b.day);
-  if (ok.length < 2) return { granularity: "irregular", regular: false, missingPeriods: 0 };
+  if (ok.length < 2) return { granularity: "irregular", regular: false, missingPeriods: 0, calendar: true };
   const deltas: number[] = [];
   for (let i = 1; i < ok.length; i++) if (ok[i].day !== ok[i - 1].day) deltas.push(ok[i].day - ok[i - 1].day);
-  if (deltas.length === 0) return { granularity: "irregular", regular: false, missingPeriods: 0 };
+  if (deltas.length === 0) return { granularity: "irregular", regular: false, missingPeriods: 0, calendar: true };
   let g = grainFromDelta(median(deltas));
   if (g === "irregular") {
     // Gaps can push the median off the table: accept the grain of the smallest spacing when every step is a whole
@@ -123,13 +124,13 @@ export function detectGranularity(values: CellValue[]): { granularity: Granulari
       if (steps.every((d) => d >= 1) && steps.filter((d) => d === 1).length >= 0.5 * steps.length) g = g2;
     }
   }
-  if (g === "irregular") return { granularity: g, regular: false, missingPeriods: 0 };
+  if (g === "irregular") return { granularity: g, regular: false, missingPeriods: 0, calendar: true };
   const idx = ok.map((p) => periodIndex(p, g));
   const uniq = [...new Set(idx)];
   const expected = uniq[uniq.length - 1] - uniq[0] + 1;
   const missing = expected - uniq.length;
   const dupes = idx.length - uniq.length;
-  return { granularity: g, regular: missing === 0 && dupes === 0, missingPeriods: missing };
+  return { granularity: g, regular: missing === 0 && dupes === 0, missingPeriods: missing, calendar: true };
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -686,9 +687,13 @@ export function analyzeSeries(ds: Dataset, timeColumn: string, valueColumn: stri
       else chosen = best;
     }
     // Holdout cross-check (n ≥ 24): switch only to a candidate that is itself admissible (none, or a significant trend).
+    // A short holdout can't overturn a strong in-sample slope (|t| ≥ 3): it may still swap one trend form for another,
+    // but not drop the trend (monthly_financials expenses on 27 months, t = 6.5, lost its trend to the 6 months after
+    // a one-off spike; see robust-modeling.md §13.2).
     if (n >= 24) {
       const hVal = Math.max(1, Math.min(opts.horizon ?? defaultCycle(granularity), Math.floor(n / 4)));
-      const admissible = [none, ...significant];
+      const strongTrend = chosen.trend !== "none" && Math.abs(chosen.tStat ?? 0) >= 3;
+      const admissible = strongTrend ? significant : [none, ...significant];
       const maes = new Map(admissible.map((c) => [c.trend, holdoutMae(c.trend, t, y, hVal)] as const));
       const mine = maes.get(chosen.trend)!;
       let winner = chosen;

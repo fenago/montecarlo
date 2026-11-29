@@ -170,6 +170,16 @@ describe("fitInput: discrete columns (§3.2)", () => {
     expect(f.dist?.type).not.toBe("empirical");
     expect(f.chosenBecause).toMatch(/rounded to whole numbers/);
     expect(f.paramUncertainty).toBe(true); // n < 30 → auto is on
+    expect(f.round).toBe(true); // contract §7.1: the proposer copies it to VariableInput.round
+  });
+
+  it("FitReport.round only for discrete parametric fits", () => {
+    expect(fitInput([3, 4, 5, 6, 4], { id: "x", label: "Tickets" }).round).toBe(true); // small-n Student-t, discrete
+    expect(fitInput([1.5, 2.25, 3.1, 4.7, 2.2, 3.3, 5.1, 2.8, 3.9, 4.4], { id: "x", label: "Hours" }).round).toBeUndefined();
+    const lead = Array.from({ length: 40 }, (_, i) => 10 + (i % 7));
+    const e = fitInput(lead, { id: "l", label: "Lead", column: "lead" });
+    expect(e.dist?.type).toBe("empirical"); // discrete n ≥ 30 replays the values: nothing to round
+    expect(e.round).toBeUndefined();
   });
 });
 

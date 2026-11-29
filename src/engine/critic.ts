@@ -2,7 +2,8 @@
  * Model critic (owner: ai-model-proposer). robust-modeling.md §9, model-critic skill, copy.md §5.3.
  *
  * `critique` runs every check that needs only the spec, the prepared data, the profiles, the PrepReport and the
- * FitReports: C-01…C-25, C-27…C-29, C-31. The result checks (C-16, C-26, C-30, C-32) arrive in wave 2.
+ * FitReports (C-01…C-25, C-27…C-29, C-31, C-32), and, when a SimulationResult is passed, the result checks C-16
+ * (clipping), C-26 (target outside the simulated range) and C-30 (convergence), which carry `needsResult: true`.
  *
  * Every finding: stable `key` (what the UI dismisses), severity "fix" (statistician warn / critical) or "info",
  * `caps` (warn → B, critical → C; C-25 → C), a message in the user's column names and units that ends with what to
@@ -41,15 +42,18 @@ export interface CritiqueInput {
   prep: PrepReport;
   fits: FitReport[];
   validation?: Omit<ValidationReport, "grade" | "reasons">;
-  result?: SimulationResult; // used for key-input sensitivity now; result checks arrive in wave 2
+  result?: SimulationResult; // key-input sensitivity, and the result checks C-16, C-26, C-30
   question?: string;
 }
 
-/** Checks implemented in this module (the rest need a SimulationResult). */
+/** Checks that need only the spec, data and reports (run on proposal and on every edit). */
 export const CRITIC_CHECKS = [
   "C-01", "C-02", "C-03", "C-04", "C-05", "C-06", "C-07", "C-08", "C-09", "C-10", "C-11", "C-12", "C-13", "C-14",
   "C-15", "C-17", "C-18", "C-19", "C-20", "C-21", "C-22", "C-23", "C-24", "C-25", "C-27", "C-28", "C-29", "C-31",
+  "C-32",
 ] as const;
+/** Checks that need a SimulationResult (run after each run; `needsResult: true`). */
+export const RESULT_CHECKS = ["C-16", "C-26", "C-30"] as const;
 
 type Level = "critical" | "warn" | "info";
 type Period = Exclude<Granularity, "irregular">;
@@ -426,7 +430,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     keyPart: string,
     level: Level,
     message: string,
-    opts: { inputs?: string[]; fixes?: { label: string; patch: SpecPatch }[]; caps?: "B" | "C" } = {},
+    opts: { inputs?: string[]; fixes?: { label: string; patch: SpecPatch }[]; caps?: "B" | "C"; needsResult?: boolean } = {},
   ) => {
     const key = keyPart ? `${id}:${keyPart}` : id;
     if (out.some((f) => f.key === key)) return;
@@ -441,6 +445,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     if (caps) f.caps = caps;
     if (opts.inputs?.length) f.inputs = opts.inputs;
     if (opts.fixes?.length) f.fixes = opts.fixes.slice(0, 2);
+    if (opts.needsResult) f.needsResult = true;
     out.push(f);
   };
   const patch = (path: string, value: JsonValue | undefined) => setPatch(raw, spec, path, value);
@@ -842,8 +847,10 @@ export function critique(input: CritiqueInput): CriticFinding[] {
 
   // ================= C-13 irregular time axis =================
   {
+    // ADR 0006: "irregular" granularity means "no calendar grain" (e.g. a 1, 2, 3 … period index), not uneven
+    // spacing; only `regular === false` is uneven.
     const usesTime = !!ts || (model.kind === "compound" && !!model.timeColumn && model.dailyMethod !== "iid");
-    const irregular = timeProfile?.regular === false || timeProfile?.granularity === "irregular" || prep.granularity === "irregular";
+    const irregular = timeProfile?.regular === false || (prep.timeColumn === timeColumn && prep.regular === false);
     if (usesTime && irregular && timeColumn) {
       const g = ts?.granularity ?? grain;
       add("C-13", timeColumn, "critical", `The dates in ${timeColumn} are unevenly spaced, so the pattern over time is unreliable.${g ? ` Add up your rows into one per ${g} (with blanks for missing ${g}s) and load the file again.` : " Add up your rows into one per period and load the file again."}`, { inputs: [timeColumn] });
@@ -1086,6 +1093,75 @@ export function critique(input: CritiqueInput): CriticFinding[] {
       add("C-31", "bell", "warn", `We said "${trimQuote(bell)}", but the model replays your history instead of using a bell curve. Update the assumption, or choose the shape you meant.`);
   }
 
+  // ================= C-32 probability clamped at 1 =================
+  if (model.kind === "rows" && model.probabilityColumn && model.probabilityMultiplier > 1) {
+    const pc = model.probabilityColumn;
+    const hit: number[] = [];
+    dataset.rows.forEach((r, pi) => {
+      const p = r[pc];
+      if (typeof p === "number" && p * model.probabilityMultiplier > 1 && p <= 1) hit.push(rawIndex ? rawIndex[pi] : pi);
+    });
+    if (hit.length) {
+      const noun = rowNoun();
+      add("C-32", "", "info", `With the ${model.probabilityMultiplier}× probability adjustment, ${plural(hit.length, noun)} (${rowsRef(hit)}) would go above 100%, so we count ${hit.length === 1 ? "it" : "them"} as certain. A smaller adjustment keeps the differences between ${noun}s.`, {
+        inputs: [pc],
+      });
+    }
+  }
+
+  // ================= result checks: C-16, C-26, C-30 =================
+  const result = input.result;
+  if (result) {
+    // C-16 clipping: > 1% of an input's draws hit a bound (truncated, rejected or clamped)
+    for (const [id, share] of Object.entries(result.clipped ?? {})) {
+      if (!(share > 0.01)) continue;
+      const i = inputs.find((x) => x.id === id);
+      const name = i ? inputName(i) : id;
+      const lower = i ? truncLower(i.dist) : undefined;
+      const where = lower === 0 ? "hit zero" : "hit a limit";
+      const fixes =
+        i?.column && i.dist.type !== "empirical"
+          ? [{ label: "Replay your history instead", patch: [...patch(`${i.path}.dist`, { type: "empirical", column: i.column, ...(prof.get(i.column)?.discrete ? { discrete: true } : {}) }), ...patch(`${i.path}.fitMode`, "empirical")] }]
+          : [];
+      add("C-16", id, "warn", `${fmtPct(share)} of simulated ${name} values ${where}, so the chosen curve may not suit it. Replaying your history, or a curve that can't go past the limit, may fit better.`, {
+        inputs: [id],
+        fixes,
+        needsResult: true,
+      });
+    }
+    // C-26 target outside [P0.1, P99.9] of the simulated output
+    if (spec.target && result.samples && result.samples.length >= 100) {
+      const sorted = Float64Array.from(result.samples).sort();
+      const q = (p: number) => sorted[Math.min(sorted.length - 1, Math.max(0, Math.round(p * (sorted.length - 1))))];
+      const lo = q(0.001);
+      const hi = q(0.999);
+      const v = spec.target.value;
+      if (v < lo || v > hi) {
+        const ou = spec.output.unit;
+        const above = spec.target.direction === "above";
+        const near = (v > hi) === above ? "0%" : "100%";
+        add("C-26", "", "warn", `Your target ${fmtValue(v, ou, sym)} is ${v > hi ? "above" : "below"} almost every simulated outcome (${fmtValue(lo, ou, sym)} to ${fmtValue(hi, ou, sym)} covers 99.8% of them), so the chance is near ${near} and depends on rare extremes. Check the target, or treat the answer as "very unlikely" rather than an exact figure.`, {
+          needsResult: true,
+        });
+      }
+    }
+    // C-30 convergence: the P(target) half-width is still > 1 point
+    const conv = result.convergence;
+    const ci = result.probabilityCI;
+    const half = ci ? (ci[1] - ci[0]) / 2 : conv?.seP !== undefined ? 1.96 * conv.seP : undefined;
+    if (spec.target && result.probability !== undefined && ((conv && !conv.converged) || (half !== undefined && half > V2_DEFAULTS.convergenceHalfWidth + 1e-12))) {
+      const need = Math.min(V2_DEFAULTS.maxTrials, Math.max(result.trials + 1000, conv?.trialsForOnePt ?? Math.ceil((1.96 ** 2 * result.probability * (1 - result.probability)) / V2_DEFAULTS.convergenceHalfWidth ** 2)));
+      const trials = Math.ceil(need / 1000) * 1000;
+      const capped = trials >= V2_DEFAULTS.maxTrials && result.trials >= V2_DEFAULTS.maxTrials;
+      add("C-30", "", "info", capped
+        ? `The chance of your target is accurate to about ±${fmtPct(half ?? 0.01)} even at ${fmtInt(result.trials)} trials. That's the most we run; read it as a close estimate.`
+        : `The chance of your target is accurate to about ±${fmtPct(half ?? 0.01)} after ${fmtInt(result.trials)} trials. Run ${fmtInt(trials)} trials for ±1 point accuracy.`, {
+        ...(capped ? {} : { fixes: [{ label: `Run ${fmtInt(trials)} trials`, patch: [...patch("trials", Math.min(V2_DEFAULTS.maxTrials, trials)), ...patch("autoTrials", true)] }] }),
+        needsResult: true,
+      });
+    }
+  }
+
   const order: Record<Level, number> = { critical: 0, warn: 1, info: 2 };
   return out
     .sort((a, b) => order[a.level] - order[b.level] || a.id.localeCompare(b.id))
@@ -1097,6 +1173,14 @@ export function critique(input: CritiqueInput): CriticFinding[] {
 const UNIT_NAME: Record<Unit, string> = { currency: "money", number: "plain numbers", percent: "percent", days: "days", units: "units" };
 
 const cap1 = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const fmtInt = (n: number) => Math.round(n).toLocaleString("en-US");
+
+function truncLower(d: Distribution): number | undefined {
+  if ("truncate" in d && d.truncate?.lower !== undefined) return d.truncate.lower;
+  if (d.type === "normal" && d.truncateAtZero) return 0;
+  if (d.type === "lognormal" || d.type === "gamma" || (d.type === "studentT" && d.logScale)) return 0;
+  return undefined;
+}
 const trimQuote = (s: string) => s.replace(/[.\s]+$/, "");
 
 function splitTopLevel(expr: string): string[] {

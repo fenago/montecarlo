@@ -1,6 +1,6 @@
 # Robust modelling standard (methodology spec for contract v2)
 
-Owner: monte-carlo-statistician · Status: wave 1 implemented (distributions, fit, timeseries, dependence, expression AST; see §13.1); waves 2–3 pending · Date: 2026-11-29
+Owner: monte-carlo-statistician · Status: waves 1–2 implemented (wave 1: distributions, fit, timeseries, dependence, expression AST, §13.1; wave 2: simulate v2, validate, §13.2); wave 3 (audit regressions) pending · Date: 2026-11-29
 Inputs: `docs/research/model-audit.md` (each finding ID is cited where it is fixed) · Skills: `data-preparation`, `distribution-fitting`, `time-series-projection`, `correlation-modeling`, `model-validation`, `model-critic`.
 
 Every model the app proposes or the user edits must pass through this pipeline:
@@ -625,6 +625,37 @@ Implemented in `src/engine/{distributions,fit,timeseries,dependence,expression}.
 - **§3.6 empirical:** with a bank of B = 200 Dirichlet vectors the trial mean carries a fixed bank error of about s/√(nB), which the test allows for.
 - **Tight spec tolerances (kept):** KAT-3.4 ± 0.006 is ≈ 1.7 SE at 50k draws, and KAT-3.6 ± 0.02 is ≈ 2.5 SE. Both pass on every seed tried.
 - **normCdf** is now Hart/West for |z| < 3 and Laplace's continued fraction beyond, with relative error < 1e−12 against mpmath down to z = −30. The old A&S 7.1.26 was 1.5e−7 absolute.
+
+### 13.2 Wave 2 implementation notes (statistician, 2026-11-29)
+Implemented in `src/engine/simulate.ts` (v2) and `src/engine/validate.ts`, with KATs in `simulate.test.ts` and `validate.test.ts`. Rules and tolerances that differ from the text above, and why:
+- **§7.2 bounds widening: two-sided solve, not a common k.** With a′ = m − k(m − low) and b′ = m + k(high − m), the PERT shape (α, β) does not depend on k, so PERT(a′, m, b′) is a location-scale family in k. One k cannot put both quantiles on low and high: for 3/5/9 the lower side needs k = 1.50 and the upper side 1.76, and the least-squares k gives P5/P95 = 2.74 / 8.84, which fails KAT-7.2. `widenThreePoint` therefore solves for a′ and b′ separately: a damped 2-D Newton on (ln(m − a′), ln(b′ − m)) with the mode fixed, so that Q(q) = low and Q(1 − q) = high exactly. For a non-negative quantity a′ is floored at 0 and only b′ is solved (bisection). This matches what the assumption tells the user ("only 1 in 20 tasks beats these"). KAT-7.2 measured P5 3.004, P95 9.007. The mean widening (b′ − a′)/(high − low) on project_estimates is 1.73 for P5/P95 (the text said 1.69, from the common-k rule) and 2.11 for P10/P90.
+- **§7.1 / §7.3 amount noise is mean-preserving:** a lognormal multiplier with *mean* 1 − d and CV cv, not median 1 − d. With median 1 − d the expected total is inflated by √(1 + cv²) (0.5% at cv 0.1). That would disagree with every expected-value line (C-03's "worth $27,750", `expectedRowsTotal`, the proposer's Σ amount·p) and with KAT-7.3's "the mean stays 24". The latent-to-lognormal map changes ρ by under 0.1% at cv 0.1. KAT-7.3 measured 0.492 / 1.380. (`types.ts` says "median 1 − discount" in a comment; the architect should change it to "mean".)
+- **§7.1 slip** is applied as p·(1 − slip) through the same latent, so a slipping deal moves with the market. The marginal is identical to an independent slip draw.
+- **§4.3 holdout cross-check:** it may no longer drop a trend whose slope has |t| ≥ 3; it may still swap one trend form for another. On monthly_financials expenses fitted on 27 months (t = 6.5), the 6 months after the one-off Sept-2024 spike favoured "flat". Revenue kept its trend, so the profit forecast overshot: holdout PIT 0.016. With the guard the PIT is 0.80. KAT-4.3a–c are unchanged.
+- **§4.6 / §4.7 trend uncertainty across series:** β* is drawn per series, with the standard normals correlated across the series that share τ by the Pearson correlation of their residuals. For a common design this gives Cov(β̂ᵢ, β̂ⱼ) = ρᵢⱼσᵢσⱼ(XᵀX)⁻¹, so the trend term of a difference uses the difference's own residual variance. Independent β draws would inflate KAT-4.7's profit sd from 27 to about 70.
+  - KAT-4.7 is checked three ways: without trend uncertainty (15.7 vs 15.5); independent (49 ± 10%); and with it against s_d²(12 + gᵀ(XᵀX)⁻¹g) ± 10%.
+  - Shared τ is the default for several series. It is switched off only by `dependence {method: "independent", source: "user"}`. Series in a copula get their innovations from the copula (inverse ECDF of the scaled innovations, or normal).
+- **KAT-4.6:** "the mean of the 12-period sum is 2,196 ± 3" can't hold for one noisy sample: the fitted line's own error is sd ≈ 25. It is checked on residuals 5·(+1, −1, −1, +1), which are orthogonal to [1, t] with r₁ ≈ 0, so OLS recovers 100 + 2t exactly; measured within ±3. Over the 300 noisy replications the mean of the means is checked within ±6 (SE ≈ 1.45). The 80% coverage is 80 ± 5% as specified.
+- **§6 compound:**
+  - `block` is always a *circular* block bootstrap (Politis–Romano). Every day is equally likely to start a window, and a window that runs past the end wraps; C-22 still warns when L > n/4.
+  - A fractional protection interval (continuous L, or a fractional review period) counts its last day pro rata.
+  - `ar1` is on ln(1 + D), so zero-demand days are allowed, and it starts from the last observed day.
+  - Negative daily draws, from an unbounded demand distribution, are clamped at 0 and reported in `clipped` (KAT-6c: 0.83% of days, sd 93.0).
+  - A copula between lead time and demand is not implemented; the engine says so in `dependenceNote`.
+  - The reorder point is the type-1 (inverse-ECDF) α-quantile, so that P(X ≤ ROP) ≥ α holds in the sample.
+  - KAT-6d with `block` measured P(X > 1200) = 7.9%, inside [0.07, 0.12]. The text measured 9.2%, probably with a non-circular window.
+- **KAT-5.3b** (sd 14.7, mean 119.17) holds with *absolute* bounds (measured 14.66 / 119.21). Under the v2 default `p5-p95` the same project has mean 129.7 and sd 24.7 at ρ = 0.3. That is the intended effect of reading the ranges as P5/P95.
+- **§8.1 holdout:**
+  - `mape`, `mase` and the baselines are pooled over the rolling origins when there are any.
+  - `coverage80/95`, `hits80`, `pitTotal` and `verdict` come from the main holdout (the last h_val periods), so "caught 5 of 6" counts real held-back periods. Ties count ½ in the PIT.
+  - `mape` holds the WAPE when WAPE is used (and `wape` is set).
+  - Every non-series input with `fitMode` auto or a family is refitted on the training rows. Preparation itself is not re-run: `validate.ts` is pure and receives prepared data, so outlier fences see the whole file. This is a small, disclosed leak; the worker could pass raw data and prepare per origin if it matters.
+  - KAT-8.1 measured MAPE 10.9% vs iid 15.2%, PIT 0.80, 6 rolling origins. Coverage80 on the real 2025 data is only 4 of 9, because 2025 profit is about twice as volatile month to month as 2023–24. The grade reports it.
+- **§8.4 MASE:** "MASE ≥ 1 → B" becomes "MASE not below the naive last-value forecast's MASE on the same holdout → B" (and the same for A). MASE's scale is the in-sample *one-step* naive error, so for multi-step horizons the naive forecast itself scores above 1 (1.47 on monthly_financials). A fixed threshold of 1 would fail almost every multi-period model. The rule now says what the text means: "no better than same as last period".
+- **§8.4 inputs to the grade:** `gradeModel` sees the validation, fits, checks and sensitivity but not the spec. "Default correlation used without data" therefore has to come from the critic as a finding with `caps: "B"` (info severity is fine). Every finding with `caps` contributes its first sentence as the reason. Without sensitivity, every fitted input counts as key.
+- **§8.2:** `probabilityCI` is the Wilson score interval. `converged` is true when there is no target. Auto-trials extend to min(100k, max(N*, 1.1N)) on the same random stream, at most 4 rounds.
+- **§5.3 stress band** runs for every rows model and for copula models. At ρ = 0 the group factor is off too. At ρ = 0.5 the within-group ρ is max(0.5, ρ_w).
+- **Drift precedence (§11):** the `timeSeries.drift` knob applies to every series. A drift hint with a column applies to that column's input. A column-less drift hint applies to the series only when the knob is unset, so a knob the user moved wins. Level hints apply from their `from` period. Dismissed hints, and hints with `applied: false`, are ignored.
 
 ## References
 - Anderson, T. W. & Darling, D. A. (1954). A test of goodness of fit. *JASA* 49, 765–769. Stephens, M. A. (1974). EDF statistics for goodness of fit. *JASA* 69, 730–737. D'Agostino & Stephens (1986), *Goodness-of-Fit Techniques*, ch. 4 (modified A*² critical values 0.752 / 1.035).

@@ -646,8 +646,9 @@ export function interpretNotes(notes: string, profiles: ColumnProfile[], asOf: s
     if ((m = /\b(?:in|into)\s+(usd|us dollars?|dollars?|eur|euros?|gbp|pounds?(?: sterling)?|jpy|yen|\$|€|£|¥)(?![a-z0-9])(?!\s*\d)/i.exec(s))) {
       const w = m[1].toLowerCase();
       const sym = /usd|dollar|\$/.test(w) ? "$" : /eur|€/.test(w) ? "€" : /gbp|pound|£/.test(w) ? "£" : "¥";
-      const col = numCols.length === 1 ? numCols[0] : undefined;
-      push({ kind: "unit", ...(col ? { column: col.name } : {}), unit: "currency", currencySymbol: sym }, `${col ? col.name : "Amounts"} are in ${CURRENCY_NAME[sym]} (${sym}).`, s);
+      const generic = /\b(amounts|values|figures|numbers|money|everything|all)\b/i.test(s);
+      const col = numCols.length === 1 && !generic ? numCols[0] : undefined;
+      push({ kind: "unit", ...(col ? { column: col.name } : {}), unit: "currency", currencySymbol: sym }, `${col ? `${col.name} is` : "Amounts are"} in ${CURRENCY_NAME[sym]} (${sym}).`, s);
     } else if ((m = /\b(?:is|are)\s+(?:in|measured in|counted in)\s+(days|units|items|pieces)\b/i.exec(s)) && numCols.length <= 1) {
       const unit = /days/i.test(m[1]) ? "days" : "units";
       const col = numCols[0];

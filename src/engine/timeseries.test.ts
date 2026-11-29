@@ -30,9 +30,9 @@ function sampleDataset(file: string): Dataset {
 
 describe("detectGranularity (§4.1)", () => {
   it("reads the grain from the median spacing", () => {
-    expect(detectGranularity(["2026-06-01", "2026-06-02", "2026-06-03"])).toEqual({ granularity: "day", regular: true, missingPeriods: 0 });
+    expect(detectGranularity(["2026-06-01", "2026-06-02", "2026-06-03"])).toEqual({ granularity: "day", regular: true, missingPeriods: 0, calendar: true });
     expect(detectGranularity(["2026-01-05", "2026-01-12", "2026-01-19", "2026-01-26"]).granularity).toBe("week");
-    expect(detectGranularity(["2023-01", "2023-02", "2023-03", "2023-04"])).toEqual({ granularity: "month", regular: true, missingPeriods: 0 });
+    expect(detectGranularity(["2023-01", "2023-02", "2023-03", "2023-04"])).toEqual({ granularity: "month", regular: true, missingPeriods: 0, calendar: true });
     expect(detectGranularity(["2023-01-31", "2023-02-28", "2023-03-31"]).granularity).toBe("month");
     expect(detectGranularity(["2023-Q1", "2023-Q2", "Q3 2023", "2023-Q4"]).granularity).toBe("quarter");
     expect(detectGranularity([2020, 2021, 2022, 2023]).granularity).toBe("year");
@@ -40,14 +40,16 @@ describe("detectGranularity (§4.1)", () => {
   });
 
   it("counts missing periods and flags irregularity", () => {
-    expect(detectGranularity(["2023-01", "2023-02", "2023-04", "2023-05", "2023-07"])).toEqual({ granularity: "month", regular: false, missingPeriods: 2 });
+    expect(detectGranularity(["2023-01", "2023-02", "2023-04", "2023-05", "2023-07"])).toEqual({ granularity: "month", regular: false, missingPeriods: 2, calendar: true });
     expect(detectGranularity(["2023-01", "2023-02", "2023-02", "2023-03"]).regular).toBe(false); // duplicate period
-    expect(detectGranularity(sampleDataset("monthly_financials.csv").rows.map((r) => r.month))).toEqual({ granularity: "month", regular: true, missingPeriods: 0 });
-    expect(detectGranularity(sampleDataset("inventory_demand.csv").rows.map((r) => r.date))).toEqual({ granularity: "day", regular: true, missingPeriods: 0 });
+    expect(detectGranularity(sampleDataset("monthly_financials.csv").rows.map((r) => r.month))).toEqual({ granularity: "month", regular: true, missingPeriods: 0, calendar: true });
+    expect(detectGranularity(sampleDataset("inventory_demand.csv").rows.map((r) => r.date))).toEqual({ granularity: "day", regular: true, missingPeriods: 0, calendar: true });
   });
 
   it("a plain period index has no calendar grain (irregular, but evenly spaced)", () => {
-    expect(detectGranularity([1, 2, 3, 4, 5])).toEqual({ granularity: "irregular", regular: true, missingPeriods: 0 });
+    expect(detectGranularity([1, 2, 3, 4, 5])).toEqual({ granularity: "irregular", regular: true, missingPeriods: 0, calendar: false });
+    expect(detectGranularity([1, 2, 4, 5]).calendar).toBe(false);
+    expect(detectGranularity(["2026-01-01", "2026-01-04", "2026-01-15", "2026-02-20"]).calendar).toBe(true); // dates, just uneven
   });
 });
 

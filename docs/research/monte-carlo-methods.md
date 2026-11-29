@@ -29,19 +29,35 @@ How bad parameters are handled: the samplers fix them instead of throwing. If mi
 
 `suggestRange` sets slider bounds. They run from min(0, min) (or about 2× a negative min) up to about 2× max, rounded outward to 1/2/2.5/5 × 10ᵏ.
 
-## 4. Models (`simulate.ts`)
-- **Rows model.** In each trial, each row draws a base and an occurrence.
-  - Base: three-point (PERT or triangular), or amount × max(0, 1 + cv·Z).
-  - Occurrence: Bernoulli(clamp(p × multiplier, 0, 1)).
-  - The trial's result is the sum of base × occurrence over all rows.
-  - Rows with missing needed cells are skipped.
-  - In a probability column, if any value is greater than 1, the whole column is read as percentages and divided by 100.
-- **Variables model.** Each trial runs `horizon` periods. In each period every input is drawn: independently, or by resampling a whole historical row (`bootstrapRows`), which keeps the correlations between columns. The safe expression parser (no `eval`) then computes the period value, and the periods are combined with sum, mean, last, min or max. A non-finite value, such as a division by zero, stops the run with a readable error.
+## 4. Models (`simulate.ts`, v2)
+`simulate` calls `migrateSpec` first, so v1 specs run with their v1 judgements (independence, absolute bounds, no parameter uncertainty) and the two mechanical v1 defects fixed (proper truncation instead of `max(0, x)`, and lead time as a compound sum instead of demand × lead time). Full rules: `robust-modeling.md` §5–§8; wave-2 decisions: §13.2.
+- **Rows model.** Per trial, each row draws an occurrence and a size from a one-factor Gaussian latent: z = √ρ·M + √(ρ_w − ρ)·G_group + √(1 − ρ_w)·ε. The row occurs iff z < Φ⁻¹(p), so each p is kept exactly while the rows move together.
+  - Three-point sizes are F⁻¹(Φ(z′)), using the same factor (a bad project is late everywhere). Low and high are read as P5/P95 (or P10/P90) by solving PERT bounds a′ ≤ low and b′ ≥ high whose quantiles hit them, floored at 0 for non-negative quantities. Each draw is multiplied by `estimateBias`.
+  - Amounts are multiplied by a mean-preserving lognormal noise (mean 1 − discount, CV `amountNoise.cv`) drawn on a separate factor for pipelines. The expected total therefore stays Σ amount · p · (1 − discount).
+  - A close-date window keeps rows dated ≤ end (a bare month means its last day). Slip multiplies p by (1 − slip).
+  - Probability cells are read per value (§2.3). p × multiplier is clamped to [0, 1] and the clamped share is reported in `clipped.probability`.
+- **Variables model.** Parameters are drawn once per trial for inputs fitted on a column (§3.6: Jeffreys posterior for normal and lognormal, a 200-refit bank for the others, a Bayesian bootstrap for empirical). `auto` means on when n < 30.
+  - Series inputs (`timeSeries.series`) are projected as trend + season + residual. β* is drawn per trial, with the draws correlated across series like their residuals.
+  - The residuals of the series share one past time index τ per period, which keeps their detrended correlation. They are independent only when the user chose "independent".
+  - Other inputs are drawn independently, through a Gaussian copula (Spearman → Pearson, nearest correlation matrix, Cholesky; u = Φ(z), x = F⁻¹(u) through a z-grid quantile table), or by resampling whole rows. A row resample skips any input whose shape the user pinned.
+  - Drift and level hints and the drift knob multiply the periods. `round: true` rounds draws.
+- **Compound (lead-time demand).** X = Σ_{d=1}^{L+R} D_d with L drawn per trial (whole days unless `leadTime.round` is false; a fractional last day counts pro rata). Daily demand is drawn three ways:
+  - `iid`: from its distribution.
+  - `block`: as a circular block of L consecutive historical days.
+  - `ar1`: from AR(1) on ln(1 + D), started from the last day.
+  Negative daily draws are clamped at 0 and reported in `clipped`.
 
 ## 5. Outputs and convergence
 - **Summary statistics.** Mean, sd (n−1), min and max. Percentiles use linear interpolation between order statistics (Hyndman–Fan type 7).
 - **Standard error of the mean:** SE = sd/√n.
-- **P(target).** "Above" counts X > v. "Below" counts X ≤ v. The standard error of an estimated probability p̂ is √(p̂(1−p̂)/n). At the default n = 10,000 this is at most 0.005, so a 95% interval is about **±1 percentage point**. That is the "±1% at 10k trials" rule of thumb. To halve the error you need four times the trials.
+- **P(target).** "Above" counts X > v. "Below" counts X ≤ v. The standard error of p̂ is √(p̂(1−p̂)/n): at most 0.005 at 10,000 trials, so a 95% interval is about **±1 percentage point**. `probabilityCI` is the Wilson score interval, which behaves well near 0 and 1.
+- **Percentile CI.** Distribution-free order-statistic interval: ranks Nq ∓ 1.96√(Nq(1 − q)).
+- **Convergence and auto-trials.** `trialsForOnePt` = ⌈1.96² p̂(1 − p̂)/0.01²⌉ (9,604 at p̂ = 0.5). With `autoTrials` and a target, the run is extended (same random stream) until the half-width is ≤ 1 point, capped at 100,000 trials.
+- **Stress band.** Rows models and copula models also run 2,000 trials at ρ = 0 and at ρ = 0.5, reporting P(target), P5, P95 and sd for each.
+- **Service metrics (compound).** These are:
+  - the cycle service level and E[(X − s)⁺] at the stock s (the target, or else the reorder point);
+  - the fill rate 1 − ESC/Q;
+  - the reorder point (the type-1 α-quantile, with an order-statistic CI), the safety stock ROP − E[X], and the textbook z_α·σ_X for comparison.
 - **Trials** are clamped to [100, 200,000]. Progress is reported about every 5%.
 - **Histogram.** 40 equal bins between the 0.5th and 99.5th percentiles. Values outside that span are counted in the end bins. If the output is constant, the span is widened by ±1% of the value, or ±0.5 when the value is 0.
 
@@ -53,12 +69,11 @@ How bad parameters are handled: the samplers fix them instead of throwing. If mi
 - **Reading the result.** ρ measures monotone association, not each input's share of the variance. When inputs are correlated, for example under `bootstrapRows`, the credit is spread between them.
 
 ## 7. Limitations and assumptions
-- Inputs are **independent** unless `bootstrapRows` is used. There is no correlation matrix or copula, so independent sampling can understate the spread when inputs really move together.
-- Truncation at 0 uses max(0, x), which piles probability onto 0 (see §2).
-- Amount noise is symmetric before it is truncated, so for large cv the mean sits slightly above the amount.
-- The empirical bootstrap never goes beyond the values seen in the data.
-- Rows are independent of each other. In real pipelines, deals may close or slip together.
-- Results are only as good as the data and the chosen formula. Monte Carlo propagates uncertainty in the inputs; it does not check whether the model is right.
+- Correlation is a model choice: the factor ρ for rows and the copula matrix for variables are stated as assumptions, and the stress band shows how much they matter. Rank-correlation sensitivity spreads credit between inputs that move together (`dependenceNote`).
+- Lead time and daily demand are independent in the compound model (a copula between them is not implemented).
+- The empirical bootstrap never goes beyond the values seen in the data (the smoothed variant extends it by a kernel).
+- Validation holdouts refit the series and every auto-fitted input on the training part, but preparation (outlier fences, imputation) has already run on the full file (`validate.ts` is pure). The leak is small, and it is disclosed.
+- Results are only as good as the data and the chosen formula. Monte Carlo propagates uncertainty in the inputs; it does not check whether the model is right. That is what the holdout and the grade are for.
 
 ## Sources
 - Vose, D. (2008). *Risk Analysis: A Quantitative Guide*, 3rd ed. Wiley. PERT, triangular, bootstrap, and rank-correlation tornado charts.

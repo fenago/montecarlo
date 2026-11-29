@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { checkExpression, defaultParameters, getAtPath, ModelSpecSchema, ProposalChoiceSchema, ProposalSchema, setAtPath, validateSpec } from "./spec";
+import { applyPatch, checkExpression, defaultParameters, deleteAtPath, getAtPath, ModelSpecSchema, ProposalChoiceSchema, ProposalSchema, setAtPath, validateSpec } from "./spec";
 import { proposeModel } from "./propose";
-import { monthlyFinancials, salesPipeline } from "./propose.fixtures";
-import type { ModelSpec } from "./types";
+import { inventoryDemand, monthlyFinancials, projectEstimates, salesPipeline } from "./propose.fixtures";
+import { defaultPrep, defaultTimePrefs } from "./migrate";
+import type { CompoundModel, ModelSpec, SpecPatch } from "./types";
 
-const pipeline = () => proposeModel("more than $400,000?", salesPipeline.dataset, salesPipeline.profiles).spec;
+const ctx = { notes: "", hints: [], columns: [], prep: defaultPrep(), time: defaultTimePrefs(), asOf: "2026-11-29" };
+const pipeline = () => proposeModel("more than $400,000 this quarter?", salesPipeline.dataset, salesPipeline.profiles, ctx).spec;
 const financials = () =>
-  proposeModel("profit above 400k over the next 12 months", monthlyFinancials.dataset, monthlyFinancials.profiles).spec;
+  proposeModel("profit above 400k over the next 12 months", monthlyFinancials.dataset, monthlyFinancials.profiles, ctx).spec;
+const inventory = () => proposeModel("stockout if we hold 900 units?", inventoryDemand.dataset, inventoryDemand.profiles, ctx).spec;
 
 function errorsOf(spec: unknown, profiles = salesPipeline.profiles): string[] {
   const r = validateSpec(spec, profiles);
@@ -34,9 +37,41 @@ describe("getAtPath / setAtPath", () => {
   });
   it("updates a spec field via a parameter bind", () => {
     const s = pipeline();
-    const n = setAtPath(s, "model.amountCv", 0.25);
-    expect(getAtPath(n, "model.amountCv")).toBe(0.25);
-    expect(getAtPath(s, "model.amountCv")).toBe(0.1);
+    const n = setAtPath(s, "model.amountNoise.cv", 0.25);
+    expect(getAtPath(n, "model.amountNoise.cv")).toBe(0.25);
+    expect(getAtPath(s, "model.amountNoise.cv")).toBe(0.1);
+  });
+});
+
+describe("applyPatch", () => {
+  const cases: [string, () => ModelSpec, SpecPatch][] = [
+    ["a scalar", pipeline, [{ path: "model.dependence.strength", value: 0.5 }]],
+    ["a new nested object (prep.columns)", pipeline, [{ path: "prep.columns.amount.missing", value: "impute-median" }]],
+    ["a whole object", financials, [{ path: "model.dependence", value: { method: "independent", source: "user" } }]],
+    ["a delete", pipeline, [{ path: "model.window", value: undefined }]],
+    ["several ops on one path", pipeline, [{ path: "trials", value: 2000 }, { path: "trials", value: 3000 }, { path: "seed", value: 7 }]],
+    ["an array element", financials, [{ path: "model.inputs.1.dist", value: { type: "empirical", column: "expenses" } }, { path: "model.inputs.1.fitMode", value: "empirical" }]],
+    ["a scalar replaced by an object", pipeline, [{ path: "seed.x", value: 1 }]],
+  ];
+  it.each(cases)("undo restores a deep-equal spec: %s", (_n, make, patch) => {
+    const s = make();
+    const before = JSON.parse(JSON.stringify(s));
+    const { spec, undo } = applyPatch(s, patch);
+    expect(s).toEqual(before); // never mutates
+    for (const op of patch.slice(-1)) expect(getAtPath(spec, op.path)).toEqual(op.value);
+    expect(applyPatch(spec, undo).spec).toEqual(before);
+  });
+
+  it("deleteAtPath removes keys and array elements, and ignores missing paths", () => {
+    expect(deleteAtPath({ a: { b: 1, c: 2 } }, "a.b")).toEqual({ a: { c: 2 } });
+    expect(deleteAtPath({ a: [1, 2, 3] }, "a.1")).toEqual({ a: [1, 3] });
+    const o = { a: 1 };
+    expect(deleteAtPath(o, "x.y")).toBe(o);
+  });
+
+  it("a patched spec still validates (critic fixes are usable as is)", () => {
+    const { spec } = applyPatch(pipeline(), [{ path: "model.dependence", value: { method: "factor", strength: 0.3, source: "user" } }]);
+    expect(validateSpec(spec, salesPipeline.profiles).ok).toBe(true);
   });
 });
 
@@ -105,6 +140,59 @@ describe("validateSpec", () => {
     expect(errorsOf(setAtPath(s, "model.inputs.0.dist", { type: "gamma", k: 1 }), p).length).toBeGreaterThan(0);
   });
 
+  it("v2 variables: dependence method per kind, matrix ids, timeSeries.series ⊆ inputs, time column, strength range", () => {
+    const p = monthlyFinancials.profiles;
+    const s = financials();
+    expect(errorsOf(s, p)).toEqual([]);
+    expect(errorsOf(setAtPath(s, "model.dependence", { method: "factor", source: "user" }), p).join()).toMatch(/isn't available here/);
+    expect(errorsOf(setAtPath(s, "model.dependence", { method: "copula", strength: 0.99, source: "user" }), p).join()).toMatch(/strength: must be between 0 and 0.95/);
+    expect(errorsOf(setAtPath(s, "model.dependence", { method: "copula", matrix: { ids: ["revenue", "tax"], spearman: [[1, 0.5], [0.5, 1]] }, source: "data" }), p).join()).toMatch(/"tax" is not one of the inputs/);
+    expect(errorsOf(setAtPath(s, "model.dependence", { method: "copula", matrix: { ids: ["revenue", "expenses"], spearman: [[1, 0.5], [0.4, 1]] }, source: "data" }), p).join()).toMatch(/symmetric/);
+    expect(errorsOf(setAtPath(s, "model.timeSeries.series", ["revenue", "profit"]), p).join()).toMatch(/"profit" is not one of the inputs/);
+    expect(errorsOf(setAtPath(s, "model.timeSeries.timeColumn", "revenue"), p).join()).toMatch(/isn't a date or period column/);
+    expect(errorsOf(setAtPath(s, "model.timeSeries.granularity", "irregular"), p).length).toBeGreaterThan(0);
+    expect(errorsOf(setAtPath(s, "model.sampling", "independent"), p).join()).toMatch(/superseded/);
+  });
+
+  it("v2 rows: window column is a date, slip and bias ranges, group column exists, no matrix", () => {
+    const s = pipeline();
+    expect(errorsOf(s)).toEqual([]);
+    expect(errorsOf(setAtPath(s, "model.window.dateColumn", "amount")).join()).toMatch(/isn't a date/);
+    expect(errorsOf(setAtPath(s, "model.window.end", "end of year")).join()).toMatch(/ISO date/);
+    expect(errorsOf(setAtPath(s, "model.slip", 0.8)).join()).toMatch(/slip/);
+    expect(errorsOf(setAtPath(s, "model.estimateBias", 3)).join()).toMatch(/estimateBias/);
+    expect(errorsOf(setAtPath(s, "model.dependence", { method: "copula", source: "user" })).join()).toMatch(/isn't available here/);
+    expect(errorsOf(setAtPath(s, "model.dependence", { method: "factor", strength: 0.3, groupColumn: "industry", withinGroup: 0.5, source: "hint" })).join()).toMatch(/"industry" is not in the data/);
+    expect(errorsOf(setAtPath(s, "model.dependence", { method: "factor", strength: 0.3, groupColumn: "stage", withinGroup: 0.2, source: "hint" })).join()).toMatch(/at least the overall/);
+    expect(errorsOf(setAtPath(s, "model.dependence", { method: "factor", strength: 0.3, groupColumn: "stage", withinGroup: 0.5, source: "hint" }))).toEqual([]);
+    expect(errorsOf(setAtPath(s, "prep.columns.nope", { missing: "zero" })).join()).toMatch(/"nope" is not in the data/);
+    expect(errorsOf(setAtPath(s, "model.amountNoise.cv", -1)).join()).toMatch(/amountNoise.cv/);
+  });
+
+  it("compound: validated instead of throwing (inputs, methods, service target, dependence)", () => {
+    const p = inventoryDemand.profiles;
+    const s = inventory();
+    expect(s.model.kind).toBe("compound");
+    expect(errorsOf(s, p)).toEqual([]);
+    expect(errorsOf(setAtPath(s, "model.serviceTarget", 0.2), p).join()).toMatch(/serviceTarget/);
+    expect(errorsOf(setAtPath(s, "model.dailyMethod", "weekly"), p).length).toBeGreaterThan(0);
+    expect(errorsOf(setAtPath(setAtPath(s, "model.dailyMethod", "block"), "model.timeColumn", undefined), p).join()).toMatch(/block replay needs a timeColumn/);
+    expect(errorsOf(setAtPath(s, "model.demand.column", "nope"), p).join()).toMatch(/"nope" is not in the data/);
+    expect(errorsOf(setAtPath(s, "model.leadTime.id", "demand"), p).join()).toMatch(/must differ/);
+    expect(errorsOf(setAtPath(s, "model.dependence", { method: "factor", source: "user" }), p).join()).toMatch(/isn't available here/);
+    expect(errorsOf(setAtPath(s, "model.orderQuantity", 0), p).join()).toMatch(/orderQuantity/);
+  });
+
+  it("v2 spec fields: prep, context hints and the currency symbol are checked", () => {
+    const s = pipeline();
+    expect(errorsOf(setAtPath(s, "prep.missing", "guess")).length).toBeGreaterThan(0);
+    expect(errorsOf(setAtPath(s, "context.asOf", "today")).length).toBeGreaterThan(0);
+    expect(errorsOf(setAtPath(s, "context.hints", [{ kind: "window", end: "2026-12-31", id: "h1", text: "This quarter", source: "notes" }]))).toEqual([]);
+    expect(errorsOf(setAtPath(s, "context.hints", [{ kind: "telepathy", id: "h1", text: "x", source: "notes" }])).length).toBeGreaterThan(0);
+    expect(errorsOf(setAtPath(s, "output.currencySymbol", "€"))).toEqual([]);
+    expect(errorsOf(setAtPath(setAtPath(s, "output.unit", "units"), "output.currencySymbol", "€")).join()).toMatch(/currency symbol/);
+  });
+
   it("checks parameter binds", () => {
     const s = pipeline();
     const bad: ModelSpec = { ...s, parameters: [...s.parameters, { id: "x", label: "X", kind: "slider", bind: "model.nothing", min: 0, max: 1 }] };
@@ -123,13 +211,42 @@ describe("defaultParameters", () => {
     const { target: _t, ...noTarget } = s;
     expect(defaultParameters(noTarget as ModelSpec).some((p) => p.bind === "target.value")).toBe(false);
   });
+
+  it("every knob binds to a value that exists; 'How inputs behave' knobs shown, the rest advanced", () => {
+    for (const s of [pipeline(), financials(), inventory(), proposeModel("finish within 120 days?", projectEstimates.dataset, projectEstimates.profiles, ctx).spec]) {
+      const ps = defaultParameters(s);
+      for (const p of ps) expect(getAtPath(s, p.bind), `${s.template} ${p.bind}`).not.toBeUndefined();
+      expect(new Set(ps.map((p) => p.id)).size).toBe(ps.length);
+      expect(ps.find((p) => p.id === "seed")?.advanced).toBe(true);
+    }
+    const f = defaultParameters(financials());
+    expect(f.filter((p) => p.group === "How inputs behave" && !p.advanced).map((p) => p.id)).toEqual(["trend", "seasonality", "dependenceMethod", "paramUncertainty"]);
+    expect(f.filter((p) => p.group === "How inputs behave" && p.advanced).map((p) => p.id)).toEqual(["residuals", "trendUncertainty", "drift"]);
+    const c = defaultParameters(inventory());
+    expect(c.map((p) => p.id)).toEqual(["trials", "target", "serviceTarget", "dailyMethod", "reviewPeriod", "paramUncertainty", "autoTrials", "seed"]);
+  });
+
+  it("a v1 spec keeps its v1 knobs (amountCv) without crashing", () => {
+    const s = pipeline();
+    const v1 = { ...s, model: { kind: "rows" as const, amountColumn: "amount", probabilityColumn: "win_probability", threePointShape: "pert" as const, probabilityMultiplier: 1, amountCv: 0.1 } };
+    expect(defaultParameters(v1).map((p) => p.bind)).toContain("model.amountCv");
+  });
+
+  it("compound knobs no longer throw", () => {
+    const m = inventory().model as CompoundModel;
+    expect(() => defaultParameters({ ...inventory(), model: { ...m, orderQuantity: 500 } })).not.toThrow();
+    expect(defaultParameters({ ...inventory(), model: { ...m, orderQuantity: 500 } }).map((p) => p.bind)).toContain("model.orderQuantity");
+  });
 });
 
 describe("schemas", () => {
   it("export ModelSpec / Proposal / ProposalChoice schemas", () => {
-    const p = proposeModel("more than $400,000?", salesPipeline.dataset, salesPipeline.profiles);
+    const p = proposeModel("more than $400,000?", salesPipeline.dataset, salesPipeline.profiles, ctx);
     expect(ModelSpecSchema.safeParse(p.spec).success).toBe(true);
-    expect(ProposalSchema.safeParse(p).success).toBe(true);
+    const r = ProposalSchema.safeParse(p);
+    if (!r.success) throw new Error(JSON.stringify(r.error.issues));
+    const q = proposeModel("stockout at 900 units?", inventoryDemand.dataset, inventoryDemand.profiles, ctx);
+    expect(ProposalSchema.safeParse(q).success).toBe(true);
     expect(ProposalChoiceSchema.safeParse({}).success).toBe(false);
   });
 });

@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
-import { critique, CRITIC_CHECKS, nearestCorrelation, type CritiqueInput } from "./critic";
+import { critique, CRITIC_CHECKS, nearestCorrelation, RESULT_CHECKS, type CritiqueInput } from "./critic";
 import { defaultPrep } from "./migrate";
 import { makeDataset } from "./propose.fixtures";
 import { getAtPath, setAtPath } from "./spec";
@@ -18,6 +18,7 @@ import type {
   PrepReport,
   RoleHint,
   RowsModel,
+  SimulationResult,
   SpecPatch,
   VariableInput,
   VariablesModel,
@@ -454,6 +455,77 @@ describe("critique — v1 audit cases", () => {
   });
 });
 
+// ---------- result checks (C-16, C-26, C-30) and C-32 ----------
+
+function resultOf(samples: number[], over: Partial<SimulationResult> = {}): SimulationResult {
+  const sorted = [...samples].sort((a, b) => a - b);
+  const q = (p: number) => sorted[Math.round(p * (sorted.length - 1))];
+  const mean = samples.reduce((a, b) => a + b, 0) / samples.length;
+  return {
+    trials: samples.length,
+    samples: Float64Array.from(samples),
+    stats: { mean, sd: 1, min: sorted[0], max: sorted[sorted.length - 1], p5: q(0.05), p10: q(0.1), p25: q(0.25), p50: q(0.5), p75: q(0.75), p90: q(0.9), p95: q(0.95), se: 0.01 },
+    histogram: { edges: [0, 1], counts: [samples.length] },
+    sensitivity: [],
+    durationMs: 1,
+    ...over,
+  };
+}
+const uniformDraws = (n: number, lo: number, hi: number) => Array.from({ length: n }, (_, i) => lo + ((hi - lo) * (i + 0.5)) / n);
+
+describe("critique — result checks", () => {
+  const single = (target?: number) => {
+    const d = series("x", [5, 6, 7, 8, 9, 10, 11, 12, 13, 14]);
+    const spec = base("single-metric", varsModel([input("x", "x", { type: "normal", mean: 10, sd: 3, truncate: { lower: 0 } })], "x"), {
+      output: { label: "x", unit: "number" },
+      ...(target !== undefined ? { target: { value: target, direction: "above" as const } } : {}),
+    });
+    return { spec, ...d, fits: [fitOf("x", 10)] };
+  };
+
+  it("result checks only run with a result, and carry needsResult", () => {
+    const s = single(1000);
+    expect(ids(run(s)).filter((i) => (RESULT_CHECKS as readonly string[]).includes(i))).toEqual([]);
+    const fs = run({ ...s, result: resultOf(uniformDraws(10000, 0, 20), { clipped: { x: 0.05 }, probability: 0 }) });
+    for (const id of ["C-16", "C-26"]) expect(find(fs, id)?.needsResult).toBe(true);
+  });
+
+  it("C-16 clipping: > 1% of draws at a bound warns with a replay fix; ≤ 1% doesn't", () => {
+    const s = single();
+    const f = find(run({ ...s, result: resultOf(uniformDraws(1000, 0, 20), { clipped: { x: 0.034 } }) }), "C-16")!;
+    expect(f).toMatchObject({ severity: "fix", caps: "B", key: "C-16:x", inputs: ["x"] });
+    expect(f.message).toMatch(/^3\.4% of simulated x values hit zero/);
+    expect(f.fixes?.[0].label).toBe("Replay your history instead");
+    expect(ids(run({ ...s, result: resultOf(uniformDraws(1000, 0, 20), { clipped: { x: 0.009 } }) }))).not.toContain("C-16");
+  });
+
+  it("C-26 target outside [P0.1, P99.9] warns; inside doesn't", () => {
+    const above = find(run({ ...single(25), result: resultOf(uniformDraws(10000, 0, 20), { probability: 0 }) }), "C-26")!;
+    expect(above.severity).toBe("fix");
+    expect(above.message).toMatch(/^Your target 25 is above almost every simulated outcome .* near 0%/);
+    const below = find(run({ ...single(-1), result: resultOf(uniformDraws(10000, 0, 20), { probability: 1 }) }), "C-26")!;
+    expect(below.message).toMatch(/near 100%/);
+    expect(ids(run({ ...single(15), result: resultOf(uniformDraws(10000, 0, 20), { probability: 0.25 }) }))).not.toContain("C-26");
+  });
+
+  it("C-30 convergence: half-width > 1 point → info with a run-more-trials fix; converged → nothing", () => {
+    const s = single(10);
+    const f = find(run({ ...s, result: resultOf(uniformDraws(2000, 0, 20), { probability: 0.5, probabilityCI: [0.478, 0.522], convergence: { seMean: 0.1, seP: 0.011, trialsForOnePt: 9604, converged: false, extended: false } }) }), "C-30")!;
+    expect(f).toMatchObject({ severity: "info", needsResult: true });
+    expect(f.message).toMatch(/Run 10,000 trials for ±1 point accuracy/);
+    expect(f.fixes?.[0].patch).toEqual([{ path: "trials", value: 10000 }, { path: "autoTrials", value: true }]);
+    expect(ids(run({ ...s, result: resultOf(uniformDraws(10000, 0, 20), { probability: 0.5, probabilityCI: [0.49, 0.51], convergence: { seMean: 0.1, seP: 0.005, converged: true, extended: false } }) }))).not.toContain("C-30");
+  });
+
+  it("C-32 probability clamped at 1 (info, names the rows); no multiplier above 1 → nothing", () => {
+    const spec = base("weighted-pipeline", rowsModel({ probabilityMultiplier: 1.5 }), { target: { value: 400000, direction: "above" } });
+    const f = find(run({ spec, ...pipeline }), "C-32")!;
+    expect(f.severity).toBe("info");
+    expect(f.message).toMatch(/1\.5× probability adjustment, \d+ deals \(row/);
+    expect(ids(run({ spec: base("weighted-pipeline", rowsModel()), ...pipeline }))).not.toContain("C-32");
+  });
+});
+
 // ---------- one positive and one negative fixture per check ----------
 
 describe("critique — per check", () => {
@@ -626,6 +698,14 @@ describe("critique — per check", () => {
     const irregular = p.profiles.map((x) => (x.name === "month" ? { ...x, regular: false } : x));
     expect(find(run({ ...p, profiles: irregular }), "C-13")).toMatchObject({ caps: "C", key: "C-13:month" });
     expect(ids(run(p))).not.toContain("C-13");
+    // the prepared spacing counts too
+    expect(ids(run({ ...p, prep: prepOf(24, { timeColumn: "month", regular: false }) }))).toContain("C-13");
+  });
+
+  it("C-13 does not fire for a period index (granularity 'irregular', regular, calendar false: ADR 0006)", () => {
+    const p = projection(flat(24));
+    const index = p.profiles.map((x) => (x.name === "month" ? { ...x, granularity: "irregular" as const, regular: true, calendar: false } : x));
+    expect(ids(run({ ...p, profiles: index, prep: prepOf(24, { timeColumn: "month", granularity: "irregular", regular: true, calendar: false }) }))).not.toContain("C-13");
   });
 
   it("C-14 extrapolation: h > n/2 warn, h > n critical", () => {
@@ -905,10 +985,10 @@ describe("critique — contract", () => {
       }
   });
 
-  it("lists the implemented checks", () => {
-    expect(CRITIC_CHECKS).toHaveLength(28);
-    expect(CRITIC_CHECKS).not.toContain("C-16");
-    expect(CRITIC_CHECKS).not.toContain("C-26");
+  it("lists the implemented checks: 29 without a result, 3 that need one, 32 in all", () => {
+    expect(CRITIC_CHECKS).toHaveLength(29);
+    expect(RESULT_CHECKS).toEqual(["C-16", "C-26", "C-30"]);
+    expect(new Set([...CRITIC_CHECKS, ...RESULT_CHECKS]).size).toBe(32);
   });
 
   it("profiles without a numeric section don't break it", () => {
