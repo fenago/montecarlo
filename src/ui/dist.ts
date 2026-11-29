@@ -143,22 +143,20 @@ export function paramsFor(d: Distribution): ParamDef[] {
 
 export const TRUNCATABLE: ReadonlySet<DistributionType> = new Set(["normal", "lognormal", "gamma", "studentT", "empirical"]);
 
-/** The limits in force, including v1's `truncateAtZero` flag on a spec that hasn't been migrated. */
+/** The limits in force (v2 `truncate`; v1 flags arrive only via migrateSpec). */
 export function truncateOf(d: Distribution): Truncate {
   if (!TRUNCATABLE.has(d.type)) return {};
   const t = ("truncate" in d ? d.truncate : undefined) ?? {};
-  if (d.type === "normal" && d.truncateAtZero && t.lower === undefined) return { ...t, lower: 0 };
   return t;
 }
 
-/** Set the limits; drops v1's flag and an empty truncate. */
+/** Set the limits; drops an empty truncate. */
 export function withTruncate(d: Distribution, t: Truncate): Distribution {
   if (!TRUNCATABLE.has(d.type)) return d;
   const clean: Truncate = {};
   if (t.lower !== undefined) clean.lower = t.lower;
   if (t.upper !== undefined) clean.upper = t.upper;
-  const { truncate: _old, ...rest } = d as Distribution & { truncate?: Truncate; truncateAtZero?: boolean };
-  delete (rest as { truncateAtZero?: boolean }).truncateAtZero;
+  const { truncate: _old, ...rest } = d as Distribution & { truncate?: Truncate };
   return (Object.keys(clean).length ? { ...rest, truncate: clean } : rest) as Distribution;
 }
 

@@ -7,7 +7,7 @@ import type {
   CriticFinding,
   DataContext,
   Dataset,
-  DistributionV2,
+  Distribution,
   HintEntry,
   JsonValue,
   ModelSpec,
@@ -145,7 +145,7 @@ export type Action =
   | { type: "restoreCheck"; key: string }
   | { type: "applyFix"; key: string; fix: number }
   | { type: "undoPatch"; patch: SpecPatch }
-  | { type: "useShape"; fitId: string; dist: DistributionV2 }
+  | { type: "useShape"; fitId: string; dist: Distribution }
   | { type: "accept" }
   | { type: "editSpec"; spec: ModelSpec }
   | { type: "resetSpec" }

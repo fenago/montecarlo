@@ -46,6 +46,7 @@ import { createParamSampler, sampleIndexByWeight, type TrialParams } from "./fit
 import { analyzeSeries, drawTrendCoefficients, parseTimeValue, periodsPerYear, seriesLevel, type SeriesFit } from "./timeseries";
 import { cholesky, nearestCorrelation, spearmanToPearson } from "./dependence";
 import { migrateSpec, V2_DEFAULTS } from "./migrate";
+import { inWindow } from "../data/dates";
 
 export const MIN_TRIALS = 100;
 export const MAX_TRIALS = 200_000;
@@ -557,8 +558,6 @@ function setupRows(m: CanonicalRowsModel, ds: Dataset): RowsSetup {
   const mult = Number.isFinite(m.probabilityMultiplier) ? m.probabilityMultiplier : 1;
   const slip = m.slip !== undefined && Number.isFinite(m.slip) ? Math.min(1, Math.max(0, m.slip)) : 0;
   const bias = Number.isFinite(m.estimateBias) && m.estimateBias > 0 ? m.estimateBias : 1;
-  const winEnd = m.window ? boundDay(m.window.end, true) : null;
-  const winStart = m.window ? boundDay(m.window.start, false) : null;
 
   // non-negative three-point quantity (durations, costs): every low ≥ 0
   let nonNeg = true;
@@ -573,14 +572,9 @@ function setupRows(m: CanonicalRowsModel, ds: Dataset): RowsSetup {
   const rows: RowItem[] = [];
   let clamped = 0;
   ds.rows.forEach((r, i) => {
-    if (m.window) {
-      const raw = r[m.window.dateColumn];
-      const tp = raw === null || raw === undefined ? null : parseTimeValue(raw);
-      if (tp) {
-        if (winEnd !== null && tp.day > winEnd) return;
-        if (winStart !== null && tp.day < winStart) return;
-      }
-    }
+    // §7.11 via the shared helper (ADR 0007): coarser-precision comparison, unparseable = out. A no-op on a dataset
+    // prepareForSpec already windowed; it matters for expectedRowsTotal on a raw dataset.
+    if (m.window && !inWindow(r[m.window.dateColumn], m.window)) return;
     let p = 1;
     if (m.probabilityColumn) {
       const raw = cell(r, m.probabilityColumn);

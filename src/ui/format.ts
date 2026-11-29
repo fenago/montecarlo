@@ -79,8 +79,8 @@ export function chanceWords(p: number): string {
   return `about ${best[1]}`;
 }
 
-/** The amount-spread knob: v2 binds it to model.amountNoise.cv (v1 specs: model.amountCv). */
-const isNoiseCv = (p: ParameterDef) => p.bind.endsWith("amountNoise.cv") || p.bind.endsWith("amountCv");
+/** The amount-spread knob: v2 binds it to model.amountNoise.cv . */
+const isNoiseCv = (p: ParameterDef) => p.bind.endsWith("amountNoise.cv");
 
 /** Slider / control value text for a parameter definition. */
 export function fmtParam(p: ParameterDef, v: number): string {

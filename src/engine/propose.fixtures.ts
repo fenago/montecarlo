@@ -45,6 +45,7 @@ export function makeDataset(name: string, cols: ColSpec[], rows: CellValue[][]):
       missing: rows.length - vals.length,
       distinct: new Set(vals).size,
       ...(isNumeric ? { numeric: stats(nums) } : {}),
+      discrete: isNumeric && nums.every((n) => Number.isInteger(n)) && new Set(nums).size <= 30,
       roles: c.roles,
       sample: vals.slice(0, 5),
     };

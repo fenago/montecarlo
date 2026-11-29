@@ -1,4 +1,4 @@
-import type { DistributionV2, FitReport, FitVerdict } from "../engine/types";
+import type { Distribution, FitReport, FitVerdict } from "../engine/types";
 import { DIST_LABELS } from "./dist";
 import { Button } from "./components";
 
@@ -8,7 +8,7 @@ const EXTRA: Record<string, string> = {
   gamma: "Skewed, never negative (Gamma)",
   studentT: "Bell curve with heavy tails (Student-t)",
 };
-export function shapeLabel(d: DistributionV2): string {
+export function shapeLabel(d: Distribution): string {
   if (d.type === "empirical" && d.smooth) return "Replay your history, smoothed (Historical)";
   return EXTRA[d.type] ?? DIST_LABELS[d.type as keyof typeof DIST_LABELS] ?? d.type;
 }
@@ -32,7 +32,7 @@ export function Sparkline({ hist }: { hist: { edges: number[]; counts: number[] 
 
 export interface FitsPanelProps {
   fits: FitReport[];
-  onUseShape?: (fitId: string, dist: DistributionV2) => void;
+  onUseShape?: (fitId: string, dist: Distribution) => void;
   /** Only inputs that have a distribution in the spec can switch shape (not the per-role fits of a rows model). */
   canUse?: (fitId: string) => boolean;
 }
