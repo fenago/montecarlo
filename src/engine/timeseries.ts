@@ -113,7 +113,16 @@ export function detectGranularity(values: CellValue[]): { granularity: Granulari
   const deltas: number[] = [];
   for (let i = 1; i < ok.length; i++) if (ok[i].day !== ok[i - 1].day) deltas.push(ok[i].day - ok[i - 1].day);
   if (deltas.length === 0) return { granularity: "irregular", regular: false, missingPeriods: 0 };
-  const g = grainFromDelta(median(deltas));
+  let g = grainFromDelta(median(deltas));
+  if (g === "irregular") {
+    // Gaps can push the median off the table: accept the grain of the smallest spacing when every step is a whole
+    // number of those periods and most steps are exactly one.
+    const g2 = grainFromDelta(Math.min(...deltas));
+    if (g2 !== "irregular") {
+      const steps = ok.slice(1).map((p, i) => periodIndex(p, g2) - periodIndex(ok[i], g2)).filter((d) => d !== 0);
+      if (steps.every((d) => d >= 1) && steps.filter((d) => d === 1).length >= 0.5 * steps.length) g = g2;
+    }
+  }
   if (g === "irregular") return { granularity: g, regular: false, missingPeriods: 0 };
   const idx = ok.map((p) => periodIndex(p, g));
   const uniq = [...new Set(idx)];
@@ -222,7 +231,7 @@ const DAYS_PER_MONTH = 365.25 / 12;
 /**
  * Periods of grain g covered by N units: h = N·len(unit)/len(g), exact within a family (months/quarters/years, or
  * days/weeks). Across families (a quarter in days, a year in weeks) calendar units don't divide evenly, so a small
- * overhang (< 0.3 of a period) is dropped and a larger one rounds up: a quarter = 91 days, a year = 52 weeks, 45 days =
+ * overhang (< 1/3 of a period) is dropped and a larger one rounds up: a quarter = 91 days, a year = 52 weeks, 45 days =
  * 2 months. Always ≥ 1.
  */
 function convertUnits(N: number, unit: HUnit, g: Grain): number {
@@ -236,7 +245,7 @@ function convertUnits(N: number, unit: HUnit, g: Grain): number {
     const db = b.days ?? b.months! * DAYS_PER_MONTH;
     x = (N * da) / db;
     const frac = x - Math.floor(x);
-    if (x >= 1 && frac < 0.3) return Math.floor(x);
+    if (x >= 1 && frac < 1 / 3) return Math.floor(x);
   }
   const r = Math.round(x);
   return Math.max(1, Math.abs(x - r) < 1e-9 ? r : Math.ceil(x));
@@ -508,6 +517,39 @@ function holdoutMae(trend: Trend, t: number[], y: number[], hVal: number): numbe
   return mae / hVal;
 }
 
+/**
+ * t-statistic of c in y = a + b·t + c·t² (t centred). Constant % growth (y = A·e^{bt}, A > 0) is convex whatever the
+ * sign of b, so a log-linear trend is only preferred over a significant straight line when c > 0 is clearly significant
+ * (t > 3: 0.3% false positives on a straight line with n = 36; 3% monthly growth gives t ≥ 7).
+ */
+function convexityT(t: number[], y: number[]): number {
+  const n = y.length;
+  if (n < 5) return 0;
+  const mt = t.reduce((a, b) => a + b, 0) / n;
+  const X = t.map((ti) => [1, ti - mt, (ti - mt) ** 2]);
+  const A = [0, 1, 2].map((i) => [0, 1, 2].map((j) => X.reduce((s, r) => s + r[i] * r[j], 0)));
+  const bvec = [0, 1, 2].map((i) => X.reduce((s, r, k) => s + r[i] * y[k], 0));
+  const inv = invert3(A);
+  if (!inv) return 0;
+  const coef = inv.map((row) => row.reduce((s, v, j) => s + v * bvec[j], 0));
+  let rss = 0;
+  for (let k = 0; k < n; k++) rss += (y[k] - (coef[0] + coef[1] * X[k][1] + coef[2] * X[k][2])) ** 2;
+  const se = Math.sqrt((rss / (n - 3)) * inv[2][2]);
+  return se > 0 ? coef[2] / se : 0;
+}
+
+function invert3(A: number[][]): number[][] | null {
+  const [[a, b, c], [d, e, f], [g, h, i]] = A;
+  const C = [
+    [e * i - f * h, -(b * i - c * h), b * f - c * e],
+    [-(d * i - f * g), a * i - c * g, -(a * f - c * d)],
+    [d * h - e * g, -(a * h - b * g), a * e - b * d],
+  ];
+  const det = a * C[0][0] + b * C[1][0] + c * C[2][0];
+  if (!(Math.abs(det) > 1e-300)) return null;
+  return C.map((row) => row.map((v) => v / det));
+}
+
 /** Growth rates y_t / y_{t−1} − 1 have a coefficient of variation < 1 ("revenue-like" steady growth). */
 function revenueLike(y: number[]): boolean {
   if (!y.every((v) => v > 0) || y.length < 3) return false;
@@ -627,7 +669,14 @@ export function analyzeSeries(ds: Dataset, timeColumn: string, valueColumn: stri
     warnings.push(`Only ${n} ${word}s of ${valueColumn}: at least 8 are needed to test for a trend, so none is used.`);
   } else {
     const trended = cands.filter((c) => c.trend !== "none");
-    const significant = trended.filter((c) => none.aicc - c.aicc > 2 && Math.abs(c.tStat ?? 0) > 2);
+    let significant = trended.filter((c) => none.aicc - c.aicc > 2 && Math.abs(c.tStat ?? 0) > 2);
+    // A straight line and constant % growth look alike over a short range; only take the log model over a significant
+    // line when the data are measurably convex (otherwise ΔAICc and a short holdout pick between them by noise).
+    if (significant.some((c) => c.trend === "linear") && significant.some((c) => c.trend === "loglinear") && !(convexityT(t, y) > 3)) {
+      const lin = significant.find((c) => c.trend === "linear")!;
+      const log = significant.find((c) => c.trend === "loglinear")!;
+      if (log.aicc < lin.aicc - 2 || !revenueLike(y)) significant = significant.filter((c) => c.trend !== "loglinear");
+    }
     if (significant.length === 0) chosen = none;
     else {
       const best = significant.reduce((a, b) => (b.aicc < a.aicc ? b : a));

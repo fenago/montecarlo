@@ -6,7 +6,8 @@
  *   unary   := ('-' | '+') unary | primary
  *   primary := number | identifier | func '(' expr (',' expr)* ')' | '(' expr ')'
  *   func    := min | max | abs
- * The expression is compiled once into a tree of closures, so evaluation per period is cheap.
+ * `parseExpression` returns the syntax tree (for the critic's unit algebra, C-27, and difference detection, C-18);
+ * `compileExpression` compiles the same tree once into closures, so evaluation per period is cheap.
  */
 
 type Token =
@@ -16,7 +17,15 @@ type Token =
   | { kind: "end"; pos: number };
 
 type Vars = Record<string, number>;
-type Node = (v: Vars) => number;
+type Compiled = (v: Vars) => number;
+
+/** Syntax tree of a formula. Unary plus is dropped; min/max with one argument keep their call node. */
+export type ExprNode =
+  | { kind: "num"; value: number }
+  | { kind: "var"; name: string }
+  | { kind: "neg"; arg: ExprNode }
+  | { kind: "bin"; op: "+" | "-" | "*" | "/"; left: ExprNode; right: ExprNode }
+  | { kind: "call"; fn: "min" | "max" | "abs"; args: ExprNode[] };
 
 const FUNCS = new Set(["min", "max", "abs"]);
 
@@ -53,7 +62,8 @@ function tokenize(src: string): Token[] {
   return out;
 }
 
-export function compileExpression(expr: string, allowedIds: string[]): (vars: Record<string, number>) => number {
+/** Parse a formula into its syntax tree. Throws the same readable errors as compileExpression. */
+export function parseExpression(expr: string, allowedIds: string[]): ExprNode {
   if (typeof expr !== "string" || expr.trim() === "") throw new Error("The formula is empty.");
   const allowed = new Set(allowedIds);
   const tokens = tokenize(expr);
@@ -68,48 +78,33 @@ export function compileExpression(expr: string, allowedIds: string[]): (vars: Re
     p++;
   };
 
-  function parseExpr(): Node {
+  function parseExpr(): ExprNode {
     let left = parseTerm();
     for (;;) {
       const t = peek();
-      if (isOp(t, "+")) {
+      if (isOp(t, "+") || isOp(t, "-")) {
         p++;
-        const a = left;
-        const b = parseTerm();
-        left = (v) => a(v) + b(v);
-      } else if (isOp(t, "-")) {
-        p++;
-        const a = left;
-        const b = parseTerm();
-        left = (v) => a(v) - b(v);
+        left = { kind: "bin", op: (t as { op: "+" | "-" }).op, left, right: parseTerm() };
       } else return left;
     }
   }
 
-  function parseTerm(): Node {
+  function parseTerm(): ExprNode {
     let left = parseUnary();
     for (;;) {
       const t = peek();
-      if (isOp(t, "*")) {
+      if (isOp(t, "*") || isOp(t, "/")) {
         p++;
-        const a = left;
-        const b = parseUnary();
-        left = (v) => a(v) * b(v);
-      } else if (isOp(t, "/")) {
-        p++;
-        const a = left;
-        const b = parseUnary();
-        left = (v) => a(v) / b(v);
+        left = { kind: "bin", op: (t as { op: "*" | "/" }).op, left, right: parseUnary() };
       } else return left;
     }
   }
 
-  function parseUnary(): Node {
+  function parseUnary(): ExprNode {
     const t = peek();
     if (isOp(t, "-")) {
       p++;
-      const a = parseUnary();
-      return (v) => -a(v);
+      return { kind: "neg", arg: parseUnary() };
     }
     if (isOp(t, "+")) {
       p++;
@@ -118,12 +113,11 @@ export function compileExpression(expr: string, allowedIds: string[]): (vars: Re
     return parsePrimary();
   }
 
-  function parsePrimary(): Node {
+  function parsePrimary(): ExprNode {
     const t = peek();
     if (t.kind === "num") {
       p++;
-      const k = t.value;
-      return () => k;
+      return { kind: "num", value: t.value };
     }
     if (t.kind === "id") {
       p++;
@@ -131,27 +125,20 @@ export function compileExpression(expr: string, allowedIds: string[]): (vars: Re
       if (isOp(next, "(")) {
         if (!FUNCS.has(t.name)) throw new Error(`Unknown function '${t.name}'. Use min(), max() or abs().`);
         p++;
-        const args: Node[] = [parseExpr()];
+        const args: ExprNode[] = [parseExpr()];
         while (isOp(peek(), ",")) {
           p++;
           args.push(parseExpr());
         }
         expect(")");
-        if (t.name === "abs") {
-          if (args.length !== 1) throw new Error("abs() takes exactly one value.");
-          const a = args[0];
-          return (v) => Math.abs(a(v));
-        }
-        if (args.length === 1) return args[0];
-        if (t.name === "min") return (v) => { let m = args[0](v); for (let i = 1; i < args.length; i++) { const x = args[i](v); if (x < m) m = x; } return m; };
-        return (v) => { let m = args[0](v); for (let i = 1; i < args.length; i++) { const x = args[i](v); if (x > m) m = x; } return m; };
+        if (t.name === "abs" && args.length !== 1) throw new Error("abs() takes exactly one value.");
+        return { kind: "call", fn: t.name as "min" | "max" | "abs", args };
       }
       if (!allowed.has(t.name)) {
         const list = allowedIds.length ? allowedIds.join(", ") : "(no inputs defined)";
         throw new Error(`Unknown variable '${t.name}'. Use one of: ${list}`);
       }
-      const name = t.name;
-      return (v) => v[name];
+      return { kind: "var", name: t.name };
     }
     if (isOp(t, "(")) {
       p++;
@@ -166,4 +153,115 @@ export function compileExpression(expr: string, allowedIds: string[]): (vars: Re
   const end = peek();
   if (end.kind !== "end") throw new Error(`Unexpected ${describe(end)} at position ${end.pos + 1}.`);
   return root;
+}
+
+function compileNode(n: ExprNode): Compiled {
+  switch (n.kind) {
+    case "num": {
+      const k = n.value;
+      return () => k;
+    }
+    case "var": {
+      const name = n.name;
+      return (v) => v[name];
+    }
+    case "neg": {
+      const a = compileNode(n.arg);
+      return (v) => -a(v);
+    }
+    case "bin": {
+      const a = compileNode(n.left);
+      const b = compileNode(n.right);
+      switch (n.op) {
+        case "+":
+          return (v) => a(v) + b(v);
+        case "-":
+          return (v) => a(v) - b(v);
+        case "*":
+          return (v) => a(v) * b(v);
+        case "/":
+          return (v) => a(v) / b(v);
+      }
+      break;
+    }
+    case "call": {
+      const args = n.args.map(compileNode);
+      if (n.fn === "abs") {
+        const a = args[0];
+        return (v) => Math.abs(a(v));
+      }
+      if (args.length === 1) return args[0];
+      if (n.fn === "min")
+        return (v) => {
+          let m = args[0](v);
+          for (let i = 1; i < args.length; i++) {
+            const x = args[i](v);
+            if (x < m) m = x;
+          }
+          return m;
+        };
+      return (v) => {
+        let m = args[0](v);
+        for (let i = 1; i < args.length; i++) {
+          const x = args[i](v);
+          if (x > m) m = x;
+        }
+        return m;
+      };
+    }
+  }
+  throw new Error("Unknown expression node.");
+}
+
+export function compileExpression(expr: string, allowedIds: string[]): (vars: Record<string, number>) => number {
+  return compileNode(parseExpression(expr, allowedIds));
+}
+
+/** Evaluate a syntax tree directly (slow path; use compileExpression in loops). */
+export function evaluateExpression(n: ExprNode, vars: Record<string, number>): number {
+  return compileNode(n)(vars);
+}
+
+const PREC: Record<"+" | "-" | "*" | "/", number> = { "+": 1, "-": 1, "*": 2, "/": 2 };
+
+/** Print a syntax tree back to a formula with the minimum parentheses; parseExpression(formatExpression(t)) ≡ t. */
+export function formatExpression(n: ExprNode): string {
+  const fmt = (x: ExprNode, parentPrec: number, rightOfNonAssoc: boolean): string => {
+    switch (x.kind) {
+      case "num":
+        return String(x.value);
+      case "var":
+        return x.name;
+      case "neg": {
+        const inner = x.arg.kind === "bin" ? `(${fmt(x.arg, 0, false)})` : fmt(x.arg, 3, false);
+        return `-${inner}`;
+      }
+      case "call":
+        return `${x.fn}(${x.args.map((a) => fmt(a, 0, false)).join(", ")})`;
+      case "bin": {
+        const p = PREC[x.op];
+        // The parser is left-associative, so a right operand of equal precedence always keeps its parentheses.
+        const s = `${fmt(x.left, p, false)} ${x.op} ${fmt(x.right, p, true)}`;
+        const needs = p < parentPrec || (p === parentPrec && rightOfNonAssoc);
+        return needs ? `(${s})` : s;
+      }
+    }
+  };
+  return fmt(n, 0, false);
+}
+
+/** Input ids referenced by a syntax tree (each once, in order of first use). */
+export function expressionVariables(n: ExprNode): string[] {
+  const out: string[] = [];
+  const walk = (x: ExprNode) => {
+    if (x.kind === "var") {
+      if (!out.includes(x.name)) out.push(x.name);
+    } else if (x.kind === "neg") walk(x.arg);
+    else if (x.kind === "bin") {
+      walk(x.left);
+      walk(x.right);
+    } else if (x.kind === "call") x.args.forEach(walk);
+  };
+  walk(n);
+  return out;
 }

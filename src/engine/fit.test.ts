@@ -305,6 +305,7 @@ describe("createParamSampler (§3.6)", () => {
       s2 += x * x;
     }
     const v = (s2 - (s * s) / N) / (N - 1);
+    // ± 0.02 is the spec's tolerance (≈ 2.5 SE of a t₉ sample variance at 100k); observed 1.403–1.422 over 6 seeds.
     expect(Math.abs(v - (9 / 7) * 1.1)).toBeLessThan(0.02);
   });
 

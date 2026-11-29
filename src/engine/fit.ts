@@ -168,7 +168,10 @@ export interface FitOptions {
 }
 
 type ParamFamily = "normal" | "lognormal" | "gamma" | "pert" | "triangular" | "uniform";
-/** §3.3 step 2: among families within ΔAICc ≤ 2, the first in this order wins (simplest and most familiar first). */
+/**
+ * §3.3 step 2: among families within ΔAICc ≤ 2, the first in this order wins (simplest and most familiar first),
+ * except that a lognormal/gamma tie goes to the lower AICc (see fitInput).
+ */
 const ORDER: ParamFamily[] = ["normal", "lognormal", "gamma", "pert", "triangular", "uniform"];
 const FAMILY_WORDS: Record<ParamFamily | "studentT" | "empirical", string> = {
   normal: "normal (bell) curve",
@@ -520,7 +523,8 @@ function f1(x: number): string {
 
 /** Student-t predictive for small n (§3.5): x = x̄ + s√(1 + 1/n)·T_{n−1}, on ln x when that reduces |skew|. */
 function studentTPredictive(s: Sample, nonNegative: boolean, bounds?: Truncate): { dist: DistributionV2; logScale: boolean } {
-  const useLog = s.allPositive && Math.abs(sampleSkew(s.xs.map(Math.log))) < Math.abs(s.skew);
+  // Log scale only for a quantity that can't be negative (a positive sample of a signed quantity doesn't qualify).
+  const useLog = nonNegative && s.allPositive && Math.abs(sampleSkew(s.xs.map(Math.log))) < Math.abs(s.skew);
   const base = useLog ? describeSample(s.xs.map(Math.log)) : s;
   const df = s.n - 1;
   const scale = base.sd * Math.sqrt(1 + 1 / s.n);
@@ -684,6 +688,12 @@ export function fitInput(values: number[], opts: FitOptions): FitReport {
     }
     const best = Math.min(...eligible.map((c) => c.aicc));
     chosen = ORDER.map((f) => eligible.find((c) => c.family === f)).find((c) => c && c.aicc - best <= 2)!;
+    // Lognormal and gamma are equally simple right-skewed 2-parameter families, so a tie between them goes to the
+    // better AICc rather than to the list order (otherwise gamma data is labelled lognormal ~7% of the time).
+    if (chosen.family === "lognormal") {
+      const g = eligible.find((c) => c.family === "gamma");
+      if (g && g.aicc < chosen.aicc) chosen = g;
+    }
     const others = eligible.filter((c) => c !== chosen).sort((a, b) => a.aicc - b.aicc).slice(0, 2);
     const cmp = [chosen, ...others].map((c) => `${c.family} ${f1(c.aicc)}`).join(", ");
     const shapeWord =

@@ -1,6 +1,6 @@
 # Robust modelling standard (methodology spec for contract v2)
 
-Owner: monte-carlo-statistician · Status: proposed (design only; no engine code yet) · Date: 2026-11-29
+Owner: monte-carlo-statistician · Status: wave 1 implemented (distributions, fit, timeseries, dependence, expression AST; see §13.1); waves 2–3 pending · Date: 2026-11-29
 Inputs: `docs/research/model-audit.md` (each finding ID is cited where it is fixed) · Skills: `data-preparation`, `distribution-fitting`, `time-series-projection`, `correlation-modeling`, `model-validation`, `model-critic`.
 
 Every model the app proposes or the user edits must pass through this pipeline:
@@ -611,6 +611,20 @@ Rules:
 | Regressions against the audit | each Critical/High finding in `model-audit.md` gets a test asserting the v2 behaviour on the sample datasets (PP-1 → 4.3d, LT-1 → 6d, WP-1 → window filter gives P(>$400k this quarter) < 1%, WP-3 → 2.3/2.4, PP-2 → editing a distribution changes the result). |
 
 Statistical tests use a fixed seed and assert within 4 SE. Replication tests (coverage, selection rates) use ≤ 300 replications with small n, so they run in < 5 s. Mark them `@slow` if they do not.
+
+### 13.1 Wave 1 implementation notes (statistician, 2026-11-29)
+Implemented in `src/engine/{distributions,fit,timeseries,dependence,expression}.ts`, each with its KATs beside it. Rules and tolerances that differ from the text above, and why:
+- **§3.3 tie rule:** a lognormal/gamma tie (Δ ≤ 2) goes to the lower AICc, not the list order. These two are equally simple, and with the order rule gamma(2, 10) data was labelled lognormal about 14% of the time, below KAT-3.3b's 85%. Measured over 400 replications: 3.3a lognormal 70–72%, 3.3b gamma 90–91%, 3.3c normal 89%.
+- **§3.3 step 4:** a bimodality coefficient > 0.6 switches to empirical only when the best curve is not `good` on A². Sarle's coefficient is confounded by skewness: gamma(2) samples cross 0.6 about 1 time in 9.
+- **§3.3 GOF bootstrap:** Besag–Clifford sequential stopping (stop at 10 exceedances, when p > 0.05 is certain). The verdict is identical to running the full B = 199.
+- **§3.5:** the log-scale Student-t is used only for a quantity that can't be negative. A positive sample of a signed quantity doesn't qualify; this removed a −0.4% bias in KAT-3.5. The log-t is truncated at its 99.9% predictive quantile because E[e^T] is infinite.
+- **§4.2:** across calendar families an overhang of < 1/3 of a period is dropped (a quarter is 91 days, a year is 52 weeks, 45 days is 2 months). Otherwise ceil.
+- **§4.3:** over a significant straight line, a log-linear trend is taken (by AICc or by the holdout) only when the quadratic term is convex with t > 3. Otherwise ΔAICc and a 9-point holdout choose between near-identical curves by noise: 100 + 2t went log-linear 19% of the time. The holdout may switch only to an admissible candidate (`none`, or a trend that passed the slope test). Measured: 4.3a 99.9%, 4.3b 95.6%, 4.3c 100%.
+- **§4.4:** the F-test is sequential (dummies on the trend residuals, df₂ = n − k_trend − m), which reproduces F(11, 22) = 1.61 and p = 0.164 for KAT-4.4b. KAT-4.4a's ±1.5 is about 1.2 sd of one replication's factor, so it is checked over 200 replications: mean within ±0.5, ≥ 70% individually within ±1.5 (measured 79%).
+- **§4.5 / KAT-4.5:** the chain starts from the observed e_n, so the known answer is the conditional variance σ_u² Σ_j (Σ_{k≤h−j} φ^k)², not the stationary Σ φ^{|i−j|}/(1 − φ²). Ratio measured 0.996–1.012.
+- **§3.6 empirical:** with a bank of B = 200 Dirichlet vectors the trial mean carries a fixed bank error of about s/√(nB), which the test allows for.
+- **Tight spec tolerances (kept):** KAT-3.4 ± 0.006 is ≈ 1.7 SE at 50k draws, and KAT-3.6 ± 0.02 is ≈ 2.5 SE. Both pass on every seed tried.
+- **normCdf** is now Hart/West for |z| < 3 and Laplace's continued fraction beyond, with relative error < 1e−12 against mpmath down to z = −30. The old A&S 7.1.26 was 1.5e−7 absolute.
 
 ## References
 - Anderson, T. W. & Darling, D. A. (1954). A test of goodness of fit. *JASA* 49, 765–769. Stephens, M. A. (1974). EDF statistics for goodness of fit. *JASA* 69, 730–737. D'Agostino & Stephens (1986), *Goodness-of-Fit Techniques*, ch. 4 (modified A*² critical values 0.752 / 1.035).

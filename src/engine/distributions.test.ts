@@ -176,6 +176,8 @@ describe("truncated normal (§3.4)", () => {
       s += x;
       if (x < min) min = x;
     }
+    // The spec's ± 0.006 is ≈ 1.7 SE at 50k draws (sd ≈ 0.78); it holds on every seed tried (1–5, 34) but is tighter
+    // than the 4-SE rule, so the exact analytic mean is checked as well.
     expect(Math.abs(s / N - 1.2876)).toBeLessThan(0.006);
     expect(min).toBeGreaterThan(0);
     expect(distributionMean({ type: "normal", mean: 1, sd: 1, truncate: { lower: 0 } })).toBeCloseTo(1.28760, 4);
