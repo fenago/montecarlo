@@ -1,0 +1,25 @@
+deal,stage,amount,win_probability,close_month
+Acme Corp renewal,Negotiation,30000,0.7,2026-12
+Globex expansion,Proposal,125000,0.15,2026-12
+Initech platform,Qualified,210000,0.1,2027-01
+Umbrella analytics,Negotiation,52000,0.55,2026-12
+Stark Industries pilot,Discovery,35000,0.1,2027-01
+Wayne Enterprises,Proposal,185000,0.15,2027-02
+Hooli data migration,Commit,28000,0.9,2026-12
+Vandelay imports,Qualified,22000,0.25,2027-01
+Soylent Co upsell,Negotiation,41000,0.45,2026-12
+Pied Piper seats,Commit,18500,0.95,2026-12
+Massive Dynamic,Discovery,220000,0.05,2027-02
+Tyrell Corp,Proposal,96000,0.15,2027-01
+Cyberdyne support,Qualified,28000,0.3,2027-01
+Wonka Industries,Negotiation,55000,0.35,2026-12
+Gringotts compliance,Proposal,142000,0.15,2027-02
+Oscorp research,Discovery,80000,0.05,2027-02
+Aperture Science,Commit,24000,0.9,2026-12
+Monarch Solutions,Qualified,15000,0.35,2027-01
+Nakatomi Trading,Proposal,67000,0.25,2027-01
+Blue Sun logistics,Negotiation,112000,0.15,2027-01
+Dunder Mifflin,Commit,16500,0.85,2026-12
+Prestige Worldwide,Discovery,45000,0.15,2027-02
+Sterling Cooper,Qualified,58000,0.25,2027-01
+Rekall Inc,Proposal,39000,0.45,2027-02

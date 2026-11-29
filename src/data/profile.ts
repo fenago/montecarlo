@@ -1,0 +1,196 @@
+/**
+ * Column profiling: inferred type, stats and role hints per column, so a model can be
+ * proposed from field structure. Pure; no React, no DOM.
+ */
+import type { CellValue, ColumnProfile, ColumnType, Dataset, NumericStats, RoleHint } from "../engine/types";
+import { columnFormat, parseNumber } from "./parse";
+
+const THRESHOLD = 0.9;
+
+/** Lowercase snake_case tokens: "mostLikely Days" → ["most", "likely", "days"]. */
+export function nameTokens(name: string): string[] {
+  return name
+    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
+    .toLowerCase()
+    .split(/[^a-z0-9]+/)
+    .filter(Boolean);
+}
+
+const has = (tokens: string[], re: RegExp) => tokens.some((t) => re.test(t));
+
+const PROB_RE = /^(prob|probability|probabilities|pct_win|chance|chances|likelihood|win|winrate|odds|rate|p)$|^prob/;
+const LOW_RE = /^(min|minimum|low|lowest|optimistic|best|floor)$/;
+const MODE_RE = /^(likely|mode|modal|expected|base|baseline|typical|realistic|nominal)$/;
+const HIGH_RE = /^(max|maximum|high|highest|pessimistic|worst|ceiling)$/;
+const MONEY_RE = /^(amount|amt|value|revenue|revenues|cost|costs|expense|expenses|price|prices|sales|budget|budgets|profit|profits|income|spend|arr|mrr|acv|tcv|deal|fee|fees|salary|payment|balance|margin|usd|eur|gbp|dollars)$/;
+const PERIOD_RE = /^(month|week|day|date|period|year|quarter|yr|qtr|dt|timestamp|time)$/;
+const DURATION_RE = /^(days|hours|hrs|weeks|months|minutes|mins|duration|lead|leadtime|cycle|elapsed|effort)$/;
+const QUANTITY_RE = /^(demand|demanded|units|unit|qty|quantity|volume|count|orders|customers|users|headcount|stock|inventory|sold)$/;
+const LABEL_RE = /^(name|deal|task|item|title|label|project|product|sku|account|customer|opportunity|description|activity|milestone|step|id|risk|line|component|feature)$/;
+
+// ---------- dates ----------
+
+const MONTHS = "jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec|january|february|march|april|june|july|august|september|october|november|december";
+const DATE_PATTERNS = [
+  /^\d{4}-\d{1,2}(-\d{1,2})?([ T]\d{1,2}:\d{2}(:\d{2}(\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?)?$/, // ISO / YYYY-MM
+  /^\d{4}\/\d{1,2}(\/\d{1,2})?$/,
+  /^\d{1,2}[/.-]\d{1,2}[/.-]\d{2,4}$/, // M/D/YYYY, D.M.YYYY
+  new RegExp(`^(${MONTHS})\\.?[ -]?(\\d{1,2},? )?\\d{2,4}$`, "i"), // Jan 2024, Jan 5, 2024
+  new RegExp(`^\\d{1,2}[ -](${MONTHS})\\.?[ -]\\d{2,4}$`, "i"), // 5 Jan 2024
+  /^\d{4}[- ]?(Q[1-4]|W\d{1,2})$/i, // 2024-Q1, 2024W05
+  /^Q[1-4][ -]?\d{4}$/i,
+];
+
+export function looksLikeDate(v: string): boolean {
+  const s = v.trim();
+  if (!DATE_PATTERNS.some((re) => re.test(s))) return false;
+  const iso = /^(\d{4})-(\d{1,2})(?:-(\d{1,2}))?/.exec(s);
+  if (iso) {
+    const m = +iso[2];
+    const d = iso[3] ? +iso[3] : 1;
+    return m >= 1 && m <= 12 && d >= 1 && d <= 31;
+  }
+  return true;
+}
+
+// ---------- stats ----------
+
+function quantileSorted(sorted: number[], q: number): number {
+  if (sorted.length === 0) return NaN;
+  const pos = (sorted.length - 1) * q;
+  const lo = Math.floor(pos);
+  const hi = Math.ceil(pos);
+  return sorted[lo] + (sorted[hi] - sorted[lo]) * (pos - lo);
+}
+
+/** Numeric stats: sample sd (n−1), linear-interpolated quantiles, adjusted sample skewness (Excel SKEW; 0 if sd = 0 or n < 3). */
+export function numericStats(values: number[]): NumericStats {
+  const n = values.length;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mean = n ? values.reduce((a, b) => a + b, 0) / n : NaN;
+  let m2 = 0;
+  let m3 = 0;
+  for (const v of values) {
+    const d = v - mean;
+    m2 += d * d;
+    m3 += d * d * d;
+  }
+  const sd = n > 1 ? Math.sqrt(m2 / (n - 1)) : 0;
+  let skew = 0;
+  if (n > 2 && sd > 0 && m2 > 0) {
+    const g1 = m3 / n / Math.pow(m2 / n, 1.5);
+    skew = (Math.sqrt(n * (n - 1)) / (n - 2)) * g1;
+  }
+  return {
+    count: n,
+    min: n ? sorted[0] : NaN,
+    max: n ? sorted[n - 1] : NaN,
+    mean,
+    sd,
+    p5: quantileSorted(sorted, 0.05),
+    p25: quantileSorted(sorted, 0.25),
+    p50: quantileSorted(sorted, 0.5),
+    p75: quantileSorted(sorted, 0.75),
+    p95: quantileSorted(sorted, 0.95),
+    skew,
+  };
+}
+
+/** Finite numeric values of a column (numbers, or strings that parse as numbers); blanks/text skipped. */
+export function numericValues(ds: Dataset, column: string): number[] {
+  const out: number[] = [];
+  for (const r of ds.rows) {
+    const v = r[column];
+    const n = typeof v === "number" ? v : parseNumber(v);
+    if (n !== null && Number.isFinite(n)) out.push(n);
+  }
+  return out;
+}
+
+const isEmpty = (v: CellValue | undefined) => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+
+// ---------- profile ----------
+
+function profileColumn(ds: Dataset, col: string): ColumnProfile {
+  const values = ds.rows.map((r) => r[col]).filter((v): v is string | number => !isEmpty(v));
+  const count = values.length;
+  const missing = ds.rows.length - count;
+  const sample = values.slice(0, 5);
+  const distinctSet = new Set(values.map((v) => String(v)));
+  const distinct = distinctSet.size;
+  const tokens = nameTokens(col);
+  const fmt = columnFormat(ds, col);
+
+  const nums = values.map((v) => (typeof v === "number" ? v : parseNumber(v))).filter((v): v is number => v !== null && Number.isFinite(v));
+  const isNumeric = count > 0 && nums.length / count >= THRESHOLD;
+
+  let type: ColumnType;
+  let numeric: NumericStats | undefined;
+  const roles: RoleHint[] = [];
+  const add = (r: RoleHint) => {
+    if (!roles.includes(r)) roles.push(r);
+  };
+
+  if (isNumeric) {
+    numeric = numericStats(nums);
+    const probName = has(tokens, PROB_RE);
+    const pctName = has(tokens, /^(pct|percent|percentage)$/);
+    const inUnit = numeric.min >= 0 && numeric.max <= 1;
+    const inHundred = numeric.min >= 0 && numeric.max <= 100;
+    const moneyName = has(tokens, MONEY_RE);
+    if (inUnit && probName) type = "probability";
+    else if (fmt?.currency || (moneyName && !fmt?.percent)) type = "currency";
+    else if (fmt?.percent || (pctName && inHundred)) type = "percent";
+    else type = "number";
+
+    if (probName && (inUnit || (inHundred && (fmt?.percent || pctName)))) add("probability");
+    if (has(tokens, LOW_RE)) add("low");
+    if (has(tokens, MODE_RE) || (tokens.includes("most") && tokens.includes("likely"))) add("mode");
+    if (has(tokens, HIGH_RE)) add("high");
+    if (type === "currency" && !roles.includes("probability")) add("amount");
+    if (has(tokens, DURATION_RE)) add("duration");
+    if (has(tokens, QUANTITY_RE) && !roles.includes("amount")) add("quantity");
+    if (has(tokens, PERIOD_RE) && !roles.includes("duration") && Number.isInteger(numeric.min) && Number.isInteger(numeric.max))
+      add("period");
+  } else {
+    const strings = values.map(String);
+    const dateCount = strings.filter(looksLikeDate).length;
+    if (count > 0 && dateCount / count >= THRESHOLD) {
+      type = "date";
+      add("period");
+    } else if (count > 0 && distinct === count && count > 3) {
+      type = "id";
+    } else if (distinct <= Math.max(12, Math.ceil(0.05 * count))) {
+      type = "category";
+    } else {
+      type = "text";
+    }
+    if (type !== "date") {
+      if (type === "id" || has(tokens, LABEL_RE)) add("label");
+      if (has(tokens, PERIOD_RE)) add("period");
+    }
+  }
+
+  let topValues: ColumnProfile["topValues"];
+  if (!isNumeric) {
+    const counts = new Map<string, number>();
+    for (const v of values) counts.set(String(v), (counts.get(String(v)) ?? 0) + 1);
+    topValues = [...counts.entries()]
+      .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
+      .slice(0, 10)
+      .map(([value, c]) => ({ value, count: c }));
+  }
+
+  return { name: col, type, count, missing, distinct, numeric, topValues, roles, sample };
+}
+
+/** Profile every column of a dataset (same order as ds.columns). */
+export function profileDataset(ds: Dataset): ColumnProfile[] {
+  const profiles = ds.columns.map((c) => profileColumn(ds, c));
+  // ensure some column names the rows: fall back to the first non-numeric, non-date column
+  if (!profiles.some((p) => p.roles.includes("label"))) {
+    const first = profiles.find((p) => p.type === "id" || p.type === "text" || p.type === "category");
+    if (first) first.roles.push("label");
+  }
+  return profiles;
+}

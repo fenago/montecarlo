@@ -1,0 +1,16 @@
+task,owner,optimistic_days,most_likely_days,pessimistic_days
+Requirements workshop,Priya,3,5,9
+Architecture design,Marcus,4,6,12
+Data model,Marcus,3,5,8
+Auth & permissions,Lena,5,8,15
+API endpoints,Lena,8,12,22
+Frontend shell,Tomás,5,7,12
+Dashboard views,Tomás,7,10,18
+Reporting module,Priya,6,9,16
+Integrations,Aisha,8,13,24
+Data migration,Aisha,4,7,14
+Performance tuning,Marcus,3,5,12
+QA test cycle,Jun,6,9,16
+Security review,Jun,2,4,10
+Documentation,Priya,3,4,7
+Launch & handover,Lena,2,6,11
