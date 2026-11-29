@@ -506,6 +506,23 @@ describe("simulate v2 — rows: factor dependence, bounds, bias, window (§5.3, 
     expect(Math.abs(slipped.stats.mean - exp / 2)).toBeLessThan(4 * slipped.stats.se);
   });
 
+  it("window follows contract §7.11 (shared inWindow): coarser cells compare at their precision, unparseable dates are out", () => {
+    // A month cell against a mid-month start: "2026-03" overlaps [2026-03-15, 2026-04-30] → in (day precision dropped it).
+    // "TBD" can't be placed in time → out (the old filter kept it). Feb is before the window, May after.
+    const data = ds([
+      { close: "2026-02", a: 1, p: 1 },
+      { close: "2026-03", a: 10, p: 1 },
+      { close: "2026-04-10", a: 100, p: 1 },
+      { close: "2026-05", a: 1000, p: 1 },
+      { close: "TBD", a: 10_000, p: 1 },
+    ]);
+    const m: TestModel = { kind: "rows", amountColumn: "a", probabilityColumn: "p", threePointShape: "pert", probabilityMultiplier: 1, amountNoise: noNoise, window: { dateColumn: "close", start: "2026-03-15", end: "2026-04-30" } };
+    expect(expectedRowsTotal(m as RowsModel, data)).toBe(110);
+    const r = simulate(v2("weighted-pipeline", m, { trials: 1000 }), data);
+    expect(r.stats.mean).toBe(110);
+    expect(r.stats.sd).toBe(0);
+  });
+
   it("probabilities clamped at 1 are reported in clipped; percent columns are read per value (§2.3)", () => {
     const r = simulate(v2("weighted-pipeline", { kind: "rows", amountColumn: "a", probabilityColumn: "p", threePointShape: "pert", probabilityMultiplier: 2, amountNoise: noNoise }, { trials: 2000 }), rowsOf(4, (i) => ({ a: 10, p: [0.3, 0.6, 0.7, 70][i] })));
     expect(r.clipped?.probability).toBeCloseTo(0.75, 10); // 0.6, 0.7 and 70 (→ 0.70) × 2 exceed 1

@@ -1,6 +1,6 @@
 # Robust modelling standard (methodology spec for contract v2)
 
-Owner: monte-carlo-statistician · Status: **implemented** (waves 1–4; statistician sign-off §13.4). Pending only two items being done in parallel by their owners: the frontend's PP-2 UI fix and the proposer's KAT-11 assumption lines · Date: 2026-11-29
+Owner: monte-carlo-statistician · Status: **implemented** (waves 1–4; statistician sign-off §13.4; PP-2 and KAT-11 landed, `pipeline.test.ts` has no open todos) · Date: 2026-11-29
 Inputs: `docs/research/model-audit.md` (each finding ID is cited where it is fixed) · Skills: `data-preparation`, `distribution-fitting`, `time-series-projection`, `correlation-modeling`, `model-validation`, `model-critic`.
 
 Every model the app proposes or the user edits must pass through this pipeline:
@@ -699,7 +699,7 @@ Strings (data-context.md §9, copy.md §1):
 - `fitInput.chosenBecause` drops the "AICc: …" list (the scores stay in `aicc` and `alternatives[].deltaAicc`) and "Student-t" ("bell curve with wider tails").
 - Grade reasons: see §8.4a. The `holdoutSkipped` texts are shortened so that "We had no history to test the model against: {why}" stays near 20 words.
 
-**Sign-off.** I have reviewed every number the engine shows against this standard. `npm run typecheck` and `npm test` are green: all KATs in §13 plus `pipeline.test.ts` (PP-1/KAT-4.3d, LT-1/KAT-6d, WP-1, WP-2, WP-3, PP-2 engine path, PP-3, PP-4, TP-1/KAT-5.3b, TP-2, UA-1, KAT-11 engine path). Status → **implemented**. Two items remain, both owned elsewhere and in progress: the frontend's PP-2 UI fix (an edited distribution must reach the run, and the notice must show) and the proposer's KAT-11 assumption lines (the one-off adjustment written into `spec.assumptions`). Neither changes an engine number. Contract follow-up for the architect: add `verdict?: "small" | "large"` to `SimulationResult.stress`, and `details?: string[]` to `ValidationReport`. Both are already produced at runtime.
+**Sign-off.** I have reviewed every number the engine shows against this standard. `npm run typecheck` and `npm test` are green: all KATs in §13 plus `pipeline.test.ts` (PP-1/KAT-4.3d, LT-1/KAT-6d, WP-1, WP-2, WP-3, PP-2 engine path, PP-3, PP-4, TP-1/KAT-5.3b, TP-2, UA-1, KAT-11 engine path). Status → **implemented**. The two items that were owned elsewhere have landed: the frontend's PP-2 UI fix (an edited distribution reaches the run, and the notice shows) and the proposer's KAT-11 assumption lines (the one-off adjustment is written into `spec.assumptions`); both are covered in `pipeline.test.ts`. The contract now lists `SimulationResult.stress.verdict` and `ValidationReport.details`.
 
 ## References
 - Anderson, T. W. & Darling, D. A. (1954). A test of goodness of fit. *JASA* 49, 765–769. Stephens, M. A. (1974). EDF statistics for goodness of fit. *JASA* 69, 730–737. D'Agostino & Stephens (1986), *Goodness-of-Fit Techniques*, ch. 4 (modified A*² critical values 0.752 / 1.035).

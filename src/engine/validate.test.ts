@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CellValue, CriticFinding, Dataset, FitReport, ModelDef, ModelSpec, ValidationReport, VariableInput, VariablesModel } from "./types";
 import { createRng } from "./rng";
+import { defaultPrep } from "./migrate";
 import { gradeModel, holdoutVerdict, trialsForHalfWidth, validateModel, type Validation } from "./validate";
 
 function sampleDataset(file: string): Dataset {
@@ -17,7 +18,7 @@ function sampleDataset(file: string): Dataset {
 const month = (i: number, start = 2023) => `${start + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
 const series = (id: string): VariableInput => ({ id, label: id, column: id, dist: { type: "normal", mean: 0, sd: 1 }, fitMode: "auto", range: { min: 0, max: 1 } });
 function spec(model: ModelDef, extra: Partial<ModelSpec> = {}): ModelSpec {
-  return { version: 2, template: "period-projection", title: "t", explanation: "e", assumptions: [], model, output: { label: "o", unit: "currency" }, trials: 10_000, seed: 42, parameters: [], context: { asOf: "2026-11-29", hints: [] }, ...extra };
+  return { version: 2, template: "period-projection", title: "t", explanation: "e", assumptions: [], model, output: { label: "o", unit: "currency" }, trials: 10_000, seed: 42, parameters: [], prep: { ...defaultPrep(), duplicates: "keep" }, context: { asOf: "2026-11-29", hints: [] }, autoTrials: false, ...extra };
 }
 const profitModel = (trend: "auto" | "none" = "auto"): VariablesModel => ({
   kind: "variables",
@@ -101,7 +102,7 @@ describe("validateModel — holdout backtest (§8.1)", () => {
     expect(validateModel(spec(single), sampleDataset("monthly_financials.csv")).holdoutSkipped).toMatch(/time series/);
     const noCol: ModelDef = { ...profitModel(), inputs: [series("revenue"), { ...series("expenses"), column: undefined }] };
     expect(validateModel(spec(noCol), sampleDataset("monthly_financials.csv")).holdoutSkipped).toMatch(/isn't in your data/);
-    const rows: ModelDef = { kind: "rows", amountColumn: "amount", probabilityColumn: "win_probability", threePointShape: "pert", probabilityMultiplier: 1 };
+    const rows: ModelDef = { kind: "rows", amountColumn: "amount", probabilityColumn: "win_probability", threePointShape: "pert", probabilityMultiplier: 1, boundsMeaning: "absolute", estimateBias: 1, dependence: { method: "independent", source: "default" }, amountNoise: { cv: 0, discount: 0, source: "assumed" } };
     const v = validateModel(spec(rows, { template: "weighted-pipeline" }), sampleDataset("sales_pipeline.csv"));
     expect(v.holdout).toBeUndefined();
     expect(v.holdoutSkipped).toMatch(/separate item/);
@@ -112,7 +113,7 @@ describe("validateModel — holdout backtest (§8.1)", () => {
 describe("validateModel — rows calibration (§8.3)", () => {
   it("Brier score of recorded probabilities against won/lost outcomes", () => {
     const rows = Array.from({ length: 12 }, (_, i) => ({ deal: `d${i}`, amount: 100, p: i < 6 ? 0.8 : 0.2, outcome: i < 5 || i === 11 ? "won" : "lost" }));
-    const v = validateModel(spec({ kind: "rows", amountColumn: "amount", probabilityColumn: "p", threePointShape: "pert", probabilityMultiplier: 1 }, { template: "weighted-pipeline" }), { name: "h", columns: ["deal", "amount", "p", "outcome"], rows, warnings: [] });
+    const v = validateModel(spec({ kind: "rows", amountColumn: "amount", probabilityColumn: "p", threePointShape: "pert", probabilityMultiplier: 1, boundsMeaning: "absolute", estimateBias: 1, dependence: { method: "independent", source: "default" }, amountNoise: { cv: 0, discount: 0, source: "assumed" } }, { template: "weighted-pipeline" }), { name: "h", columns: ["deal", "amount", "p", "outcome"], rows, warnings: [] });
     // 5 × (0.8 − 1)² + 1 × 0.8² + 5 × 0.2² + 1 × (0.2 − 1)² = 0.2 + 0.64 + 0.2 + 0.64 = 1.68 → /12
     expect(v.calibration!.brier).toBeCloseTo(1.68 / 12, 10);
   });
@@ -124,7 +125,7 @@ describe("validateModel — rows calibration (§8.3)", () => {
       { l: 5, m: 10, h: 11, a: 12 },
       { l: 3, m: 6, h: 9, a: 7.2 },
     ];
-    const v = validateModel(spec({ kind: "rows", lowColumn: "l", modeColumn: "m", highColumn: "h", actualColumn: "a", threePointShape: "pert", probabilityMultiplier: 1 }, { template: "three-point-rollup" }), { name: "p", columns: ["l", "m", "h", "a"], rows, warnings: [] });
+    const v = validateModel(spec({ kind: "rows", lowColumn: "l", modeColumn: "m", highColumn: "h", actualColumn: "a", threePointShape: "pert", probabilityMultiplier: 1, boundsMeaning: "absolute", estimateBias: 1, dependence: { method: "independent", source: "default" }, amountNoise: { cv: 0, discount: 0, source: "assumed" } }, { template: "three-point-rollup" }), { name: "p", columns: ["l", "m", "h", "a"], rows, warnings: [] });
     expect(v.calibration!.bias).toBeCloseTo(1.2, 10); // every actual is 20% over the most likely value
     expect(v.calibration!.rangeCoverage).toBeCloseTo(0.75, 10); // 12 > 11
   });
