@@ -38,12 +38,14 @@ export interface ContextPanelProps {
   ask?: ChipAsk;
   onAsk?: (chip: ChipAsk["chip"], value: string) => void;
   onCancelAsk?: () => void;
-  /** Hints and their echo lines: dismissed ones are not shown. */
+  /** DOM id of the notes field, so the app can move focus to it after a file is read (A59). */
+  notesId?: string;
   autoFocus?: boolean;
 }
 
 export function ContextPanel(p: ContextPanelProps) {
-  const id = useId();
+  const uid = useId();
+  const id = p.notesId ?? uid;
   const [more, setMore] = useState(false);
   const [announce, setAnnounce] = useState("");
   const [counterNote, setCounterNote] = useState("");
@@ -112,7 +114,7 @@ export function ContextPanel(p: ContextPanelProps) {
   return (
     <div className="stack stack--sm context">
       <div className="row row--sm row--wrap">
-        <label className="field__label" htmlFor={`${id}-notes`}>
+        <label className="field__label" htmlFor={p.notesId ?? `${id}-notes`}>
           Tell us about this data <span className="badge badge--neutral">Optional</span>
         </label>
       </div>
@@ -121,7 +123,7 @@ export function ContextPanel(p: ContextPanelProps) {
       </p>
       <textarea
         ref={taRef}
-        id={`${id}-notes`}
+        id={p.notesId ?? `${id}-notes`}
         className="textarea"
         rows={3}
         value={p.notes}

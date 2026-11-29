@@ -16,7 +16,7 @@ export function validationLine(v: ValidationReport): string | null {
   return `Tested on your last ${h.hVal} ${per}: the likely range (8 in 10) caught ${h.hits80} of ${h.hVal} actual values. That's about what we'd expect.`;
 }
 
-export function QualityCard({ report, pending }: { report?: ValidationReport; pending?: boolean }) {
+export function QualityCard({ report, pending, failed }: { report?: ValidationReport; pending?: boolean; failed?: boolean }) {
   const grade = report?.grade;
   const [announce, setAnnounce] = useState("");
   const prev = useRef<string | undefined>(undefined);
@@ -36,6 +36,8 @@ export function QualityCard({ report, pending }: { report?: ValidationReport; pe
             <span className="quality__letter" aria-hidden="true">{grade}</span>
             <span aria-hidden="true">{LABEL[grade]}</span>
           </span>
+        ) : failed ? (
+          <span className="badge badge--neutral">Not checked</span>
         ) : (
           <span className="badge badge--neutral" role="status">
             <span className="spinner" aria-hidden="true" /> Checking…
@@ -55,7 +57,9 @@ export function QualityCard({ report, pending }: { report?: ValidationReport; pe
           ))}
         </ul>
       )}
-      {pending ? (
+      {failed ? (
+        <p className="text-secondary" role="status">We couldn't test this model on your history. You can still run it. Read the checks below and the assumptions on the next screen.</p>
+      ) : pending ? (
         <p className="text-secondary" role="status">Testing on your recent history…</p>
       ) : (
         line && <p className="text-secondary quality__validation">{line}</p>

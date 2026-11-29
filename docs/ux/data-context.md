@@ -330,3 +330,99 @@ interface Validation { holdout: number; periodLabel: string; level: number /* 0.
 ```
 
 Claude request payload gains `context: { notes, hints, columns (role/unit/include) }` when the switch is on. Nothing else about notes leaves the browser.
+
+## 9. Copy review: inline engine strings (wave 3, 2026-11-29)
+
+The proposer, critic and sports model wrote about 40 user-facing strings inline. All of them now have keys in `copy.md` (§3.3a echo lines, §3.3b hint notes, §5.1 grade reasons, §5.3a check catalogue, §8–8.3 results, stock planning, stress band, college football). Strings that already read well kept their wording. The ones below were **reworded**: owners, please update the code to the `copy.md` text. Line numbers are as of this review.
+
+**Why the rewording:** jargon in primary copy (ρ, "trials", "standard deviation", "Brier", "MASE", "level/flow", "fitted", "continuous"). Also: checks that didn't end with what to do, wrong singular forms, ISO dates, and one wrong verdict (C-26).
+
+### 9.1 ai-model-proposer — `src/engine/critic.ts`
+
+| Line | Key | Change |
+|---|---|---|
+| 250 | (`dimText`, feeds `check.c27.formula`) | "money·units" → "money × units" |
+| 632 | `check.c03.worthPart` | "worth {x} in expected value" → "worth about {x} to the result, on average" |
+| 641, 670, 769 | `check.c04.fix` / `.alt`, `check.c08.fix` | singular labels "Leave it out" / "Cap it" when there is one value |
+| 650 | `check.c05.typo` | "over 10× the typical value: an extra zero…?" → "over 10 times the typical value. Is there an extra zero…?" |
+| 730 | `check.c06.mixedScale` | "so we read them as 0.7" → "so we read 70 as 70%" |
+| 783 | `check.duplicates.one` | "1 row appear twice … If they're" → "1 row appears twice … If it's" |
+| 784 | `check.c09.keptReal.one` | singular "We kept it" |
+| 812 | `check.c10.sum` | "over- or under-counted" → "will count too much or too little" |
+| 826 | `check.roughFit` | existing key gains the code's second sentence (copy-only change) |
+| 840, 842, 843 | `check.c12.*` | "Smooth the history" → "Allow slightly bigger swings"; message ends "allow for them" / "We can let it reach a little past your history." |
+| 879 | `check.seasonShort` | adds "Turn seasons off unless you're sure." (no next step before) |
+| 936 | `check.c18.fragile` | "from a column of its own" → "If your file has {output} as its own column, modelling that directly…" |
+| 944, 947 | `check.linked` | drops "; ρ = 0.62"; "This understates the spread" → "That makes the range look narrower than it is." |
+| 946 | `check.c31.independent` | same two changes inside the stated-assumption template |
+| 959 | `check.c20.rows.fix` | "Link them a little (0.15)" → "Link them a little" |
+| 975 | `check.c19.balance` | "is a level, not a flow" → "is a running balance, like cash or stock on hand" |
+| 989 | `check.c21.repaired` | drops the A/B/C example and the "biggest change" number; points to "How inputs behave" |
+| 1000, 1001 | `check.c22.block` / `.fix` | "use a fitted day-to-day pattern" → "let us learn a day-to-day pattern"; button "Learn a day-to-day pattern" |
+| 1023 | `check.c24.noDate` | "Add a close date" → "Add a date column" |
+| 1031 | `check.c25.assumed` | names the control: "set "{Amount} variability" to what you've seen" |
+| 1042 | `check.c27.formula` | "{a} ({ua}) and {b} ({ub}) can't be added…" → "{a} is in {ua} but {b} is in {ub}, so they can't be added or compared." |
+| 1055 | `check.c28.grain` | adds next step: "load {weekly} data for a finer answer" |
+| 1074 | `check.c31.noTrend` | "understate/overstate the future" → "make the forecast too low/high" |
+| 1075 | `check.trendFound` | same: "so the forecast will likely come out too low/high" |
+| 1106 | `check.c32.capped` | "probability adjustment" → "win-chance adjustment" (matches the knob) |
+| 1126 | `check.c16.clipped` | "curve" → "shape" (both places) |
+| 1143 | `check.c26.outside` | **bug:** always says "very unlikely". Should say "almost certain" when the chance is near 100%. Also "outcome" → "simulated future" |
+| 1157, 1158, 1159 | `check.c30.*` | "trials" → "simulated futures"; button "Run {n} futures" |
+
+### 9.2 ai-model-proposer — `src/engine/hints.ts`
+
+| Line | Key | Change |
+|---|---|---|
+| 438 | `context.understood.asOf` | "Dates are counted from {date}." → "Treat {date} as today when reading dates like "this quarter"." |
+| 541 | `context.understood.drift.*` | fallback "the values" → "your values" |
+| 556 | `context.understood.independent` | adds "of each other" |
+| 632, 634 | `context.understood.meaning.p10` / `.p5` | "'only 1 in 10 beats these'" → "about 1 in 10 lands below the low, and 1 in 10 above the high" |
+| 642 | `context.understood.meaning.stock` | "is a level" → "is a running balance, like cash or stock on hand" |
+| 744 | `context.note.noGroupColumn` | → "We couldn't find a column called "{group}" to group the rows by." |
+| 747 | `context.note.notGroups` | → "{column} can't group the rows: it's the same in every row, or different in every row." |
+| 751 | `context.note.noDateFor` | → "There's no date column, so we can't find {period}." |
+| 755 | `context.note.noRowsMatch` | "match" → "fall in" |
+| 763 | `context.note.noTimeWindow` | → "There's no date column, so we can't count only some dates." |
+| 768 | `context.note.noThreePoint` | → "This needs low and high estimate columns, and we didn't find any." |
+| 770 | `context.note.recency` | → "We can't give recent data more weight yet, so every row counts the same." |
+| 771 | `context.note.biasPositive` | "a positive number" → "above zero" |
+| 785 | `context.note.duplicate` | "Same as "{x}"." → "Already covered by "{x}"." |
+| 793 | `context.note.priority` | ""{x}" takes priority." → "We're using "{x}" instead." |
+
+### 9.3 sports-analytics-modeler — `src/engine/sports/specs.ts`, `predict.ts`
+
+| Line | Key | Change |
+|---|---|---|
+| specs.ts:148 | `cfb.assume.backtest` | Brier numbers move to More details (`cfb.details.backtest`); primary text says "It beat our old points-average model…" |
+| specs.ts:152 | `cfb.assume.source` | ISO date → "Nov 29, 2025" |
+| specs.ts:188 | `cfb.explanation.total` | "game-day swing" → "game-day luck (about {sd} points either way)"; "remaining rating uncertainty" → "the uncertainty left in the ratings"; "defence" → "defense" |
+| specs.ts:203 | `cfb.explanation.margin` | same terms; "(62% by the formula)" → "the ratings alone give {a} a 62% chance" |
+| specs.ts:206 | `cfb.assume.push` | → "A margin of exactly {n} (a push) isn't counted separately." |
+| specs.ts:219 | `cfb.target.winByFewer` | "Win by less than" → "Win by fewer than" |
+| predict.ts:76–79 | `cfb.assume.injuries` / `.context` / `.season` / `.fcs` | "modelled" → "included"; shorter; "pooled" and "pulled towards average" dropped |
+| predict.ts:94 | `cfb.predict.margin` | drops "(one standard deviation)" → "give or take about {sd} in a typical game" |
+| predict.ts:96 | `cfb.predict.total` | whole points ("about 54"), not "54.3" |
+| predict.ts:104 | `cfb.predict.range.tie` | "a tie-break in overtime" → "a game decided in overtime" |
+
+Do **not** reword the input labels `Rating edge: …` / `Expected total: …`: `cfbSpecInfo` (specs.ts:314, 318) parses them.
+
+### 9.4 frontend-engineer — UI files that inline the same strings
+
+| Line | Key | Change |
+|---|---|---|
+| QualityCard.tsx:7 | `quality.grade.C` | "Shaky — read the checks before relying on it" → "Rough guide — read the checks before you rely on it". This matches the "rough guide" wording in C-14 and C-25. It also scares people less away from a model that still runs (§7, sev 3). |
+| Controls.tsx:206 | `cfb.spreadHint` | one sign-flip example; "Betting spreads" → "Sportsbook lines" |
+| Results.tsx:104 | `results.subline.stockout` | "exceeds" → "is more than" |
+| Results.tsx:109–111, 114 | `cfb.headline.total`, `cfb.subline.total.under`, `cfb.answer.total`, `cfb.headline.spread` | add "points"; "at most {n}" → "{n} or fewer"; "Chance of over {n}" → "Chance the total goes over {n}" |
+| Results.tsx:203 | `cfb.winbar.a11y` | "Win probability bar: …" → "Win chances: …" |
+| CfbContext.tsx:24, 31 | `cfb.source.text`, `cfb.team.context` | formatted date; "+14.2 points vs an average team (±3.1)" → "14.2 points better than an average team (give or take 3.1)" |
+| src/data/sources/collegeFootball.ts:195 | `cfb.source.fallback` | formatted date, drops "data" |
+| simulate.ts:760, 1073 (statistician) | `results.drivers.shared` | `dependenceNote` has "correlation 0.42" in primary copy. Show `results.drivers.shared` instead and keep the number in More details |
+
+New copy with no UI yet (frontend wave 3): `results.probability.ci*`, `results.details.percentileCI`, §8.1 `service.*`, §8.2 `stress.*`, the singular `.one` keys, and `quality.reason.*`. `validate.ts:432–474` grade reasons put MASE and Brier in primary copy; they map to `quality.reason.*` and `quality.details.*`.
+
+### 9.5 Not reworded on purpose
+
+- "stockout" and "lead time" stay: they are the inventory user's own words (sample question, `lead_time_days` column).
+- `spec.ts` knob labels "Only 1 in 10 beats them" (line 1030) and "Fitted day-to-day pattern" (line 1073) are outside this wave's files. They should follow the §9.2 and §9.1 wording ("1 in 10 lands outside each", "Learned day-to-day pattern") so the check buttons and the knobs agree. Flagged to ai-model-proposer.

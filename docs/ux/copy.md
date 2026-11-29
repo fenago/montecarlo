@@ -104,8 +104,10 @@ Spec for §3.1–3.4: [`data-context.md`](data-context.md).
 |---|---|
 | `health.clean` | Looks clean — no blanks, unusual values or duplicates. |
 | `health.issues` | {n} things to check below. The defaults already handle them. |
+| `health.issues.one` | 1 thing to check below. The default already handles it. |
 | `health.fixAll` | Fix all with recommended settings |
 | `health.fixed` | {n} fixes applied to a working copy. Your file is unchanged. |
+| `health.fixed.one` | 1 fix applied to a working copy. Your file is unchanged. |
 | `health.showOriginal` | Show original values |
 | `columns.heading` | Your columns |
 | `columns.intro` | We guessed how to use each one. Change anything that's wrong. |
@@ -181,6 +183,9 @@ Spec for §3.1–3.4: [`data-context.md`](data-context.md).
 | `fix.done.duplicates` | Removed {n} duplicate rows. |
 | `toast.fixApplied` | {fixDone} Your file is unchanged. |
 | `toast.fixesApplied` | Applied {n} recommended fixes. Your file is unchanged. |
+| `toast.fixesApplied.one` | Applied 1 recommended fix. Your file is unchanged. |
+
+**Plural rule (all sections):** every string with a `{n}` count has a `.one` variant when the sentence changes in the singular (noun, verb, "it/them", "that value/those values"). Where no `.one` key is listed, the frontend still writes "1 row", never "1 rows". Engine messages use the same rule (`plural()` in `critic.ts`).
 
 ### 3.3 Tell us about this data
 
@@ -240,6 +245,72 @@ Spec for §3.1–3.4: [`data-context.md`](data-context.md).
 | `context.howUsed` | Your notes help us pick the right kind of model and sensible defaults — what a row means, whether values grow, what moves together. We show what we picked up under "We'll use this", and you can remove anything we got wrong. The built-in model builder reads your notes in your browser. If you turn on Claude, your notes are sent with your question. |
 | `context.privacy` | Your notes stay in this browser unless you turn on Claude in the next step. |
 | `context.privacyNoClaude` | Your notes stay in this browser. |
+
+#### 3.3a "We'll use this" lines for every hint kind
+
+Built in `src/engine/hints.ts` (`chipHint`, `interpretNotes`). Same placeholders as above. `{fromPart}` = " from {period}" or empty; `{period}` dates use `formatPeriod` ("Sep 2024"). "Source" points at the code that writes the string today; **reworded** means the code must change to match.
+
+| id | String | Source |
+|---|---|---|
+| `context.understood.period.noTime` | Each row is one {period}. | hints.ts:358, 446 |
+| `context.understood.currency.column` | {column} is in {currencyName} ({symbol}). | hints.ts:651 (kind `unit`) |
+| `context.understood.unit` | Values are in {unit}. | hints.ts:655 (kind `unit`; {unit} = days · units) |
+| `context.understood.unit.column` | {column} is in {unit}. | hints.ts:655 |
+| `context.understood.spike.column` | Look for one-off spikes in {column} and suggest leaving them out. | hints.ts:486 |
+| `context.understood.adjust` | Take {amount} off {column} in {period}: it was a one-off. | hints.ts:474 |
+| `context.understood.exclude` | Leave out {period}: it was a one-off. | hints.ts:480 |
+| `context.understood.exclude.column` | Leave out {period} from {column}: it was a one-off. | hints.ts:480 |
+| `context.understood.exclude.plain` | Leave out {period}. | hints.ts:492 |
+| `context.understood.level.pctUp` | Raise {column} by {pct}%{fromPart}. | hints.ts:509 |
+| `context.understood.level.pctDown` | Lower {column} by {pct}%{fromPart}. | hints.ts:509 |
+| `context.understood.level.amountUp` | Raise {column} by {amount} a {period}{fromPart}. | hints.ts:519 |
+| `context.understood.level.amountDown` | Lower {column} by {amount} a {period}{fromPart}. | hints.ts:519 |
+| `context.understood.drift.grow` | Grow {column} by {rate} a year{fromPart}. | hints.ts:541 ({column} falls back to "your values" — **reworded** from "the values") |
+| `context.understood.drift.shrink` | Shrink {column} by {rate} a year{fromPart}. | hints.ts:541 |
+| `context.understood.noGrowth` | Don't expect growth over time. | hints.ts:545 |
+| `context.understood.decline` | Check for a decline over time. | hints.ts:549 |
+| `context.understood.notSeasonal` | Don't look for a seasonal pattern. | hints.ts:457 |
+| `context.understood.together.default` | Keep these values linked so they move together. | hints.ts:383, 573 |
+| `context.understood.independent` | Treat {things} as independent of each other. | hints.ts:556 (**reworded**: adds "of each other"; {things} falls back to "these values") |
+| `context.understood.nonNegative.column` | {column} never goes below zero. | hints.ts:582 |
+| `context.understood.bound.min` | {column} is never under {value}. | hints.ts:592 |
+| `context.understood.bound.max` | {column} is never over {value}. | hints.ts:592 |
+| `context.understood.biasPct.optimistic` | Your estimates run about {pct}% optimistic, so we'll allow for that (you can change this). | hints.ts:606 |
+| `context.understood.biasPct.cautious` | Your estimates run about {pct}% cautious, so we'll allow for that (you can change this). | hints.ts:607 |
+| `context.understood.cautious` | Start from slightly less cautious estimates (you can change this). | hints.ts:613 |
+| `context.understood.window` | Count only {rowNoun}s dated up to {end}. | hints.ts:624 |
+| `context.understood.window.range` | Count only {rowNoun}s dated {start} to {end}. | hints.ts:624 |
+| `context.understood.asOf` | Treat {date} as today when reading dates like "this quarter". | hints.ts:438 — **reworded** from "Dates are counted from {date}." |
+| `context.understood.meaning.absolute` | Treat low and high as hard limits. | hints.ts:630 |
+| `context.understood.meaning.p10` | Read low and high as: about 1 in 10 lands below the low, and 1 in 10 above the high. | hints.ts:632 — **reworded** from "Read low and high as 'only 1 in 10 beats these'." |
+| `context.understood.meaning.p5` | Read low and high as: about 1 in 20 lands below the low, and 1 in 20 above the high. | hints.ts:634 — **reworded** (same pattern) |
+| `context.understood.meaning.blankZero` | Treat blanks as zero. | hints.ts:639 |
+| `context.understood.meaning.blankZero.column` | Treat blanks in {column} as zero. | hints.ts:639 |
+| `context.understood.meaning.stock` | {column} is a running balance, like cash or stock on hand: use the value at the end, not a total. | hints.ts:642 — **reworded** from "{column} is a level: use the value at the end, not a total." |
+| `context.understood.notApplied` | Not used: {note} | shown under any line with `applied: false`, muted, the remove button stays |
+
+`{currencyName}`: $ dollars · € euros · £ pounds · ¥ yen. `{unit}`: "days" or "units".
+
+#### 3.3b Why a hint wasn't used (`HintEntry.note`, from `resolveHints`)
+
+Shown as `context.understood.notApplied`. Each says what we couldn't do; the user can fix the note text or remove the line.
+
+| id | String | Source |
+|---|---|---|
+| `context.note.noColumn` | We couldn't find a column called "{column}". | hints.ts:718 |
+| `context.note.notNumbers` | {column} isn't a column of numbers. | hints.ts:732 |
+| `context.note.noGroupColumn` | We couldn't find a column called "{group}" to group the rows by. | hints.ts:744 — **reworded** from "No column groups the rows by {group}." |
+| `context.note.notGroups` | {column} can't group the rows: it's the same in every row, or different in every row. | hints.ts:747 — **reworded** from "{column} doesn't split the rows into groups." |
+| `context.note.noDateFor` | There's no date column, so we can't find {period}. | hints.ts:751 — **reworded** from "There's no date column to match {period}." |
+| `context.note.noRowsMatch` | No rows in {column} fall in {period}. | hints.ts:755 — **reworded** from "No rows in {column} match {period}." |
+| `context.note.noTime` | There's no date column, so we can't look at change over time. | hints.ts:761 |
+| `context.note.noTimeWindow` | There's no date column, so we can't count only some dates. | hints.ts:763 — **reworded** from "There's no date column to count rows by." |
+| `context.note.badDate` | We couldn't read "{value}" as a date. | hints.ts:764, 765 |
+| `context.note.noThreePoint` | This needs low and high estimate columns, and we didn't find any. | hints.ts:768 — **reworded** from "There are no low and high estimate columns for this to apply to." |
+| `context.note.recency` | We can't give recent data more weight yet, so every row counts the same. | hints.ts:770 — **reworded** from "Weighting recent data more isn't available yet; we've noted it." |
+| `context.note.biasPositive` | The adjustment must be above zero. | hints.ts:771 — **reworded** from "…a positive number." |
+| `context.note.duplicate` | Already covered by "{text}". | hints.ts:785 — **reworded** from "Same as "{text}"." |
+| `context.note.priority` | We're using "{text}" instead. | hints.ts:793 — **reworded** from ""{text}" takes priority." |
 
 ### 3.4 Data preparation
 
@@ -355,9 +426,10 @@ Spec for §3.1–3.4: [`data-context.md`](data-context.md).
 | `quality.heading` | Model quality |
 | `quality.grade.A` | Solid |
 | `quality.grade.B` | Usable — check the notes below |
-| `quality.grade.C` | Shaky — read the checks before relying on it |
+| `quality.grade.C` | Rough guide — read the checks before you rely on it |
 | `quality.grade.pending` | Checking… |
 | `quality.grade.a11y` | Model quality {grade}: {label} |
+| `quality.grade.changed` | Model quality is now {grade}: {label} *(polite live region, QualityCard.tsx:24)* |
 | `quality.help` | We grade the model on three things: how much history each input has, how well the shapes fit your data, and — for projections — how it did when we tested it on your recent past. |
 | `quality.reason.enoughData` | {n} {period}s of history for each input |
 | `quality.reason.littleData` | Only {n} values for {input} — the range may be too narrow |
@@ -369,6 +441,24 @@ Spec for §3.1–3.4: [`data-context.md`](data-context.md).
 | `quality.reason.estimates` | Built from your estimates, not history |
 | `quality.reason.validated` | Passed a test on your recent history |
 | `quality.reason.validationFailed` | Missed too often when tested on your recent history |
+| `quality.reason.check` | {first sentence of the check message} *(C/B caps from Checks; validate.ts:421)* |
+| `quality.reason.outsideAll` | When we tested on your last {n} {period}s, the real total landed outside almost every simulated future. |
+| `quality.reason.farTooNarrow` | Tested on your last {n} {period}s, the likely range (8 in 10) caught only {hits}. The real range is much wider. |
+| `quality.reason.tooNarrow` | Tested on your last {n} {period}s, the likely range (8 in 10) caught {hits}. The real range may be wider. |
+| `quality.reason.noBetterThanLast` | On your last {n} {period}s it was no more accurate than guessing "same as last {period}". |
+| `quality.reason.noTest` | We had no history to test the model against. |
+| `quality.reason.noTestWhy` | We had no history to test the model against: {why} |
+| `quality.reason.poorFitFewValues` | The shape for {input} fits poorly and rests on only {n} values. |
+| `quality.reason.drivesFewValues` | {input} drives the result but rests on only {n} values. |
+| `quality.reason.drivesFewValues.one` | {input} drives the result but rests on a single value. |
+| `quality.reason.drivesSomeValues` | {input} drives the result and rests on {n} values, so its range is uncertain. |
+| `quality.reason.fairFit` | The shape for {input} is only a fair match to your data. |
+| `quality.reason.passed` | Tested on your last {n} {period}s: the likely range caught {hits}, and it beat "same as last {period}". |
+| `quality.reason.calibrated` | Your recorded chances matched past outcomes well. |
+| `quality.reason.shapesFit` | The shapes match your data well ({inputs}). |
+| `quality.reason.unconfirmed` | Nothing in your history could confirm the model yet. |
+
+The `validate.ts` reasons today (lines 432–474) put "MASE 0.92 vs 1.03", "Brier score 0.181" and "80% range" in primary copy. Keep those numbers for "More details" only (`quality.details.mase` "Accuracy score (MASE): {mase}, vs {naive} for 'same as last {period}'" · `quality.details.brier` "Calibration score (Brier): {brier}; 0.25 is a coin flip").
 
 ### 5.2 Validation (projections)
 
@@ -391,19 +481,21 @@ Spec for §3.1–3.4: [`data-context.md`](data-context.md).
 | `checks.severity.fix` | Worth fixing |
 | `checks.severity.info` | Good to know |
 | `checks.allPassed` | {n} checks passed |
+| `checks.allPassed.one` | 1 check passed |
 | `checks.showMore` | Show {n} more |
 | `checks.dismiss` | Dismiss this check |
 | `checks.dismissed` | Dismissed checks ({n}) |
 | `checks.restore` | Bring back |
 | `check.spike` | {column} has {n} one-off spikes ({examples}). They make the range much wider. |
+| `check.spike.one` | {column} has a one-off spike ({example}). It makes the range much wider. |
 | `check.spike.fix` | Leave them out |
 | `check.spike.alt` | Keep them |
 | `check.littleData` | Only {n} values for {input}. With this little history, the range shown is probably too narrow. |
 | `check.littleData.fix` | Account for limited data |
-| `check.linked` | {a} and {b} move together in your history (when one is high, so is the other). |
+| `check.linked` | {a} and {b} move together in your history (when one is high, the other usually is too), but they're drawn separately. That makes the range look narrower than it is. |
 | `check.linked.fix` | Keep them linked |
 | `check.linked.alt` | Treat as independent |
-| `check.trendFound` | {column} grows by about {rate} per {period}, but the model ignores growth. |
+| `check.trendFound` | {column} {grows} by about {rate} per {period}, but the model ignores growth, so the forecast will likely come out too {low}. |
 | `check.trendFound.fix` | Include growth |
 | `check.trendNotFound` | Your notes say values grow, but we don't see clear growth in {column}. |
 | `check.trendNotFound.fix` | Follow the data |
@@ -411,10 +503,10 @@ Spec for §3.1–3.4: [`data-context.md`](data-context.md).
 | `check.seasonFound` | {column} has a repeating pattern: {peak} runs about {peakPct} above average. |
 | `check.seasonFound.fix` | Use the pattern |
 | `check.seasonFound.alt` | Ignore it |
-| `check.seasonShort` | Your notes say the business is seasonal, but {n} {period}s isn't enough to measure the pattern reliably. |
+| `check.seasonShort` | Your notes say the business is seasonal, but {n} {period}s isn't enough to measure the pattern reliably (we need {needed}). Turn seasons off unless you're sure. |
 | `check.seasonShort.fix` | Use a gentle pattern |
 | `check.seasonShort.alt` | Turn seasons off |
-| `check.roughFit` | No standard shape fits {input} well — it has {feature}. |
+| `check.roughFit` | No standard shape fits {input} well — it has {feature}. Replaying your history follows the data more closely. |
 | `check.roughFit.fix` | Replay your history instead |
 | `check.duplicates` | {n} rows appear twice. If they're the same {rowNoun}, they're counted twice. |
 | `check.duplicates.fix` | Remove duplicates |
@@ -426,6 +518,98 @@ Spec for §3.1–3.4: [`data-context.md`](data-context.md).
 | `check.optimistic.alt` | Use them as recorded |
 | `check.validation` | When tested on your recent history, the likely range missed {misses} of {holdout} actual values. |
 | `check.validation.fix` | Widen the range |
+
+#### 5.3a Check catalogue (every `critique` message, C-01 … C-32)
+
+Built in `src/engine/critic.ts`. Each message names the user's columns and units and ends with what to do. Placeholders: `{rows}` = row references from `rowsRef` ("row 3 (Acme), row 7 and 2 more"); `{value}` formatted in the column's unit; `{period}` = the model's period word. `.one` = singular variant. Fix labels are buttons: verbs, ≤ 5 words, recommended first. **reworded** = code text must change to match; everything else already matches the code.
+
+| id | Check | String | Source |
+|---|---|---|---|
+| `check.c01.tooFew` | C-01, n < 3 | {input} has only {n} values, which is too few to learn a range from. Enter a low, likely and high value for it instead. | critic.ts:605 |
+| `check.c01.tooFew.one` | C-01, n = 1 | {input} has only 1 value, which is too few to learn a range from. Enter a low, likely and high value for it instead. | critic.ts:605 |
+| `check.littleData` | C-01, n < 30 | *(existing key above)* | critic.ts:607, 609 |
+| `check.littleData.knobOn` | C-01, limited-data already on | Only {n} values for {input}. With this little history, the range shown is probably too narrow. We already allow for limited data; more history would help most. | critic.ts:607 |
+| `check.c02.noTrend` | C-02 | With only {n} {period}s of history we can't detect growth reliably, so the model assumes none. Add more history if you have it. | critic.ts:616 |
+| `check.c03.mostlyBlank` | C-03 critical | {k} of {total} rows ({pct}) have no {column}, so its shape is mostly guesswork. Fill the blanks in your file if you can. | critic.ts:630 |
+| `check.c03.rowsLeftOut` | C-03 rows model | {n} rows are missing {column} ({rows}); we left them out{worthPart}. Fill them with the typical value to keep them in. | critic.ts:633 |
+| `check.c03.rowsLeftOut.one` | | 1 row is missing {column} ({rows}); we left it out{worthPart}. Fill it with the typical value to keep it in. | critic.ts:633 |
+| `check.c03.worthPart` | | " (worth about {impact} to the result, on average)" | critic.ts:632 — **reworded** from " (worth {impact} in expected value)" |
+| `check.c03.someBlank` | C-03 > 5% blank | {k} of {total} values of {column} are blank ({pct}). {whatWeDid} Check that blanks don't mean something, like zero. | critic.ts:635 |
+| `check.c03.someBlank.filled` | | We filled them with the typical value. | critic.ts:635 |
+| `check.c03.someBlank.skipped` | | We left them out of its shape. | critic.ts:635 |
+| `check.c03.fix` | | Fill with typical value | critic.ts:628 (= `fix.fillMedian`) |
+| `check.c04.outliers` | C-04 | {column} has {n} unusual values ({examples}) that move the result by about {pct}. Keep them if they could happen again; otherwise leave them out. | critic.ts:669 |
+| `check.c04.outliers.one` | | {column} has an unusual value ({example}) that moves the result by about {pct}. Keep it if it could happen again; otherwise leave it out. | critic.ts:669 |
+| `check.c04.fix` | | Leave them out · *one:* Leave it out | critic.ts:641, 670 — **reworded**: singular label when there is one value |
+| `check.c04.alt` | | Cap them · *one:* Cap it | critic.ts:670 — **reworded**: singular label |
+| `check.c05.typo` | C-05 | {value} in {column} ({row}) is over 10 times the typical value. Is there an extra zero, or a different unit? Fix it in your file, or leave it out. | critic.ts:650 — **reworded** from "…over 10× the typical value: an extra zero, or a different unit?…" |
+| `check.c05.fix` | | Leave it out | critic.ts:652 |
+| `check.c06.mixedScale` | C-06 | Some {column} values look like percentages ({rows}), so we read {from} as {fromAsPct}. Check that value in your file. | critic.ts:730 — **reworded**: shows "70 as 70%" instead of "read them as 0.7" |
+| `check.c06.mixedScale.many` | | …Check those values in your file. | critic.ts:730 |
+| `check.c07.order` | C-07 | {Rows}: the most likely value isn't between the low and high, so we put them in order. Check those rows in your file. | critic.ts:746 |
+| `check.c07.order.one` | | {Row}: the most likely value isn't between the low and high, so we put them in order. Check that row in your file. | critic.ts:746 |
+| `check.c08.negative` | C-08 | {column} has negative values ({rows}). Is that right? If not, fix them in your file or leave them out. | critic.ts:767 |
+| `check.c08.negative.notes` | C-08 with a "can't go below zero" hint | {column} has negative values ({rows}), which your notes say can't happen. Is that right? If not, fix them in your file or leave them out. | critic.ts:767 |
+| `check.c08.fix` | | Leave them out · *one:* Leave it out | critic.ts:769 — **reworded**: singular label |
+| `check.c09.dropped` | C-09 info | {n} rows were exact duplicates ({rows}); we counted each {rowNoun} once. | critic.ts:779 |
+| `check.c09.dropped.one` | | 1 row was an exact duplicate ({rows}); we counted each {rowNoun} once. | critic.ts:779 |
+| `check.duplicates` | C-09 rows model | *(existing key above: "{n} rows appear twice…")* | critic.ts:783 |
+| `check.duplicates.one` | | 1 row appears twice ({rows}). If it's the same {rowNoun}, it's counted twice. | critic.ts:783 — **reworded**: code says "1 row appear twice … If they're" |
+| `check.c09.keptReal` | C-09 variables model | {n} rows repeat an earlier row exactly ({rows}). We kept them, since identical values can be real. | critic.ts:784 |
+| `check.c09.keptReal.one` | | 1 row repeats an earlier row exactly ({rows}). We kept it, since identical values can be real. | critic.ts:784 — **reworded**: singular |
+| `check.c09.sameName` | C-09 key duplicates | There are two different rows for {name}{morePart}. Check which one is right. | critic.ts:791 |
+| `check.c09.sameRow` | | {Row} has the same name as {otherRow} but different values{morePart}. Check which one is right. | critic.ts:791 |
+| `check.c09.morePart` | | ", and {n} more pairs like it" · *one:* ", and 1 more pair like it" | critic.ts:791 |
+| `check.c10.sum` | C-10 | The scenario chances ({inputs}) add up to {pct}, not 100%. Adjust them so they add up, or the result will count too much or too little. | critic.ts:812 — **reworded** from "…or the result is over- or under-counted." |
+| `check.roughFit` | C-11 | No standard shape fits {input} well — it has {feature}. Replaying your history follows the data more closely. | critic.ts:826 (update the existing key: adds the second sentence) |
+| `check.roughFit.feature.long` | | a long tail of large values · a long tail of small values · an unusual shape, perhaps two peaks · an unusual shape | critic.ts:822 |
+| `check.c12.target` | C-12 target beyond history | Your target {target} is outside every {column} in your history, and replaying history never goes beyond {edge}. We can let it reach a little past your history. | critic.ts:842 — **reworded** from "Smoothing the history lets it go a little further." |
+| `check.c12.range` | C-12 multi-period | Replaying history never gives a {column} above {max} or below {min} in any {period}. If bigger swings could happen, allow for them. | critic.ts:843 — **reworded** from "…produces a…" / "…smooth the history." |
+| `check.c12.fix` | | Allow slightly bigger swings | critic.ts:840 — **reworded** from "Smooth the history" |
+| `check.c13.uneven` | C-13 | The dates in {column} are unevenly spaced, so the pattern over time is unreliable. Add up your rows into one per {period} (with blanks for missing {period}s) and load the file again. | critic.ts:856 |
+| `check.c13.uneven.noGrain` | | The dates in {column} are unevenly spaced, so the pattern over time is unreliable. Add up your rows into one per period and load the file again. | critic.ts:856 |
+| `check.c14.far` | C-14 | You're projecting {h} {period}s from {n} {period}s of history; treat the far end as a rough guide. | critic.ts:866 |
+| `check.c14.fix` | | Project {k} {period}s instead · *one:* Project 1 {period} instead | critic.ts:867 |
+| `check.seasonShort` | C-15 from notes | Your notes say the business is seasonal, but {n} {period}s isn't enough to measure the pattern reliably (we need {needed}). Turn seasons off unless you're sure. | critic.ts:879 — **reworded**: adds what to do (the existing key and the code both stopped at the problem) |
+| `check.c15.knobOn` | C-15 seasonal pattern set to On | We need two full {cycle}s ({needed} {period}s) to learn a repeating pattern; you have {n}. Turn seasons off unless you're sure. | critic.ts:880 |
+| `check.seasonShort.alt` | | Turn seasons off *(existing key; here it's the only fix, so it's shown as the recommended one)* | critic.ts:881 |
+| `check.c17.serial` | C-17 | We add the tasks one after another. Your file has {column}, so if different people work in parallel, the total will be shorter. | critic.ts:888 |
+| `check.c18.fragile` | C-18 | {output} is a {kind} of two closely linked numbers ({a} and {b}), so small errors in either swing it a lot. If your file has {output} as its own column, modelling that directly may be steadier. | critic.ts:936 — **reworded** from "Modelling it directly from a column of its own may be steadier." ({kind} = "small difference" · "ratio") |
+| `check.linked` | C-20 variables | {a} and {b} move together in your history (when one is high, the other usually is too), but they're drawn separately. That makes the range look narrower than it is. | critic.ts:944, 947 — **reworded**: drops "ρ = 0.62" from primary copy and "This understates the spread" |
+| `check.c20.rows` | C-20 rows | Every {rowNoun} is treated as fully independent, so good and bad luck cancel out and the range looks narrower than it is. {RowNoun}s in the same market or team usually move together a little. | critic.ts:957 |
+| `check.c20.rows.fix` | | Link them a little | critic.ts:959 — **reworded** from "Link them a little ({ρ})"; the strength shows in the knob readout, not the button |
+| `check.c20.rows.alt` | | Keep them independent | critic.ts:960 |
+| `check.c19.balance` | C-19 | {column} is a running balance, like cash or stock on hand, so adding it up over {n} {period}s counts the same amount again and again. Use the value at the end instead? | critic.ts:975 — **reworded** from "{column} is a level, not a flow: adding it up…" |
+| `check.c19.fix` | | Use the value at the end | critic.ts:977 |
+| `check.c21.repaired` | C-21 | Some of the links between inputs can't all be true at once, so we adjusted them as little as possible. Check them under "How inputs behave". | critic.ts:989 — **reworded**: drops the A/B/C example and "the biggest change was 0.12" (move to More details) |
+| `check.c22.block` | C-22 | Lead times (up to {max} days) are long compared with your {n} days of demand history, so the same stretches of history repeat. Add more history, or let us learn a day-to-day pattern from it. | critic.ts:1000 — **reworded** from "…or use a fitted day-to-day pattern." |
+| `check.c22.fix` | | Learn a day-to-day pattern | critic.ts:1001 — **reworded** from "Use a fitted day-to-day pattern" |
+| `check.c23.repeated` | C-23 | {column} looks like one value per order, repeated on every day until the next order. That counts long orders more often; one row per order would be more accurate. | critic.ts:1008 |
+| `check.c24.window` | C-24 | You asked about {phrase}, but the model counts every {rowNoun}, whatever its {dateColumn}. Count only {rowNoun}s dated up to {end}? | critic.ts:1019 |
+| `check.c24.fix` | | Count only {phrase} *(e.g. "Count only this quarter")* | critic.ts:1021 |
+| `check.c24.noDate` | | You asked about {phrase}, but there's no date column, so we counted every {rowNoun}. Add a date column to your file to count only that window. | critic.ts:1023 — **reworded** from "Add a close date…" (not every file is a pipeline) |
+| `check.c24.all` | C-24 info | We're counting every {rowNoun} regardless of {dateColumn}. Ask about a window, like "this quarter", to count only those. | critic.ts:1025 |
+| `check.c25.assumed` | C-25 | The ±{cv} swing on each {amount} is our assumption, not learned from your data, so the range is a rough guide. Add a column of actual values, or set "{Amount} variability" to what you've seen. | critic.ts:1031 — **reworded**: names the control (`param.amountCv`) |
+| `check.c27.formula` | C-27 formula | {a} is in {unitA} but {b} is in {unitB}, so they can't be added or compared. Convert one of them, or change the formula. | critic.ts:1042 — **reworded**; also `dimText` (critic.ts:250) must write "money × units" not "money·units" |
+| `check.c27.target` | C-27 target | Your target ({target}) is in {targetUnit}, but the model's result is in {outputUnit}. Check the question or the result's unit. | critic.ts:1048 |
+| `check.c28.grain` | C-28 | Your data is {grainAdj}, so we can't answer {asked} by {asked}. We used {n} {grain}s instead; load {askedAdj} data for a finer answer. | critic.ts:1055 — **reworded**: adds what to do |
+| `check.trendFound` | C-29 | {column} {grows} by about {rate} per {period}, but the model ignores growth, so the forecast will likely come out too {low}. | critic.ts:1075 — **reworded** from "That will understate the future." ({grows} = grows · falls; {low} = low · high) |
+| `check.statedAssumption` | C-31 template | We said "{assumption}", but {finding}. {consequence} | critic.ts:946, 1074, 1093 |
+| `check.c31.independent` | C-31 independence | We said "{assumption}", but {a} and {b} move together in your history. Treating them as separate makes the range look narrower than it is. | critic.ts:946 — **reworded** (drops ρ; same consequence wording as `check.linked`) |
+| `check.c31.noTrend` | C-31 no-trend | We said "{assumption}", but your data shows {column} {growing} by about {rate} per {period}. Ignoring that will make the forecast too {low}. | critic.ts:1074 — **reworded** from "…will understate/overstate the future." |
+| `check.c31.bell` | C-31 bell curve | We said "{assumption}", but the model replays your history instead of using a bell curve. Update the assumption, or choose the shape you meant. | critic.ts:1093 |
+| `check.trendNotFound` | C-31 growth hint | *(existing key above)* | critic.ts:1084 |
+| `check.c32.capped` | C-32 | With the ×{multiplier} win-chance adjustment, {n} {rowNoun}s ({rows}) would go above 100%, so we count them as certain. A smaller adjustment keeps the differences between {rowNoun}s. | critic.ts:1106 — **reworded**: "win-chance adjustment" matches `param.probabilityMultiplier` (was "probability adjustment") |
+| `check.c32.capped.one` | | …1 {rowNoun} ({rows}) would go above 100%, so we count it as certain… | critic.ts:1106 |
+| `check.c16.clipped` | C-16 (after run) | {pct} of simulated {input} values hit zero, so the chosen shape may not suit it. Replaying your history, or a shape that can't go below zero, may fit better. | critic.ts:1126 — **reworded**: "shape" not "curve" (§1 vocabulary) |
+| `check.c16.clipped.limit` | | {pct} of simulated {input} values hit a limit, so the chosen shape may not suit it. Replaying your history, or a shape that stays inside the limit, may fit better. | critic.ts:1126 — **reworded** (same) |
+| `check.c26.outside` | C-26 (after run) | Your target {target} is {aboveBelow} almost every simulated future (all but 1 in 500 fall between {lo} and {hi}), so the chance is near {near} and rests on rare extremes. Check the target, or read the answer as "{verdict}" rather than an exact figure. | critic.ts:1143 — **reworded**: "{verdict}" = "very unlikely" when near 0%, "almost certain" when near 100% (code always says "very unlikely"); "simulated future" not "outcome" |
+| `check.c30.precision` | C-30 (after run) | The chance of your target could still shift by about ±{half} with {trials} simulated futures. Run {needed} for ±1 point. | critic.ts:1158 — **reworded**: "trials" is banned in primary copy (§1) |
+| `check.c30.precision.max` | | The chance of your target could still shift by about ±{half}, even with {trials} simulated futures. That's the most we run, so read it as a close estimate. | critic.ts:1157 — **reworded** (same) |
+| `check.c30.fix` | | Run {needed} futures | critic.ts:1159 — **reworded** from "Run {needed} trials" |
+| `check.c29.fix` / `check.trendFound.fix` | | Include growth | critic.ts:577, 582 |
+
+Unchanged existing keys also used by the critic: `check.littleData.fix` (603), `check.linked.fix` / `.alt` (942, 943), `check.roughFit.fix` (824, 1124), `check.duplicates.fix` (785), `check.trendNotFound.fix` / `.alt` (1081, 1082).
 
 ### 5.4 How we fit each input
 
@@ -572,8 +756,14 @@ Model text (`spec.title`, `spec.explanation`, `spec.assumptions`) is generated b
 | `results.empty` | Run the simulation to see your answer here. |
 | `results.headline.above` | {probability} chance of more than {target} |
 | `results.headline.below` | {probability} chance of {target} or less |
-| `results.headline.stockout` | {probability} chance of a stockout *(template `lead-time-demand`, direction above; answer tile label "Stockout risk")* |
-| `results.subline.stockout` | Demand during the lead time exceeds your {target} in {chanceWords} simulated futures. |
+| `results.headline.stockout` | {probability} chance of a stockout *(template `lead-time-demand`, direction above; Results.tsx:103)* |
+| `results.subline.stockout` | Demand during the lead time is more than your {target} in {chanceWords} simulated futures. *(Results.tsx:104 — **reworded**: "is more than" for "exceeds")* |
+| `results.answer.stockout` | Stockout risk *(answer tile label; Results.tsx:105)* |
+| `results.answer.above` | Chance of more than {target} *(Results.tsx:117)* |
+| `results.answer.below` | Chance of {target} or less *(Results.tsx:117)* |
+| `results.probability.ci` | Likely between {lo} and {hi} *(under the headline number, from `probabilityCI`)* |
+| `results.probability.ci.a11y` | {probability} chance, likely between {lo} and {hi}. |
+| `results.probability.ci.help` | Another run could land anywhere in this range. More simulated futures make it tighter. |
 | `results.headline.none` | Most likely {outputLabel}: {p50}; 90% of futures fall between {p5} and {p95} |
 | `results.subline.target` | That's about {chanceWords} simulated futures. |
 | `results.subline.none` | Based on {trials} simulated futures. |
@@ -625,6 +815,119 @@ Model text (`spec.title`, `spec.explanation`, `spec.assumptions`) is generated b
 | `results.details.percentiles` | 10th / 25th / 75th / 90th percentile |
 | `results.precision` | With {trials} futures, the chance shown may shift by about ±{moe} between runs. |
 | `results.details.duration` | Ran in {seconds} s |
+| `results.details.percentileCI` | With more simulated futures, "most likely" could move between {lo} and {hi}. *(from `percentileCI.p50`)* |
+| `results.drivers.shared` | {things} move together, so they share credit for the result. *(replaces `dependenceNote`, simulate.ts:760, 1073 — **reworded**: drops "correlation 0.42" from primary copy)* |
+| `results.drivers.sharedFactor` | Market conditions (shared) *(driver bar label, simulate.ts:58)* |
+
+`results.precision` is superseded by `results.probability.ci` when `probabilityCI` is present; keep it only as the fallback.
+
+### 8.1 Stock planning (lead-time demand, from `serviceMetrics`)
+
+A card under the headline for template `lead-time-demand`. Leads with the action ("reorder at"), then the risk at the user's stock.
+
+| id | String |
+|---|---|
+| `service.heading` | Planning your stock |
+| `service.coverage` | Holding {stock} covers demand during the lead time in {serviceLevel} of simulated futures. |
+| `service.reorderPoint.label` | Reorder point |
+| `service.reorderPoint.value` | {rop} units |
+| `service.reorderPoint.sub` | Reorder when stock falls to {rop} units to cover the lead time {serviceTarget} of the time. Likely between {lo} and {hi}. |
+| `service.reorderPoint.help` | The stock level that covers demand while you wait, as often as your service target. Change the target under Assumptions. |
+| `service.short.label` | Units short, on average |
+| `service.short.value` | {expectedShort} units |
+| `service.short.help` | Averaged over every simulated future, including the many with no stockout. When you do run out, the gap is bigger. |
+| `service.short.none` | Less than 1 unit |
+| `service.fillRate.label` | Demand met from stock |
+| `service.fillRate.value` | {fillRate} |
+| `service.safetyStock.label` | Safety stock |
+| `service.safetyStock.value` | {safetyStock} units above average lead-time demand ({meanDemand}) |
+| `service.details.textbook` | The textbook formula (z × spread) suggests {safetyStockNormal} units. Ours comes from your actual demand, so it can differ. *(More details only)* |
+| `param.serviceTarget` | Service target · `95%` / "covers demand 95 percent of the time" · How often your stock should cover demand while you wait. We suggest a reorder point for this level. *(spec.ts:1052–1053)* |
+
+### 8.2 How much "moving together" matters (correlation stress band, from `stress`)
+
+Shown for rows models and linked-input models, under the drivers. Two plain lines, no chart required.
+
+| id | String |
+|---|---|
+| `stress.heading` | If things move together more, or less |
+| `stress.intro` | We assumed {things} move together a little. Here's your answer if that's wrong. |
+| `stress.independent` | Fully independent: {probability} chance · 9 in 10 futures between {p5} and {p95} |
+| `stress.strong` | Strongly linked: {probability} chance · 9 in 10 futures between {p5} and {p95} |
+| `stress.independent.noTarget` | Fully independent: 9 in 10 futures between {p5} and {p95} |
+| `stress.strong.noTarget` | Strongly linked: 9 in 10 futures between {p5} and {p95} |
+| `stress.verdict.small` | Your answer barely changes, so this assumption doesn't matter much. |
+| `stress.verdict.large` | Your answer changes a lot, so it's worth setting how much they move together under "How inputs behave". |
+| `stress.help` | Each line is a quick extra run with {stressTrials} simulated futures, so it's a little less precise than the main answer. |
+| `stress.a11y` | If fully independent, {pIndependent}. If strongly linked, {pStrong}. Your answer: {probability}. |
+
+`{things}`: "{rowNoun}s" for rows models, "your inputs" otherwise. Verdict: large when P(target) differs by ≥ 5 points or the P5–P95 width by ≥ 20% between the two lines (statistician to confirm thresholds).
+
+### 8.3 College football (matchup and total-points results)
+
+Model text from `src/engine/sports/specs.ts` and `predict.ts`; result text in `Results.tsx`, `CfbContext.tsx`, `Controls.tsx`. Input labels `Rating edge: {a} over {b}` and `Expected total: {a} + {b}` are parsed by `cfbSpecInfo` (specs.ts:314, 318) — do **not** reword them without changing that parser.
+
+| id | String | Source |
+|---|---|---|
+| `cfb.title.margin` | Game simulation — {a} vs {b} | specs.ts:202 |
+| `cfb.title.total` | Total points — {a} vs {b} | specs.ts:187 |
+| `cfb.explanation.margin` | Ratings from every {season} FBS game, adjusted for opponent and venue, put {a} {edge} points {better} than {b} on a neutral field. Home field is worth about {hfa} points. Each simulated game {site} adds game-day luck and the uncertainty left in the ratings. A positive margin means {a} wins; the ratings alone give {a} a {pWin} chance. | specs.ts:203 — **reworded**: "game-day luck", "uncertainty left in the ratings", drops "by the formula" |
+| `cfb.explanation.total` | Each team's scoring and defense are rated from every {season} FBS game, adjusted for who they played. Teams like these combine for about {mu} points. Each simulated game adds game-day luck (about {sd} points either way) and the uncertainty left in the ratings. We play it {trials} times to see how often the total goes {overUnder} {line}. | specs.ts:188 — **reworded** (same terms; "defense" US spelling to match the rest of the app) |
+| `cfb.site.home` · `.away` · `.neutral` | at {a} · at {b} · on a neutral field | specs.ts:139 |
+| `cfb.assume.source` | Ratings come from all {games} completed {season} games involving FBS teams ({sourceWords} as of {date}), adjusted for opponent and venue. | specs.ts:152 — **reworded**: {date} formatted "Nov 29, 2025", not ISO |
+| `cfb.assume.source.live` · `.saved` | live results · saved results | specs.ts:152 |
+| `cfb.assume.injuries` | Injuries, quarterback changes and opt-outs aren't included: ratings only see the scores. | predict.ts:76 — **reworded** ("modelled" → "included") |
+| `cfb.assume.context` | Weather, motivation and coaching changes aren't included. | predict.ts:77 — **reworded** (shorter; the bracketed examples move to `cfb.assume.context.more`) |
+| `cfb.assume.context.more` | For example rivalries, bowl games, or having nothing left to play for. | predict.ts:77 |
+| `cfb.assume.season` | Ratings use only this season's scores, starting near average, so roster turnover and transfers aren't captured. | predict.ts:78 — **reworded** from "…pulled towards average at the start of the season; roster turnover and the transfer portal aren't captured." |
+| `cfb.assume.fcs` | All non-FBS (FCS) opponents share one rating. | predict.ts:79 — **reworded** ("pooled" dropped) |
+| `cfb.assume.early` | Early in the season ratings are uncertain ({n} games played), so the range of outcomes is wider. | specs.ts:157 |
+| `cfb.assume.early.one` | Early in the season ratings are uncertain (1 game played), so the range of outcomes is wider. | specs.ts:157 |
+| `cfb.assume.backtest` | We tested this on the 2025 season, week by week, using only games already played. It beat our old points-average model, and its 70–80% picks won about 72% of the time. | specs.ts:148 — **reworded**: "Brier 0.181 vs 0.198" moves to `cfb.details.backtest` |
+| `cfb.details.backtest` | Brier score {brier} vs {oldBrier} for the points-average model (lower is better; 0.25 is a coin flip). | specs.ts:148 (More details only) |
+| `cfb.assume.venueTotal` | Home field changes who wins, not how many points are scored, so venue doesn't move the total. | specs.ts:189 |
+| `cfb.assume.push` | A margin of exactly {n} (a push) isn't counted separately. | specs.ts:206 — **reworded** from "…the simulation treats the margin as continuous, so pushes aren't counted separately." |
+| `cfb.target.win` · `.lose` | Win · Lose | specs.ts:217, 221 |
+| `cfb.target.winBy` | Win by more than {n} | specs.ts:223 |
+| `cfb.target.loseByFewer` | Lose by fewer than {n} (or win) | specs.ts:224 |
+| `cfb.target.loseBy` | Lose by more than {n} | specs.ts:218 |
+| `cfb.target.winByFewer` | Win by fewer than {n} (or lose) | specs.ts:219 — **reworded** from "Win by less than" (points are counted; matches "fewer than" in the line above) |
+| `cfb.target.over` · `.under` | Over {line} · Under {line} | specs.ts:192 |
+| `cfb.output.margin` | {a} win margin | specs.ts:208 |
+| `cfb.output.total` | Total points ({a} + {b}) | specs.ts:191 |
+| `cfb.alt.fromTotal` | Ask "What's the chance {a} beats {b}?" for the winner, or "by more than 7" for a spread. | specs.ts:193 |
+| `cfb.alt.fromMargin` | Ask about the total ("over 52.5 total points") for an over/under, or flip the teams to see {b}'s side. | specs.ts:226 |
+| `cfb.input.homeEdge` · `.swing` · `.scoringSwing` | Home-field edge for {a} · Game-day swing · Game-day scoring swing | specs.ts:249, 256, 288 |
+| `cfb.spreadHint` | Margin = {a}'s points minus {b}'s. +7 means {a} wins by more than 7; −7 means {a} loses by fewer than 7, or wins. Sportsbook lines use the opposite sign: "{a} −7" there is +7 here. | Controls.tsx:206 — **reworded**: one sign-flip example instead of two, "Sportsbook lines" for "Betting spreads" |
+| `cfb.headline.win` | {probability} chance {a} beats {b} | Results.tsx:98 |
+| `cfb.subline.win` | That's {chanceWords} simulated games. | Results.tsx:99 |
+| `cfb.answer.win` | Chance {a} wins | Results.tsx:100 |
+| `cfb.headline.total` | {probability} chance the total goes {overUnder} {line} points | Results.tsx:109 — **reworded**: adds "points" |
+| `cfb.subline.total.over` | {a} and {b} combine for more than {line} points in {chanceWords} simulated games. | Results.tsx:110 |
+| `cfb.subline.total.under` | {a} and {b} combine for {line} points or fewer in {chanceWords} simulated games. | Results.tsx:110 — **reworded** from "at most {line} points" |
+| `cfb.answer.total` | Chance the total goes {overUnder} {line} | Results.tsx:111 — **reworded** from "Chance of over {line}" |
+| `cfb.headline.spread` | {probability} chance of {a} winning by more than {n} · *below:* winning by {n} or fewer | Results.tsx:114 — **reworded** ("at most" → "{n} or fewer") |
+| `cfb.tile.p50` | Most likely margin | Results.tsx:219 |
+| `cfb.chart.title` | Margin of victory for {a} | Results.tsx:236 |
+| `cfb.chart.even` | Even | Results.tsx:129 |
+| `cfb.winbar.a11y` | Win chances: {a} {pA} percent, {b} {pB} percent | Results.tsx:203 — **reworded** from "Win probability bar: …" |
+| `cfb.summary.win` | You have roughly {chanceWords} chance that {a} beats {b}. | Results.tsx:146 |
+| `cfb.source.heading` | Where these ratings come from | CfbContext.tsx:19 |
+| `cfb.source.text` | {sourceWords} as of {date}, {season} season. Ratings use {games} completed games involving FBS teams, adjusted for who each team played and where. | CfbContext.tsx:24 — **reworded**: {date} formatted "Nov 29, 2025" |
+| `cfb.source.live` · `.saved` | Live ESPN results · Saved results | CfbContext.tsx:24 |
+| `cfb.source.fallback` | Live results weren't available, so we used saved {season} results (as of {date}). | collegeFootball.ts:195 — **reworded**: formatted date, drops "data" |
+| `cfb.team.context` | #{rank} of {teams} FBS teams · {points} points {betterWorse} than an average team (give or take {se}) · {games} games | CfbContext.tsx:31 — **reworded** from "{±points} points vs an average team (±{se})" |
+| `cfb.team.context.one` | …· 1 game | CfbContext.tsx:31 |
+| `cfb.team.betterWorse` | better · worse · *(0.0:)* "about the same as an average team" | CfbContext.tsx:31 |
+| `cfb.predict.win` | {a} wins about {pWin} of the time ({siteWords}). | predict.ts:93 |
+| `cfb.predict.margin` | Expected margin: {fav} by {points} points, give or take about {sd} in a typical game. | predict.ts:94 — **reworded**: drops "(one standard deviation)" |
+| `cfb.predict.range` | 8 games in 10 should land between {from} and {to}. | predict.ts:95 |
+| `cfb.predict.range.tie` | a game decided in overtime | predict.ts:104 — **reworded** from "a tie-break in overtime" |
+| `cfb.predict.total` | Expected total: about {mu} points, give or take {sd}. | predict.ts:96 — **reworded**: whole points, not "54.3" |
+| `cfb.predict.uncertain` | The ratings are still uncertain (few games played), so the range is wide. | predict.ts:98 |
+| `cfb.site.words.home` · `.away` · `.neutral` | {a} at home · {b} at home · a neutral site | predict.ts:83 |
+
+CFB assumptions are longer than the 12-word rule in §5.4 because they are caveats, not knobs. They render under "What this doesn't know" (`cfb.assume.heading` "What this doesn't know"), not "Assumptions you can change next".
 
 Strength thresholds: |rho| ≥ 0.5 strong, ≥ 0.2 moderate, else small; `results.drivers.none` when the top |rho| < 0.2. `{moe}` for probabilities = 1.96·√(p(1−p)/trials), shown as a percentage point.
 

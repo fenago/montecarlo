@@ -33,9 +33,11 @@ export function Sparkline({ hist }: { hist: { edges: number[]; counts: number[] 
 export interface FitsPanelProps {
   fits: FitReport[];
   onUseShape?: (fitId: string, dist: DistributionV2) => void;
+  /** Only inputs that have a distribution in the spec can switch shape (not the per-role fits of a rows model). */
+  canUse?: (fitId: string) => boolean;
 }
 
-export function FitsPanel({ fits, onUseShape }: FitsPanelProps) {
+export function FitsPanel({ fits, onUseShape, canUse }: FitsPanelProps) {
   const rough = fits.filter((f) => f.gof.verdict === "poor").length;
   const summary = rough === 0 ? `${fits.length} inputs · all fit well` : `${fits.length} inputs · ${rough} fit only roughly`;
   return (
@@ -59,7 +61,7 @@ export function FitsPanel({ fits, onUseShape }: FitsPanelProps) {
                 {f.warnings.map((w, i) => (
                   <p key={i} className="field__hint">{w}</p>
                 ))}
-                {f.alternatives.length > 0 && onUseShape && (
+                {f.alternatives.length > 0 && onUseShape && (canUse?.(f.id) ?? true) && (
                   <details className="disclosure">
                     <summary className="disclosure__summary">Also considered</summary>
                     <ul className="fits__alts">

@@ -12,9 +12,10 @@ export interface ChecksListProps {
   onDismiss: (key: string) => void;
   onRestore: (key: string) => void;
   maxVisible?: number;
+  heading?: string;
 }
 
-export function ChecksList({ findings, dismissed, passed, onApply, onDismiss, onRestore, maxVisible = 5 }: ChecksListProps) {
+export function ChecksList({ findings, dismissed, passed, onApply, onDismiss, onRestore, maxVisible = 5, heading = "Checks" }: ChecksListProps) {
   const [all, setAll] = useState(false);
   const headingRef = useRef<HTMLHeadingElement>(null);
   const itemRefs = useRef<Record<string, HTMLLIElement | null>>({});
@@ -41,7 +42,7 @@ export function ChecksList({ findings, dismissed, passed, onApply, onDismiss, on
 
   return (
     <section className="card card--glass checks" aria-labelledby="checks-h">
-      <h3 className="card__title" id="checks-h" tabIndex={-1} ref={headingRef}>Checks</h3>
+      <h3 className="card__title" id="checks-h" tabIndex={-1} ref={headingRef}>{heading}</h3>
       {findings.length > 0 ? (
         <ul className="checks__list">
           {visible.map((f, i) => (

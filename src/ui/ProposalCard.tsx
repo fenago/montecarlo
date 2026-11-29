@@ -3,6 +3,12 @@ import type { Dataset, Proposal } from "../engine/types";
 import { Button, Pill } from "./components";
 import { fmtValue } from "./format";
 
+const OUTDATED = {
+  question: "You've edited your question since this was proposed.",
+  data: "You've changed your data settings since this was proposed.",
+  both: "You've edited your question and your data settings since this was proposed.",
+} as const;
+
 const CONF = {
   high: { tone: "success", text: "Strong fit" },
   medium: { tone: "warning", text: "Reasonable fit — worth a check" },
@@ -28,7 +34,7 @@ export function ProposalCard({
 }: {
   proposal: Proposal;
   dataset: Dataset;
-  outdated: boolean;
+  outdated: "question" | "data" | "both" | null;
   onAccept: () => void;
   onRephrase: () => void;
   onProposeAgain: () => void;
@@ -42,7 +48,7 @@ export function ProposalCard({
     m.kind === "variables"
       ? `${m.inputs.length}`
       : m.kind === "compound"
-        ? "2 (daily demand and lead time)" // contract flip; frontend-engineer finalises in wave 3
+        ? "2 (daily demand and lead time)"
         : `${(m.probabilityColumn ? 1 : 0) + (m.lowColumn || m.amountColumn ? 1 : 0)} per row`;
   const t = spec.target;
   const answers = t
@@ -88,6 +94,11 @@ export function ProposalCard({
           </ul>
         </div>
       )}
+      {proposal.notesUsed && proposal.notesUsed.length > 0 && (
+        <p className="proposal__notes">
+          <strong>From your notes:</strong> {proposal.notesUsed.join(" · ")}
+        </p>
+      )}
       {proposal.confidence === "low" && proposal.alternatives.length > 0 && (
         <div className="assumptions">
           <h4 className="assumptions__title">Other ways to model this</h4>
@@ -119,7 +130,7 @@ export function ProposalCard({
       {outdated && (
         <div className="note note--warning" role="status">
           <div className="note__body">
-            <span className="note__text">You've edited your question since this was proposed.</span>
+            <span className="note__text">{OUTDATED[outdated]}</span>
           </div>
           <div className="note__actions">
             <Button variant="secondary" size="sm" onClick={onProposeAgain}>
@@ -132,7 +143,7 @@ export function ProposalCard({
         <Button variant="secondary" onClick={onRephrase}>
           Rephrase question
         </Button>
-        <Button variant="dark" onClick={onAccept} disabled={outdated}>
+        <Button variant="dark" onClick={onAccept} disabled={outdated !== null}>
           Looks right — build controls
         </Button>
       </div>

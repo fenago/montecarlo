@@ -1,5 +1,8 @@
-import { proposeModel } from "../engine/propose";
+import { prepare } from "../data/prepare";
+import { applyColumnSettings, profileDataset } from "../data/profile";
+import { buildProposalFromChoice, proposeModel } from "../engine/propose";
 import { validateSpec } from "../engine/spec";
+import type { ProposalChoice } from "../engine/spec";
 import { readCfbMeta } from "../engine/sports/specs";
 import type { ColumnProfile, DataContext, Dataset, PrepReport, Proposal } from "../engine/types";
 
@@ -25,13 +28,7 @@ export interface ProposeOptions {
   useClaude: boolean;
   /** What the user told us at the Data step. Reaches the built-in proposer always; reaches Claude only when `useClaude`. */
   context?: DataContext;
-  /** The prep report for `dataset` (already prepared by the caller), passed through to the proposal. */
-  prep?: PrepReport;
 }
-
-/** v2 proposeModel takes (question, prepared, profiles, context?, prep?); this wrapper keeps the call valid while it lands. */
-type ProposeFn = (q: string, d: Dataset, p: ColumnProfile[], context?: DataContext, prep?: PrepReport) => Proposal;
-const builtIn = proposeModel as unknown as ProposeFn;
 
 /** The context Claude may see: notes, the applied hints and the column settings. Nothing else about the notes leaves the browser. */
 export function claudeContext(context: DataContext) {
@@ -39,11 +36,31 @@ export function claudeContext(context: DataContext) {
     notes: context.notes,
     hints: context.hints.filter((h) => !h.dismissed),
     columns: context.columns,
+    ...(context.asOf ? { asOf: context.asOf } : {}),
   };
 }
 
+/** The Data step's working copy: the user's cleaning settings and applied hints on the raw upload. The upload itself is never changed. */
+export function prepareDataStep(dataset: Dataset, context: DataContext): { dataset: Dataset; report: PrepReport } {
+  const g = context.time.granularity;
+  return prepare(dataset, {
+    prep: context.prep,
+    hints: context.hints.filter((h) => !h.dismissed),
+    ...(context.time.timeColumn !== undefined ? { timeColumn: context.time.timeColumn } : {}),
+    ...(g !== "auto" && g !== "irregular" ? { granularity: g } : {}),
+  });
+}
+
+/** Raw upload → the dataset the proposer sees (the user's cleaning settings and applied hints), its profiles and its PrepReport. */
+export function prepareForProposal(dataset: Dataset, profiles: ColumnProfile[], context?: DataContext): { dataset: Dataset; profiles: ColumnProfile[]; prep?: PrepReport } {
+  if (!context || readCfbMeta(dataset)) return { dataset, profiles };
+  const { dataset: prepared, report } = prepareDataStep(dataset, context);
+  return { dataset: prepared, profiles: applyColumnSettings(profileDataset(prepared), context.columns), prep: report };
+}
+
 export async function proposeModelSmart(question: string, dataset: Dataset, profiles: ColumnProfile[], opts: ProposeOptions): Promise<Proposal> {
-  const local = () => builtIn(question, dataset, profiles, opts.context, opts.prep);
+  const ready = prepareForProposal(dataset, profiles, opts.context);
+  const local = () => proposeModel(question, ready.dataset, ready.profiles, opts.context, ready.prep);
   // College-football matchups use the rating model, which only the built-in proposer knows; Claude never sees them.
   if (!opts.useClaude || readCfbMeta(dataset)) return local();
   try {
@@ -55,17 +72,29 @@ export async function proposeModelSmart(question: string, dataset: Dataset, prof
       res = await fetch("/api/propose-model", {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ question, profiles, sampleRows, ...(opts.context ? { context: claudeContext(opts.context) } : {}) }),
+        // Notes leave the browser only here, and only because the Claude switch is on.
+        body: JSON.stringify({ question, profiles: ready.profiles, sampleRows, ...(opts.context ? { context: claudeContext(opts.context) } : {}) }),
         signal: ctl.signal,
       });
     } finally {
       clearTimeout(t);
     }
     if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const proposal = (await res.json()) as Proposal;
-    const v = validateSpec(proposal?.spec, profiles);
+    // The server also returns the `choice` Claude made: strip it and rebuild the same proposal on the FULL prepared data
+    // (the server only saw up to 500 rows), so fits, checks and the spec describe the data the simulation will use.
+    const { choice, ...sent } = (await res.json()) as Proposal & { choice?: ProposalChoice };
+    let proposal: Proposal = sent;
+    if (choice) {
+      const built = buildProposalFromChoice(choice, ready.dataset, ready.profiles, {
+        question,
+        ...(opts.context ? { context: opts.context } : {}),
+        ...(ready.prep ? { prep: ready.prep } : {}),
+      });
+      proposal = { ...sent, spec: built.spec, fits: built.fits, checks: built.checks, notesUsed: built.notesUsed, prep: built.prep, hints: built.hints };
+    }
+    const v = validateSpec(proposal?.spec, ready.profiles);
     if (!v.ok) throw new Error("invalid spec");
-    return { ...proposal, spec: v.spec, source: "claude", ...(opts.prep && !proposal.prep ? { prep: opts.prep } : {}) };
+    return { ...proposal, spec: v.spec, source: "claude", ...(ready.prep && !proposal.prep ? { prep: ready.prep } : {}) };
   } catch {
     const p = local();
     return { ...p, notes: [...(p.notes ?? []), FALLBACK_NOTE] };

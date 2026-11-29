@@ -1,7 +1,9 @@
 import { useState } from "react";
 import type { CSSProperties } from "react";
 import { cfbSpecInfo } from "../engine/sports/specs";
-import type { Dataset, ModelSpec, SimulationResult } from "../engine/types";
+import { RESULT_CHECKS } from "../engine/critic";
+import type { CriticFinding, Dataset, ModelSpec, SimulationResult, StressPoint } from "../engine/types";
+import { ChecksList } from "./ChecksList";
 import { Button, MetricTile } from "./components";
 import { chanceWords, fmtProbability, fmtValue, fullNumber } from "./format";
 import { CfbContext } from "./CfbContext";
@@ -16,6 +18,12 @@ interface Props {
   onRerun: () => void;
   onCopied: () => void;
   headingId: string;
+  /** Checks that need a result (C-16, C-26, C-30), the dismissed keys, and what to do with them. */
+  checks?: CriticFinding[];
+  dismissed?: string[];
+  onApplyCheck?: (key: string, fix: number) => void;
+  onDismissCheck?: (key: string) => void;
+  onRestoreCheck?: (key: string) => void;
 }
 
 export function matchupTeams(spec: ModelSpec): { a: string; b: string } | null {
@@ -48,6 +56,12 @@ function strength(rho: number): string {
   return a >= 0.5 ? "Strong influence" : a >= 0.2 ? "Moderate influence" : "Small influence";
 }
 
+/** A chance for ranges ("36%"): one decimal under 10%, never "Less than". */
+function pctText(p: number): string {
+  const v = p * 100;
+  return `${v < 10 ? v.toFixed(1).replace(/\.0$/, "") : Math.round(v)}%`;
+}
+
 function countWhere(samples: Float64Array, pred: (v: number) => boolean): number {
   let c = 0;
   for (let i = 0; i < samples.length; i++) if (pred(samples[i])) c++;
@@ -74,7 +88,7 @@ export function buildCsv(result: SimulationResult, spec: ModelSpec, question: st
   return lines.join("\n") + "\n";
 }
 
-export function Results({ result, spec, dataset, question, stale, onRerun, onCopied, headingId }: Props) {
+export function Results({ result, spec, dataset, question, stale, onRerun, onCopied, headingId, checks = [], dismissed = [], onApplyCheck, onDismissCheck, onRestoreCheck }: Props) {
   const [asTable, setAsTable] = useState(false);
   const st = result.stats;
   const unit = spec.output.unit;
@@ -121,6 +135,8 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
     sub = `Based on ${fullNumber(result.trials, 0)} simulated futures.`;
   }
 
+  const ci = result.probabilityCI;
+  const sm = result.serviceMetrics;
   const answerP = mt && winP !== undefined && (!target || target.value === 0) ? winP : prob;
   const outside = answerP !== undefined && (answerP === 0 || answerP === 1) && !mt;
 
@@ -195,6 +211,11 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
           {headline}
         </p>
         <p className="headline__sub">{sub}</p>
+        {ci && !mt && (
+          <p className="headline__sub" data-testid="probability-ci">
+            Allowing for the randomness in {fullNumber(result.trials, 0)} futures, the chance is between {pctText(ci[0])} and {pctText(ci[1])}.
+          </p>
+        )}
         {outside && <p className="headline__sub">Your target is outside every simulated future, so treat this as "very unlikely" (or "almost certain"), not impossible.</p>}
       </div>
 
@@ -319,6 +340,38 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
         </div>
       </div>
 
+      {sm && (
+        <section className="card card--glass stack stack--sm" aria-labelledby={`${headingId}-service`}>
+          <h3 className="card__title" id={`${headingId}-service`}>Stock levels</h3>
+          <dl className="metrics" data-testid="service-metrics">
+            <MetricTile label="Stockout risk" value={fmtProbability(1 - sm.cycleServiceLevel)} help="The share of reorder cycles in which demand during the lead time is more than the stock you hold." />
+            <MetricTile label="Expected shortfall" value={fmtValue(sm.expectedShort, unit)} help="On average, how many units you fall short by per reorder cycle (zero when you don't run out)." />
+            <MetricTile
+              label={`Reorder point (${Math.round(sm.serviceTarget * 100)}%)`}
+              value={fmtValue(sm.reorderPoint, unit)}
+              sub={`${fmtValue(sm.reorderPointCI[0], unit)} to ${fmtValue(sm.reorderPointCI[1], unit)}`}
+              help={`Stock to hold when you reorder so you cover the lead time in ${Math.round(sm.serviceTarget * 100)} of 100 cycles.`}
+            />
+            <MetricTile label="Safety stock" value={fmtValue(sm.safetyStock, unit)} help={`Reorder point minus the average demand over the lead time. A bell-curve rule of thumb gives ${fmtValue(sm.safetyStockNormal, unit)}.`} />
+            {sm.fillRate !== undefined && <MetricTile label="Fill rate" value={fmtProbability(sm.fillRate)} help="The share of demand you can serve from stock." />}
+          </dl>
+        </section>
+      )}
+
+      {result.stress && !mt && <StressBand stress={result.stress} base={{ p: prob, p5: st.p5, p95: st.p95 }} target={target ? targetText : undefined} direction={target?.direction} fmt={out} note={result.dependenceNote} headingId={`${headingId}-stress`} />}
+
+      {(checks.length > 0 || dismissed.length > 0) && onApplyCheck && onDismissCheck && onRestoreCheck && (
+        <ChecksList
+          heading="Checks on this result"
+          findings={checks.filter((c) => !dismissed.includes(c.key))}
+          dismissed={checks.filter((c) => dismissed.includes(c.key))}
+          passed={Math.max(0, RESULT_CHECKS.length - checks.length)}
+          onApply={onApplyCheck}
+          onDismiss={onDismissCheck}
+          onRestore={onRestoreCheck}
+        />
+      )}
+
       {cfb && <CfbContext dataset={dataset} aName={cfb.a} headingId={`${headingId}-cfb`} />}
 
       <details className="disclosure">
@@ -333,9 +386,83 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
               With {fullNumber(result.trials, 0)} futures, the chance shown may shift by about ±{(moe * 100).toFixed(1)} percentage points between runs.
             </p>
           )}
+          {result.percentileCI && (
+            <p>
+              Where the likely and the 1-in-20 values could really sit, allowing for simulation noise: most likely {out(result.percentileCI.p50[0])} to {out(result.percentileCI.p50[1])}; downside{" "}
+              {out(result.percentileCI.p5[0])} to {out(result.percentileCI.p5[1])}; upside {out(result.percentileCI.p95[0])} to {out(result.percentileCI.p95[1])}.
+            </p>
+          )}
+          {result.convergence && (
+            <p data-testid="convergence">
+              {result.convergence.extended ? `We kept simulating, up to ${fullNumber(result.trials, 0)} futures, until the chance was steady. ` : ""}
+              {result.convergence.converged
+                ? answerP !== undefined
+                  ? `The chance is steady to about ±1 percentage point.`
+                  : `The average is steady to about ±${fmtValue(1.96 * result.convergence.seMean, unit)}.`
+                : answerP !== undefined && result.convergence.trialsForOnePt
+                  ? `About ${fullNumber(result.convergence.trialsForOnePt, 0)} futures would make the chance steady to ±1 percentage point.`
+                  : "More futures would make the numbers steadier."}
+            </p>
+          )}
           <p>Ran in {(result.durationMs / 1000).toFixed(2)} s</p>
         </div>
       </details>
+    </section>
+  );
+}
+
+interface StressProps {
+  stress: NonNullable<SimulationResult["stress"]>;
+  base: { p?: number; p5: number; p95: number };
+  target?: string;
+  direction?: "above" | "below";
+  fmt: (v: number) => string;
+  note?: string;
+  headingId: string;
+}
+
+/** The answer when inputs are independent, as modelled, and strongly linked: how much "moving together" matters. */
+function StressBand({ stress, base, target, direction, fmt, note, headingId }: StressProps) {
+  const rows: { label: string; pt: Pick<StressPoint, "p" | "p5" | "p95"> }[] = [
+    { label: "If inputs were independent", pt: stress.independent },
+    { label: "As modelled", pt: base },
+    { label: "If inputs were strongly linked", pt: stress.strong },
+  ];
+  const hasP = rows.every((r) => r.pt.p !== undefined);
+  const lo = Math.min(...rows.map((r) => r.pt.p ?? 0));
+  const hi = Math.max(...rows.map((r) => r.pt.p ?? 0));
+  const spread = hasP && hi - lo >= 0.05;
+  return (
+    <section className="card card--glass stack stack--sm" aria-labelledby={headingId} data-testid="stress-band">
+      <h3 className="card__title" id={headingId}>Does "moving together" matter?</h3>
+      <p className="card__text">
+        {hasP && target
+          ? `The chance of ${direction === "below" ? `${target} or less` : `more than ${target}`} ranges from ${pctText(lo)} to ${pctText(hi)} across these three assumptions${spread ? ". Treat the answer as a range, not a single number." : ". It barely changes, so the answer doesn't depend much on this assumption."}`
+          : "How wide the range of outcomes is depends on whether your inputs rise and fall together. Here is the same model under three assumptions."}
+      </p>
+      <div className="table-wrap" role="region" aria-label="Same model under three assumptions about inputs moving together" tabIndex={0}>
+        <table className="table">
+          <thead>
+            <tr>
+              <th scope="col">Assumption</th>
+              {hasP && <th scope="col" className="table__num">Chance</th>}
+              <th scope="col" className="table__num">Downside (1 in 20)</th>
+              <th scope="col" className="table__num">Upside (1 in 20)</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r) => (
+              <tr key={r.label}>
+                <th scope="row">{r.label}</th>
+                {hasP && <td className="table__num">{fmtProbability(r.pt.p as number)}</td>}
+                <td className="table__num">{fmt(r.pt.p5)}</td>
+                <td className="table__num">{fmt(r.pt.p95)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {note && <p className="text-secondary">{note}</p>}
     </section>
   );
 }

@@ -1,26 +1,57 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { parseFile } from "./data/parse";
 import { profileDataset } from "./data/profile";
 import { loadSample, SAMPLES } from "./data/samples";
 import { loadMatchup, matchupQuestion } from "./data/sources/collegeFootball";
 import type { CfbTeam } from "./data/sources/collegeFootball";
+import { CRITIC_CHECKS } from "./engine/critic";
 import { setAtPath } from "./engine/spec";
 import { cfbHomeEdge, readCfbMeta } from "./engine/sports/specs";
 import type { Site } from "./engine/sports/types";
-import type { ColumnProfile, Dataset, ModelSpec } from "./engine/types";
-import { fetchClaudeEnabled, proposeModelSmart } from "./services/proposeModel";
-import { CancelledError, runSimulation, RunError } from "./services/runSimulation";
+import type { ColumnProfile, ContextChipId, Dataset, ModelSpec, PrepReport } from "./engine/types";
+import { gradeModel } from "./engine/validate";
+import { fetchClaudeEnabled, prepareDataStep, proposeModelSmart } from "./services/proposeModel";
+import { assessModel, CancelledError, runModel, RunError } from "./services/runSimulation";
+import { ChecksList } from "./ui/ChecksList";
+import { ColumnsPanel, DataHealth, flagsFor } from "./ui/ColumnsPanel";
 import { Button, Icon, Stepper } from "./ui/components";
+import { ContextPanel } from "./ui/ContextPanel";
+import type { ChipAsk } from "./ui/ContextPanel";
+import { effectiveProfiles, fixCount, fixedColumns, fixNotes } from "./ui/context";
 import { Controls } from "./ui/Controls";
 import { DataPanel } from "./ui/DataPanel";
+import { FitsPanel } from "./ui/FitsPanel";
 import { LIVE_ERROR, MatchupPanel } from "./ui/MatchupPanel";
+import { PrepPanel } from "./ui/PrepPanel";
+import type { PrepDetected } from "./ui/PrepPanel";
 import { ProposalCard } from "./ui/ProposalCard";
+import { QualityCard } from "./ui/QualityCard";
 import { QuestionPanel } from "./ui/QuestionPanel";
 import { Results } from "./ui/Results";
-import { currentStep, initialState, isStale, reducer } from "./ui/state";
+import { checksOf, currentStep, initialState, isStale, outdatedReason, reducer } from "./ui/state";
 import type { Venue } from "./ui/state";
 
 const NUMERIC = new Set(["number", "currency", "percent", "probability"]);
+
+const PLACEHOLDER: Record<string, string> = {
+  sales_pipeline: "e.g. Each row is a deal in our Q3 pipeline. Amounts are in USD. Deals in the same industry tend to close together.",
+  project_estimates: "e.g. Each row is a task. Days are working days. Our estimates usually run about 20% optimistic.",
+  monthly_financials: "e.g. Each row is a month. Amounts are in USD. December is always our busiest month, and revenue has grown steadily.",
+  inventory_demand: "e.g. Each row is a day. Demand spikes on public holidays. Lead times got longer after we changed supplier in March.",
+  matchup: "e.g. Each row is one game. Early-season games matter less. The starting quarterback was injured for weeks 4–6.",
+  default: "e.g. Each row is a month of sales in euros. March 2023 had a one-off bulk order.",
+};
+
+const NOUN_ASK: ChipAsk = {
+  chip: "rowIsItem",
+  question: "Each row is one…",
+  options: ["Deal", "Task", "Project", "Item"].map((v) => ({ value: v.toLowerCase(), label: v })),
+};
+const PERIOD_ASK: ChipAsk = {
+  chip: "rowIsPeriod",
+  question: "Each row covers one…",
+  options: ["Day", "Week", "Month", "Quarter", "Year"].map((v) => ({ value: v.toLowerCase(), label: v })),
+};
 
 const SITE: Record<Venue, Site> = { "a-home": 1, neutral: 0, "b-home": -1 };
 
@@ -82,12 +113,13 @@ export function App() {
   const propose = useCallback(
     async (question: string, dataset: Dataset, profiles: ColumnProfile[], matchup?: { teams: { a: string; b: string }; venue: Venue } | null) => {
       const id = ++reqId.current;
+      const { context, contextVersion } = stateRef.current;
       dispatch({ type: "patch", patch: { proposing: true, proposeError: null } });
       try {
-        let proposal = await proposeModelSmart(question, dataset, profiles, { useClaude: stateRef.current.useClaude && stateRef.current.claudeEnabled });
+        let proposal = await proposeModelSmart(question, dataset, profiles, { useClaude: stateRef.current.useClaude && stateRef.current.claudeEnabled, context });
         if (id !== reqId.current) return;
         if (matchup) proposal = { ...proposal, spec: applyVenue(proposal.spec, matchup.teams, matchup.venue, dataset) };
-        dispatch({ type: "proposed", proposal, question });
+        dispatch({ type: "proposed", proposal, question, contextVersion });
       } catch {
         if (id !== reqId.current) return;
         dispatch({
@@ -165,11 +197,11 @@ export function App() {
       info = `Same settings, fresh random draws (run #${spec.seed}). Small differences are normal.`;
     }
     dispatch({ type: "patch", patch: { spec, run: { status: "running", progress: 0, error: null, info } } });
-    const h = runSimulation(spec, st.dataset, (p) => dispatch({ type: "progress", p }));
+    const h = runModel(spec, st.dataset, (p) => dispatch({ type: "progress", p }), st.proposal?.fits ? { fits: st.proposal.fits, question: st.proposedQuestion ?? st.question } : {});
     runHandle.current = h;
     const ran = spec;
     h.promise
-      .then((result) => dispatch({ type: "runDone", result, spec: ran }))
+      .then(({ result, checks }) => dispatch({ type: "runDone", result, spec: ran, checks }))
       .catch((e: unknown) => {
         const had = stateRef.current.result !== null;
         if (e instanceof CancelledError) {
@@ -206,8 +238,82 @@ export function App() {
     const names = ["", "Data", "Question", "Model", s.result ? "Results" : "Simulate"];
     document.title = `${names[step]} — Monte Carlo Studio`;
   }, [step, s.result]);
-  const outdated = s.proposal !== null && s.proposedQuestion !== s.question;
+  const outdated = outdatedReason(s);
   const showSimulate = step === 4 && s.spec && s.baseSpec && s.dataset;
+
+  // ----- Data step: the working copy (cleaning fixes + applied hints), recomputed shortly after the user stops changing things -----
+  const cfb = s.dataset ? readCfbMeta(s.dataset) !== null : false;
+  const [working, setWorking] = useState<{ report: PrepReport; rows: Dataset["rows"] } | null>(null);
+  const [showOriginal, setShowOriginal] = useState(false);
+  useEffect(() => {
+    if (!s.dataset || cfb) {
+      setWorking(null);
+      return;
+    }
+    const ds = s.dataset;
+    const t = setTimeout(() => {
+      try {
+        const r = prepareDataStep(ds, s.context);
+        setWorking({ report: r.report, rows: r.dataset.rows });
+      } catch {
+        setWorking(null);
+      }
+    }, 150);
+    return () => clearTimeout(t);
+  }, [s.dataset, s.context.prep, s.context.hints, s.context.time.timeColumn, s.context.time.granularity, cfb]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const eff = useMemo(() => effectiveProfiles(s.profiles, s.context), [s.profiles, s.context.columns]); // eslint-disable-line react-hooks/exhaustive-deps
+  const settled = useMemo(() => fixedColumns(s.context.prep), [s.context.prep]);
+  const fixes = fixCount(s.context.prep);
+  const flagCount = eff.reduce((n, p) => n + (settled.has(p.name) ? 0 : flagsFor(p, s.dataset?.rows.length ?? 0).length), 0);
+  const dupCount = s.context.prep.duplicates === "drop" ? 0 : (working?.report.duplicates.filter((d) => d.exact && d.action === "keep").length ?? 0);
+  const notes = useMemo(() => (working ? fixNotes(s.context.prep, working.report, s.profiles) : {}), [working, s.context.prep, s.profiles]);
+  const mixedNotes = Object.fromEntries(
+    s.shownMixed.map((c) => {
+      const vals = [...new Set((s.dataset?.rows ?? []).map((r) => r[c]).filter((v) => typeof v === "string" && v.trim() !== "" && !Number.isFinite(Number(String(v).replace(/[$,%\s]/g, "")))))].slice(0, 5);
+      return [c, `Not numbers: ${vals.join(", ") || "none found"}. We used the values that are numbers.`];
+    }),
+  );
+  const dateCols = eff.filter((p) => p.type === "date").map((p) => p.name);
+  const rowIsPeriod = s.context.hints.some((h) => !h.dismissed && h.kind === "rowMeaning" && h.is === "period");
+  const spec3 = s.spec && s.spec.model.kind === "variables" ? s.spec.model.timeSeries : undefined;
+  const timeShown = spec3 ? { ...s.context.time, trend: spec3.trend, seasonality: spec3.seasonality } : s.context.time;
+  const timeProfile = eff.find((p) => p.type === "date");
+  const seriesFit = s.proposal?.fits?.find((f) => f.series);
+  const detected: PrepDetected = {
+    ...(timeProfile?.granularity && timeProfile.granularity !== "irregular" ? { granularity: timeProfile.granularity } : {}),
+    ...(timeProfile ? { timeColumn: timeProfile.name } : {}),
+    ...(seriesFit?.series ? { trendNote: seriesFit.series.reason } : {}),
+  };
+  const ask: ChipAsk | undefined = s.chipAsk === "rowIsItem" ? NOUN_ASK : s.chipAsk === "rowIsPeriod" ? PERIOD_ASK : undefined;
+  const onChip = (id: ContextChipId, on: boolean) => {
+    if (on && id === "rowIsItem") dispatch({ type: "askChip", chip: "rowIsItem" });
+    else if (on && id === "rowIsPeriod" && !detected.granularity) dispatch({ type: "askChip", chip: "rowIsPeriod" });
+    else dispatch({ type: "chip", id, on });
+  };
+
+  // ----- Step 3: held-back test and critic, run in the worker whenever the model on screen changes -----
+  const trust = !!s.proposal && !!s.proposal.fits && s.proposal.spec.template !== "matchup";
+  useEffect(() => {
+    if (!trust || !s.spec || !s.dataset || showSimulate) return;
+    dispatch({ type: "assessing" });
+    const job = assessModel(s.spec, s.dataset, () => {}, { fits: s.proposal!.fits, question: s.proposedQuestion ?? s.question });
+    job.promise
+      .then((r) => dispatch({ type: "assessed", validation: r.validation, checks: r.checks }))
+      .catch((e: unknown) => {
+        if (!(e instanceof CancelledError)) dispatch({ type: "assessFailed" });
+      });
+    return () => job.cancel();
+  }, [trust, s.spec, s.dataset, s.proposal, showSimulate]); // eslint-disable-line react-hooks/exhaustive-deps
+  const allChecks = checksOf(s);
+  const activeChecks = allChecks.filter((c) => !s.dismissedChecks.includes(c.key));
+  const dismissedChecks = allChecks.filter((c) => s.dismissedChecks.includes(c.key));
+  const passedChecks = Math.max(0, CRITIC_CHECKS.length - new Set(allChecks.map((c) => c.id)).size);
+  const report = useMemo(
+    () => (s.quality.status === "done" && s.quality.validation && s.proposal?.fits ? { ...s.quality.validation, ...gradeModel({ validation: s.quality.validation, fits: s.proposal.fits, checks: s.quality.checks ?? [] }) } : undefined),
+    [s.quality, s.proposal?.fits],
+  );
+  const shapeIds = new Set(s.spec?.model.kind === "variables" ? s.spec.model.inputs.map((i) => i.id) : s.spec?.model.kind === "compound" ? [s.spec.model.demand.id, s.spec.model.leadTime.id] : []);
 
   const steps = [
     { n: 1, label: "1 · Data", done: !!s.dataset, reachable: true },

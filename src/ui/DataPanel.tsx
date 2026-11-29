@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import type { ReactNode } from "react";
 import { LIVE_SOURCES, SAMPLES } from "../data/samples";
 import type { CellValue, ColumnProfile, Dataset } from "../engine/types";
 import { Button, Icon, Note } from "./components";
@@ -38,6 +39,10 @@ interface Props {
   onSample: (id: string) => void;
   onMatchup: () => void;
   headingId: string;
+  /** Health line, columns, notes and preparation: rendered between the file card and the preview. */
+  children?: ReactNode;
+  /** Rows to preview instead of the upload's (the working copy after cleaning fixes). */
+  previewRows?: Record<string, CellValue>[];
 }
 
 export function DataPanel(p: Props) {
@@ -45,7 +50,8 @@ export function DataPanel(p: Props) {
   const [all, setAll] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const ds = p.dataset;
-  const rows = ds ? (all ? ds.rows.slice(0, 500) : ds.rows.slice(0, 6)) : [];
+  const source = p.previewRows ?? ds?.rows ?? [];
+  const rows = ds ? (all ? source.slice(0, 500) : source.slice(0, 6)) : [];
   const byName = new Map(p.profiles.map((c) => [c.name, c]));
 
   return (
@@ -151,6 +157,8 @@ export function DataPanel(p: Props) {
         </Note>
       )}
 
+      {ds && p.children}
+
       {ds && (
         <>
           <div className="table-wrap" role="region" aria-label="Data preview" tabIndex={0} style={{ "--table-max-h": "360px" } as React.CSSProperties}>
@@ -180,10 +188,10 @@ export function DataPanel(p: Props) {
               </tbody>
             </table>
           </div>
-          {ds.rows.length > 6 && (
+          {source.length > 6 && (
             <div>
               <Button variant="quiet" size="sm" onClick={() => setAll(!all)}>
-                {all ? "Show fewer rows" : `Show all ${fullNumber(ds.rows.length, 0)} rows`}
+                {all ? "Show fewer rows" : `Show all ${fullNumber(source.length, 0)} rows`}
               </Button>
             </div>
           )}

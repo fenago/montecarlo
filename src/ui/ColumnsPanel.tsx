@@ -142,6 +142,8 @@ export interface ColumnsPanelProps {
   /** Result lines shown in place after a fix, by column name ("Filled 3 blanks with 18,400"). */
   fixNotes?: Record<string, string>;
   onUndoFix?: (name: string) => void;
+  /** Columns whose flags have been dealt with: the flag badges give way to the result line. */
+  settled?: Set<string>;
   maxVisible?: number;
 }
 
@@ -149,7 +151,7 @@ function fmtSample(v: unknown): string {
   return v === null || v === undefined ? "" : String(v);
 }
 
-export function ColumnsPanel({ profiles, settings, rows, onChange, onFix, fixNotes, onUndoFix, maxVisible = 8 }: ColumnsPanelProps) {
+export function ColumnsPanel({ profiles, settings, rows, onChange, onFix, fixNotes, onUndoFix, settled, maxVisible = 8 }: ColumnsPanelProps) {
   const [all, setAll] = useState(false);
   const byName = new Map(settings.map((s) => [s.name, s]));
   const ordered = [...profiles].sort((a, b) => rank(a) - rank(b));
@@ -180,7 +182,7 @@ export function ColumnsPanel({ profiles, settings, rows, onChange, onFix, fixNot
               const role: RoleChoice = !s.include ? "ignore" : s.role ?? p.roles[0] ?? ("" as RoleChoice);
               const unit: Unit = s.unit ?? p.unit ?? defaultUnit(p.type);
               const sym = s.currencySymbol ?? "$";
-              const flags = flagsFor(p, rows);
+              const flags = settled?.has(p.name) ? [] : flagsFor(p, rows);
               const note = fixNotes?.[p.name];
               return (
                 <tr key={p.name} className={s.include ? "" : "columns-row--off"}>

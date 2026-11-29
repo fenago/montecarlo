@@ -1,5 +1,5 @@
 import { execAssess, execRun } from "../engine/worker";
-import type { AssessResult, WorkerRequest, WorkerResponse } from "../engine/worker";
+import type { AssessResult, CriticContext, RunResult, WorkerRequest, WorkerResponse } from "../engine/worker";
 import type { Dataset, ModelSpec, ProgressFn, SimulationResult } from "../engine/types";
 
 export class CancelledError extends Error {
@@ -36,6 +36,7 @@ function startJob<T>(
   onProgress: ProgressFn,
   pick: (m: Extract<WorkerResponse, { type: "done" | "assessed" }>) => T,
   inline: (progress: ProgressFn) => T,
+  ctx: CriticContext = {},
 ): Job<T> {
   if (typeof Worker === "undefined") {
     let cancelled = false;
@@ -90,7 +91,7 @@ function startJob<T>(
       w.terminate();
       reject(new RunError("The simulation stopped unexpectedly.", "crashed"));
     };
-    const req: WorkerRequest = { type, spec, dataset: raw };
+    const req: WorkerRequest = { type, spec, dataset: raw, ...ctx };
     w.postMessage(req);
   });
   return {
@@ -102,26 +103,34 @@ function startJob<T>(
   };
 }
 
-/** Run a spec on the RAW dataset: migrate → prepare → simulate, off the main thread. */
-export function runSimulation(spec: ModelSpec, dataset: Dataset, onProgress: ProgressFn): Job<SimulationResult> {
+/** Run a spec on the RAW dataset: migrate → prepare → simulate, off the main thread. Also returns the result checks (C-16, C-26, C-30) when `ctx.fits` is given. */
+export function runModel(spec: ModelSpec, dataset: Dataset, onProgress: ProgressFn, ctx: CriticContext = {}): Job<RunResult> {
   return startJob(
     "run",
     spec,
     dataset,
     onProgress,
-    (m) => (m.type === "done" ? m.result : (undefined as never)),
-    (progress) => execRun(spec, dataset, progress).result,
+    (m) => (m.type === "done" ? { result: m.result, prep: m.prep, checks: m.checks ?? [] } : (undefined as never)),
+    (progress) => execRun(spec, dataset, progress, ctx),
+    ctx,
   );
 }
 
-/** Holdout / calibration for a spec on the RAW dataset, plus the PrepReport that run would use. */
-export function assessModel(spec: ModelSpec, dataset: Dataset, onProgress: ProgressFn = () => {}): Job<AssessResult> {
+/** Same as `runModel`, resolving to the SimulationResult only. */
+export function runSimulation(spec: ModelSpec, dataset: Dataset, onProgress: ProgressFn): Job<SimulationResult> {
+  const job = runModel(spec, dataset, onProgress);
+  return { promise: job.promise.then((r) => r.result), cancel: job.cancel };
+}
+
+/** Holdout / calibration and the model critic for a spec on the RAW dataset, plus the PrepReport that run would use. */
+export function assessModel(spec: ModelSpec, dataset: Dataset, onProgress: ProgressFn = () => {}, ctx: CriticContext = {}): Job<AssessResult> {
   return startJob(
     "assess",
     spec,
     dataset,
     onProgress,
-    (m) => (m.type === "assessed" ? { prep: m.prep, validation: m.validation } : (undefined as never)),
-    (progress) => execAssess(spec, dataset, progress),
+    (m) => (m.type === "assessed" ? { prep: m.prep, validation: m.validation, checks: m.checks ?? [] } : (undefined as never)),
+    (progress) => execAssess(spec, dataset, progress, ctx),
+    ctx,
   );
 }
