@@ -6,7 +6,8 @@
  *  - `excluded` with a `column` on a rows model's required column means the whole row was dropped for that cell;
  *    on other columns it means that one cell was left out of the fit (the cell is blank in the prepared copy).
  *  - `outliers[].action` is the rule in force ("keep" = flagged only).
- *  - Duplicate periods in a time series are reported in `duplicates` (exact = false, action keep); they are not merged.
+ *  - Duplicate periods in a time series are reported in `duplicates` (exact = false, action keep). When `foldSeries` is set
+ *    (prepareForSpec, series inputs) they are folded into the first row: flow = sum, stock = last (reason "aggregated").
  */
 import type {
   CanonicalSpec,
@@ -21,7 +22,8 @@ import type {
   RoleHint,
   RowsModel,
 } from "../engine/types";
-import { dateOrdinal, isoKey, parseDateParts } from "./dates";
+import { flowOrStock } from "../engine/timeseries";
+import { dateOrdinal, detectGrain, isoKey, parseDateParts } from "./dates";
 import { inheritFormats, parseNumber } from "./parse";
 import { profileDataset } from "./profile";
 import { fitSeries, median, quantileSorted, robustZ, scanOutliers, tukeyFences } from "./robust";
@@ -50,6 +52,8 @@ export interface PrepareOptions {
   granularity?: Granularity;
   /** Absent (Data step): dataset-level actions only; the rest is detected, not applied. */
   use?: PrepUse;
+  /** Series columns whose duplicate periods are folded into the first row of the period (flow: sum, stock: last). */
+  foldSeries?: { column: string; kind: "flow" | "stock" }[];
 }
 
 type Row = Record<string, CellValue>;
@@ -202,6 +206,27 @@ export function prepare(ds: Dataset, opts: PrepareOptions): { dataset: Dataset; 
         else report.duplicates.push({ row: i, firstRow: f, exact: false, action: "keep" });
       }
     });
+  }
+
+  // ----- 1b. fold duplicate periods of series inputs -----
+  if (timeCol && !isRows && opts.foldSeries?.length) {
+    const groups = new Map<number, number[]>();
+    rows.forEach((r, i) => {
+      if (!alive[i]) return;
+      const k = dateKey(r, timeCol!);
+      if (Number.isFinite(k)) groups.set(k, [...(groups.get(k) ?? []), i]);
+    });
+    for (const idx of groups.values()) {
+      if (idx.length < 2) continue;
+      const [first, ...rest] = idx;
+      for (const { column, kind } of opts.foldSeries) {
+        const vals = idx.map((i) => toNum(rows[i][column])).filter((v): v is number => v !== null);
+        if (vals.length === 0) continue;
+        const to = kind === "flow" ? vals.reduce((a, b) => a + b, 0) : vals[vals.length - 1];
+        if (toNum(rows[first][column]) !== to) change(first, column, to, "aggregated");
+      }
+      for (const i of rest) drop(i, undefined, "aggregated");
+    }
   }
 
   // ----- 2. rows window -----
@@ -470,6 +495,18 @@ export function prepare(ds: Dataset, opts: PrepareOptions): { dataset: Dataset; 
   report.discrete = profiles.filter((p) => p.discrete && (!use || use.columns.includes(p.name))).map((p) => p.name);
   if (timeCol) report.timeColumn = timeCol;
   if (granularity) report.granularity = granularity;
+  if (timeCol) {
+    const tp = prof.get(timeCol);
+    const keys = rows.map((r, i) => (alive[i] ? dateKey(r, timeCol!) : NaN)).filter(Number.isFinite).sort((a, b) => a - b);
+    if (tp?.calendar !== undefined) report.calendar = tp.calendar;
+    if (tp?.calendar === false) {
+      const step = keys.length > 1 ? keys[1] - keys[0] : 0;
+      report.regular = keys.length >= 3 && step > 0 && keys.every((x, i) => i === 0 || x - keys[i - 1] === step);
+    } else if (tp?.type === "date" && keys.length >= 3) {
+      const g = detectGrain(keys);
+      report.regular = g.regular;
+    } else if (tp?.regular !== undefined) report.regular = tp.regular;
+  }
   const out: Dataset = { name: ds.name, columns: [...ds.columns], rows: rows.filter((_, i) => alive[i]), warnings: [...ds.warnings] };
   if (ds.meta !== undefined) out.meta = ds.meta;
   inheritFormats(ds, out);
@@ -511,7 +548,15 @@ export function prepUseOf(spec: CanonicalSpec): PrepUse {
 export function prepareForSpec(ds: Dataset, spec: CanonicalSpec): { dataset: Dataset; report: PrepReport } {
   const m = spec.model;
   const timeColumn = m.kind === "variables" ? (m.timeSeries?.timeColumn ?? null) : m.kind === "compound" ? (m.timeColumn ?? null) : null;
+  const ts = m.kind === "variables" ? m.timeSeries : undefined;
+  const foldSeries =
+    m.kind === "variables" && ts
+      ? m.inputs
+          .filter((i) => i.column && ts.series.includes(i.id))
+          .map((i) => ({ column: i.column as string, kind: flowOrStock(i.column as string, "") }))
+      : undefined;
   return prepare(ds, {
+    foldSeries,
     prep: spec.prep,
     hints: spec.context.hints.filter((h) => !h.dismissed),
     timeColumn,

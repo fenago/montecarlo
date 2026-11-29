@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { Dataset, HintEntry, PrepOptions } from "../engine/types";
 import { parseText } from "./parse";
-import { prepare, robustZ, tukeyFences, type PrepUse } from "./prepare";
+import { prepare, prepareForSpec, robustZ, tukeyFences, type PrepUse } from "./prepare";
 import { profileDataset } from "./profile";
 
 const csv = (file: string) => readFileSync(join(process.cwd(), "public", "samples", file), "utf8");
@@ -188,5 +188,61 @@ describe("other rules", () => {
     const { dataset, report } = prepare(ds, { prep: base, hints: [hint] });
     expect(dataset.rows).toHaveLength(2);
     expect(report.excluded).toEqual([{ row: 1, reason: "hint" }]);
+  });
+});
+
+describe("duplicate periods in a series (aggregated)", () => {
+  const rows = [
+    { month: "2024-01", revenue: 10, cash: 100 },
+    { month: "2024-02", revenue: 20, cash: 110 },
+    { month: "2024-02", revenue: 5, cash: 90 },
+    { month: "2024-03", revenue: 30, cash: 120 },
+  ];
+  const ds: Dataset = { name: "s", columns: ["month", "revenue", "cash"], rows, warnings: [] };
+  const use: PrepUse = { kind: "variables", columns: ["month", "revenue", "cash"], required: [] };
+  it("sums flows and keeps the last stock, listing folded and surviving rows", () => {
+    const { dataset, report } = prepare(ds, {
+      prep: base, use, timeColumn: "month",
+      foldSeries: [{ column: "revenue", kind: "flow" }, { column: "cash", kind: "stock" }],
+    });
+    expect(dataset.rows).toHaveLength(3);
+    expect(dataset.rows[1]).toMatchObject({ revenue: 25, cash: 90 });
+    expect(report.excluded).toEqual([{ row: 2, reason: "aggregated" }]);
+    expect(report.changed.map((c) => [c.row, c.column, c.from, c.to, c.reason])).toEqual([
+      [1, "revenue", 20, 25, "aggregated"],
+      [1, "cash", 110, 90, "aggregated"],
+    ]);
+    expect(report.rowsUsed).toBe(3);
+  });
+  it("prepareForSpec folds only series inputs (flow by name, stock by name)", () => {
+    const spec = {
+      prep: base,
+      context: { hints: [] },
+      model: {
+        kind: "variables",
+        inputs: [{ id: "rev", column: "revenue" }, { id: "bal", column: "cash" }],
+        timeSeries: { timeColumn: "month", granularity: "month", series: ["rev"] },
+      },
+    } as never;
+    const { dataset, report } = prepareForSpec(ds, spec);
+    expect(dataset.rows[1].revenue).toBe(25);
+    expect(dataset.rows[1].cash).toBe(110); // not a series input: first row kept
+    expect(report.excluded[0]).toMatchObject({ row: 2, reason: "aggregated" });
+  });
+  it("without foldSeries nothing is merged", () => {
+    expect(prepare(ds, { prep: base, use, timeColumn: "month" }).dataset.rows).toHaveLength(4);
+  });
+});
+
+describe("calendar / regular", () => {
+  it("period index is not calendar; dates are", () => {
+    const idx = parseText("period,v\n" + Array.from({ length: 10 }, (_, i) => `${i + 1},${i * 3}`).join("\n"), "i");
+    const p = profileDataset(idx)[0];
+    expect(p).toMatchObject({ granularity: "irregular", regular: true, calendar: false });
+    const dt = parseText("month,v\n" + Array.from({ length: 10 }, (_, i) => `2024-${String(i + 1).padStart(2, "0")},${i}`).join("\n"), "d");
+    expect(profileDataset(dt)[0]).toMatchObject({ granularity: "month", regular: true, calendar: true });
+    const r = prepare(idx, { prep: base, timeColumn: "period" }).report;
+    expect(r).toMatchObject({ regular: true, calendar: false });
+    expect(prepare(dt, { prep: base, timeColumn: "month" }).report).toMatchObject({ regular: true, calendar: true, granularity: "month" });
   });
 });

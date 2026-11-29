@@ -145,6 +145,7 @@ function profileColumn(ds: Dataset, col: string): ColumnProfile {
   let scaleMix: ColumnProfile["scaleMix"];
   let granularity: ColumnProfile["granularity"];
   let regular: boolean | undefined;
+  let calendar: boolean | undefined;
   let unit: Unit | undefined;
 
   if (isNumeric) {
@@ -196,6 +197,13 @@ function profileColumn(ds: Dataset, col: string): ColumnProfile {
       const g = detectGrain(nums.map((y) => dateOrdinal({ y, m: 1, d: 1, grain: "day" })));
       granularity = g.granularity;
       regular = g.regular;
+      calendar = true;
+    } else if (roles.includes("period") && intRange && nums.length >= 3 && new Set(nums).size === nums.length) {
+      // Period index (1, 2, 3 …): evenly spaced, no calendar grain (contract §7).
+      const s = [...nums].sort((a, b) => a - b);
+      granularity = "irregular";
+      regular = s.every((x, i) => i === 0 || x - s[i - 1] === s[1] - s[0]);
+      calendar = false;
     }
   } else {
     const strings = values.map(String);
@@ -209,6 +217,7 @@ function profileColumn(ds: Dataset, col: string): ColumnProfile {
         granularity = g.granularity;
         regular = g.regular;
       }
+      calendar = true;
     } else if (count > 0 && distinct === count && count > 3) {
       type = "id";
     } else if (distinct <= Math.max(12, Math.ceil(0.05 * count))) {
@@ -253,6 +262,7 @@ function profileColumn(ds: Dataset, col: string): ColumnProfile {
   }
   if (granularity) prof.granularity = granularity;
   if (regular !== undefined) prof.regular = regular;
+  if (calendar !== undefined) prof.calendar = calendar;
   return prof;
 }
 
