@@ -164,7 +164,7 @@ describe("migrateSpec", () => {
     expect(s.target).toEqual(v1.target);
   });
 
-  it("migrates every proposal the v1 heuristic makes on the samples", () => {
+  it("leaves today's (v2) heuristic proposals on the samples unchanged: producers already emit every v2 field", () => {
     const cases = [
       [salesPipeline, "What's the chance we close more than $400,000 this quarter?"],
       [projectEstimates, "How likely are we to finish within 120 days?"],
@@ -172,10 +172,12 @@ describe("migrateSpec", () => {
       [inventoryDemand, "Will 900 units cover the lead time?"],
     ] as const;
     for (const [fx, q] of cases) {
-      const s = migrateSpec(proposeModel(q, fx.dataset, fx.profiles).spec, { asOf: AS_OF });
+      const spec = proposeModel(q, fx.dataset, fx.profiles).spec;
+      const s = migrateSpec(spec, { asOf: AS_OF });
+      expect(s).toEqual(spec);
       expect(s.version).toBe(2);
       expect(s.prep).toBeDefined();
-      expect(s.context.asOf).toBe(AS_OF);
+      expect(s.context.asOf).toBeTruthy();
     }
   });
 });
