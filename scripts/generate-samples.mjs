@@ -1,5 +1,5 @@
 import fs from "fs";
-const out = "/home/user/montecarlo/public/samples/";
+const out = new URL("../public/samples/", import.meta.url).pathname;
 let s = 12345;
 const rnd = () => { s = (s * 1664525 + 1013904223) % 4294967296; return s / 4294967296; };
 const norm = () => { let u = 0; while (!u) u = rnd(); return Math.sqrt(-2*Math.log(u))*Math.cos(2*Math.PI*rnd()); };
