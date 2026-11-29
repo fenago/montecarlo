@@ -259,6 +259,8 @@ Model text (`spec.title`, `spec.explanation`, `spec.assumptions`) is generated b
 | `results.empty` | Run the simulation to see your answer here. |
 | `results.headline.above` | {probability} chance of more than {target} |
 | `results.headline.below` | {probability} chance of {target} or less |
+| `results.headline.stockout` | {probability} chance of a stockout *(template `lead-time-demand`, direction above; answer tile label "Stockout risk")* |
+| `results.subline.stockout` | Demand during the lead time exceeds your {target} in {chanceWords} simulated futures. |
 | `results.headline.none` | Most likely {outputLabel}: {p50}; 90% of futures fall between {p5} and {p95} |
 | `results.subline.target` | That's about {chanceWords} simulated futures. |
 | `results.subline.none` | Based on {trials} simulated futures. |

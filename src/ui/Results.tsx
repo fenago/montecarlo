@@ -24,10 +24,15 @@ export function matchupTeams(spec: ModelSpec): { a: string; b: string } | null {
   return { a: a.label.replace(/ points$/, ""), b: b.label.replace(/ points$/, "") };
 }
 
+export function shortTeam(name: string): string {
+  const w = name.trim().split(/\s+/);
+  return w.length >= 3 ? w.slice(0, -1).join(" ") : w.length === 2 ? w[0] : name;
+}
+
 function marginText(v: number, t: { a: string; b: string }): string {
   const n = Math.round(Math.abs(v));
   if (n === 0) return "Even";
-  return v > 0 ? `${t.a} by ${n}` : `${t.b} by ${n}`;
+  return v > 0 ? `${shortTeam(t.a)} by ${n}` : `${shortTeam(t.b)} by ${n}`;
 }
 
 function strength(rho: number): string {
@@ -84,6 +89,11 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
     sub = `That's ${chanceWords(winP)} simulated games.`;
     answerLabel = `Chance ${mt.a} wins`;
     answerValue = fmtProbability(winP);
+  } else if (target && prob !== undefined && spec.template === "lead-time-demand" && target.direction === "above") {
+    headline = `${fmtProbability(prob)} chance of a stockout`;
+    sub = `Demand during the lead time exceeds your ${targetText} in ${chanceWords(prob)} simulated futures.`;
+    answerLabel = "Stockout risk";
+    answerValue = fmtProbability(prob);
   } else if (target && prob !== undefined) {
     const phrase = mt ? `${mt.a} winning by ${target.direction === "above" ? "more than" : "at most"} ${targetText}` : target.direction === "above" ? `more than ${targetText}` : `${targetText} or less`;
     headline = mt ? `${fmtProbability(prob)} chance of ${phrase}` : `${fmtProbability(prob)} chance of ${phrase}`;

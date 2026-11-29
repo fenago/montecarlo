@@ -5,4 +5,4 @@ dist
 !.env.example
 .netlify
 *.tsbuildinfo
-docs/qa/screenshots/*.png
+docs/qa/screenshots/tmp-*.png
