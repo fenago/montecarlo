@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-const { default: handler } = await import("./cfb.mjs");
+const { default: handler } = await import("../cfb.mjs");
 
 const headerBody = (id: string, date: string) => ({
   sports: [
