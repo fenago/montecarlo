@@ -85,7 +85,7 @@ describe("describePrediction", () => {
 
 describe("TOTAL_RANGE_NOTE (C6)", () => {
   it("states the 2025 totals-range coverage in plain words, without symbols", () => {
-    for (const w of [/2025/, /64%/, /68%/, /bowl games: 54%/, /a little too narrow/]) expect(TOTAL_RANGE_NOTE).toMatch(w);
+    for (const w of [/2025/, /64%/, /68%/, /bowl games it was only 54%/, /further from the estimate than shown/]) expect(TOTAL_RANGE_NOTE).toMatch(w);
     expect(TOTAL_RANGE_NOTE).not.toMatch(/σ|sigma|±|standard deviation/i);
   });
 });

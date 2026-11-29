@@ -85,7 +85,7 @@ export const CFB_LIMITATIONS = [
  * docs/research/college-football-model.md "Known limits". No model number changes with it. Wording: ux-designer.
  */
 export const TOTAL_RANGE_NOTE =
-  "When we tested this on late-season and bowl games from 2025, the real total landed inside the usual give-or-take range 64% of the time, when it should be about 68% (bowl games: 54%). So treat the total-points range as a little too narrow, especially for bowl games.";
+  "We checked this on late-season and bowl games from 2025. The real total landed inside the give-or-take range 64% of the time, against about 68% expected. For bowl games it was only 54%. So real totals can land further from the estimate than shown, especially in bowl games.";
 
 /** More-details expansion of the "Weather, motivation…" limitation (copy.md `cfb.assume.context.more`). */
 export const CFB_CONTEXT_MORE = "For example rivalries, bowl games, or having nothing left to play for.";
