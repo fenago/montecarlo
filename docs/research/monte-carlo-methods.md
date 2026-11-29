@@ -53,7 +53,7 @@ How bad parameters are handled: the samplers fix them instead of throwing. If mi
 - **P(target).** "Above" counts X > v. "Below" counts X ≤ v. The standard error of p̂ is √(p̂(1−p̂)/n): at most 0.005 at 10,000 trials, so a 95% interval is about **±1 percentage point**. `probabilityCI` is the Wilson score interval, which behaves well near 0 and 1.
 - **Percentile CI.** Distribution-free order-statistic interval: ranks Nq ∓ 1.96√(Nq(1 − q)).
 - **Convergence and auto-trials.** `trialsForOnePt` = ⌈1.96² p̂(1 − p̂)/0.01²⌉ (9,604 at p̂ = 0.5). With `autoTrials` and a target, the run is extended (same random stream) until the half-width is ≤ 1 point, capped at 100,000 trials.
-- **Stress band.** Rows models and copula models also run 2,000 trials at ρ = 0 and at ρ = 0.5, reporting P(target), P5, P95 and sd for each.
+- **Stress band.** Rows models and copula models also run 2,000 trials at ρ = 0 and at ρ = 0.5, reporting P(target), P5, P95 and sd for each. Both lines use the **same random stream** (common random numbers), so their difference reflects ρ rather than sampling noise. `stressVerdict(stress)` (also attached at runtime as `stress.verdict`) says whether the assumption matters: **large** when P(target) differs by ≥ 5 points, or for a rare event (both chances < 10% or both > 90%) by ≥ 2 points with the smaller tail at least doubled, or when the P5–P95 widths differ by a factor ≥ 1.2. Otherwise **small**. Rationale: robust-modeling.md §5.3a.
 - **Service metrics (compound).** These are:
   - the cycle service level and E[(X − s)⁺] at the stock s (the target, or else the reorder point);
   - the fill rate 1 − ESC/Q;

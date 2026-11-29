@@ -1,6 +1,6 @@
 # Robust modelling standard (methodology spec for contract v2)
 
-Owner: monte-carlo-statistician · Status: waves 1–2 implemented (wave 1: distributions, fit, timeseries, dependence, expression AST, §13.1; wave 2: simulate v2, validate, §13.2); wave 3 audit regressions written (`src/engine/pipeline.test.ts`, §13.3), sign-off pending the open items there · Date: 2026-11-29
+Owner: monte-carlo-statistician · Status: **implemented** (waves 1–4; statistician sign-off §13.4). Pending only two items being done in parallel by their owners: the frontend's PP-2 UI fix and the proposer's KAT-11 assumption lines · Date: 2026-11-29
 Inputs: `docs/research/model-audit.md` (each finding ID is cited where it is fixed) · Skills: `data-preparation`, `distribution-fitting`, `time-series-projection`, `correlation-modeling`, `model-validation`, `model-critic`.
 
 Every model the app proposes or the user edits must pass through this pipeline:
@@ -340,6 +340,17 @@ Each default is written as an assumption, for example: *"Deals tend to win or lo
 **KAT-5.3b:** project_estimates, ρ = 0.3 → sd 14.7 ± 0.5 days (Gaussian-copula / Iman–Conover cross-check). The mean is unchanged at 119.17 ± 0.15.
 **KAT-5.3c:** the stress band is monotone: sd(ρ = 0) < sd(default) < sd(ρ = 0.5).
 
+### 5.3a Does the assumption matter? (stress verdict, copy.md §8.2)
+`stressVerdict(stress)` in `simulate.ts` returns `{ verdict: "small" | "large", pointsApart?, widthRatio }`; `simulate` also attaches `stress.verdict` at runtime. **Large** when any of:
+- |P_strong(target) − P_independent(target)| ≥ **5 points**;
+- a rare event (both chances < 10%, or both > 90%) whose chances differ by ≥ **2 points** and whose smaller tail at least **doubles** (2% vs 4.5% stockout risk matters to a planner even though it is under 5 points);
+- the P5–P95 widths differ by a factor ≥ **1.2** (larger ÷ smaller).
+
+**Why these thresholds hold up at 2,000 trials.** With independent streams, the SE of a difference of two chances at p = 0.5 is √(2·0.25/2000) = 1.6 points, so 5 points is ≥ 3 SE. At p ≈ 0.03 the SE is 0.54 points, so 2 points is ≈ 3.7 SE. For the width, each quantile's SE is about 0.047σ at 2,000 trials, so the ratio's noise is about 3% and 1.2 is ≈ 7 SE. Both lines now use the **same random stream** (common random numbers), which cuts the noise of the difference well below these figures. False "large" verdicts from noise alone are therefore rare.
+
+**On the samples:** sales_pipeline is large (P 0.1% vs 3.3%, width ×1.6). project_estimates is large (P 19.6% vs 40.9%, width ×2.7). monthly_financials profit is small (no target; width ×1.13).
+**Test:** `simulate.test.ts`, "stress verdict thresholds" (each boundary) and "stress verdict … project_estimates".
+
 ### 5.4 Sensitivity under dependence
 Keep Spearman sensitivity, and add a note when dependence ≠ independent: "inputs move together, so credit is shared". For factor models, report the factor itself as an input ("Market conditions (shared)"), using the per-trial M.
 
@@ -451,11 +462,25 @@ Start at **A**. The grade is the worst level triggered:
 
 | Grade | Triggered by any of |
 |---|---|
-| **C**: "rough guide" | any critical critic finding. Holdout PIT < 0.05 or > 0.95. 80% coverage < 50%. A key input with GOF `poor` at n < 30. A spread that is purely assumed (C-25). Fewer than 8 data points behind a key input. Horizon > n. |
-| **B**: "reasonable" | any warn finding. No holdout possible. 80% coverage in [50%, 70%). MASE ≥ 1. GOF `fair`. A key input with n < 30. Default correlation used without data. |
-| **A**: "well supported" | none of the above, plus a holdout that passed (coverage within the binomial band and MASE < 1) or a rows model with outcome-history calibration. |
+| **C**: "rough guide" | any critical critic finding. Holdout PIT < 0.05 or > 0.95. 80% coverage below the binomial band and < 50% (§8.4a). A key input with GOF `poor` at n < 30. A spread that is purely assumed (C-25). Fewer than 8 data points behind a key input. Horizon > n. |
+| **B**: "reasonable" | any warn finding. No holdout possible. 80% coverage below the binomial band (§8.4a; was a fixed [50%, 70%)). MASE not below the naive forecast's (§13.2). Outcome history no better than a coin flip (Brier ≥ 0.25). GOF `fair`. A key input with n < 30. Default correlation used without data. |
+| **A**: "well supported" | none of the above, plus a holdout that passed (coverage within the binomial band, PIT in [0.05, 0.95], MASE below naive's) or a rows model with outcome-history calibration (Brier < 0.25). |
 
 "Key input" means |Spearman sensitivity| ≥ 0.3. The grade comes with `reasons: string[]`, the top 3 shown. Example: *"B — no history to test against; correlation between deals is assumed (0.15)."*
+
+### 8.4a One holdout verdict (wave 4)
+`holdoutVerdict(holdout)` in `validate.ts` is the single source for the coverage verdict. The grade, its reasons, `holdout.verdict` and the UI's validation line (`line`, `lineKey`) all read it, so "caught 6 of 9 … fewer than expected" can no longer sit next to "about what we'd expect".
+- **Coverage** is judged against the binomial 95% band around 80% for H held-back points, half-width 1.96·√(0.16/H), as §8.1 already says. Below the band means `tooNarrow`, which caps the grade at **B**. Below the band and under 50% means `farTooNarrow`, which caps it at **C**. `tooWide` needs every point caught and coverage above the band, which is only possible from H = 16. This **replaces the fixed "[50%, 70%) → B" row** of the table. At the H = 9 the samples use, a perfectly calibrated model catches ≤ 6 of 9 with probability 26%, so the fixed rule marked about one in four correct models as "too narrow". The band flags ≤ 4 of 9 (P = 2% under calibration), and agrees with the fixed rule from H ≈ 40.
+- **Total outside** (PIT < 0.05 or > 0.95) is C, and the line says the total landed outside, never "caught only 9 of 9". `holdout.verdict` stays `tooNarrow` in that case, so the 3-value contract field keeps its meaning.
+- **Beats naive:** MASE below the naive MASE on the same origins (§13.2).
+- **Passed** = coverage as expected, total inside, and beats naive.
+- **Calibrated outcome history** now needs a Brier score < 0.25 (a coin flip). Before this, any Brier score counted as calibrated.
+- **Reasons** use the copy.md §5.1 `quality.reason.*` wording, with no MASE, Brier, PIT, "80%" or raw scores. The numbers go in `gradeModel(...).details` (`qualityDetails(validation)`: `quality.details.mase`, `quality.details.brier`, plus coverage, PIT and MAPE lines) for "More details".
+
+**Review of the frontend's monthly_financials observation** (default question, "$867k most likely", B, "80% range caught 6 of 9 held-back months", MASE 0.84 vs naive 0.80). On the current tree I could not reproduce those holdout figures. Through the app's own path (`newContext` → `prepare` → `proposeModel` → `prepareForSpec` → `validateModel`, seeds 1, 7, 12345, and trend or seasonality forced), the default question gives P50 $867k, 8 of 9 caught, PIT 0.57, MASE 1.39 vs naive 1.47 (pooled over 6 rolling origins), and grade **A**. The naive MASE does not depend on the seed, and here it is 1.47 rather than 0.80, so the frontend's figures came from a different spec or data state (a 12-month seasonal-naive scale gives values in that range). On the reported figures themselves:
+- *6 of 9* is inside the band (lower edge 54%), so it is "about what we'd expect". The old "fewer than expected" reason was a false alarm. That reason is removed, and the UI's `slightlyNarrow` workaround in `QualityCard.tsx` should go (use `holdoutVerdict(h).line`).
+- *MASE 0.84 vs 0.80*: the model was no more accurate than "same as last month" on those months, so A is not earned and **B is the right grade**. The honest message is the single reason "On your last 9 months it was no more accurate than guessing "same as last month"", next to a validation line that says the range was about right. No threshold change is warranted. A 5% gap on 9 points is within noise, but the rule only claims "no more accurate", which is true for a tie. Loosening it would let a model that has shown no skill reach A.
+
 **KAT-8.4:** each row of the table has a fixture spec and report that yields exactly that grade and its reason string.
 
 ---
@@ -666,6 +691,15 @@ Implemented in `src/engine/simulate.ts` (v2) and `src/engine/validate.ts`, with 
 - **KAT-5.3b through the chain:** this runs with 100k trials, because ±0.15 on the mean is only about 1 SE at the proposal's 10k trials.
 - **Seasonality wording:** when the month-of-year F-test has p < 0.05 but AICc rejects the 11 extra factors, the reason now says "borderline … too little history" instead of "too weak". This happens on monthly_financials revenue after the KAT-11 one-off adjustment (p ≈ 0.04).
 - **`flowOrStock`:** "by the end of" is now a flow (contract §7.8).
+
+### 13.4 Wave 4: plain-language strings and sign-off (statistician, 2026-11-29)
+Strings (data-context.md §9, copy.md §1):
+- `dependenceNote` follows `results.drivers.shared`: "Deals move together, so they share credit for the result." For groups it reads "Deals, especially those with the same {column}, move together, …", and for variables "Your inputs move together, …". The ρ values stay in the spec (`dependence.strength`, `withinGroup`, `matrix`) for More details. A repaired matrix points to "How inputs behave" without the size of the change (as `check.c21.repaired` does).
+- `analyzeSeries` reasons drop "p ≈", "lag-1 correlation", "linear model" and "shrunk by n%". The numbers remain in `seasonalP`, `seasonalF`, `ar1` and `tStat`.
+- `fitInput.chosenBecause` drops the "AICc: …" list (the scores stay in `aicc` and `alternatives[].deltaAicc`) and "Student-t" ("bell curve with wider tails").
+- Grade reasons: see §8.4a. The `holdoutSkipped` texts are shortened so that "We had no history to test the model against: {why}" stays near 20 words.
+
+**Sign-off.** I have reviewed every number the engine shows against this standard. `npm run typecheck` and `npm test` are green: all KATs in §13 plus `pipeline.test.ts` (PP-1/KAT-4.3d, LT-1/KAT-6d, WP-1, WP-2, WP-3, PP-2 engine path, PP-3, PP-4, TP-1/KAT-5.3b, TP-2, UA-1, KAT-11 engine path). Status → **implemented**. Two items remain, both owned elsewhere and in progress: the frontend's PP-2 UI fix (an edited distribution must reach the run, and the notice must show) and the proposer's KAT-11 assumption lines (the one-off adjustment written into `spec.assumptions`). Neither changes an engine number. Contract follow-up for the architect: add `verdict?: "small" | "large"` to `SimulationResult.stress`, and `details?: string[]` to `ValidationReport`. Both are already produced at runtime.
 
 ## References
 - Anderson, T. W. & Darling, D. A. (1954). A test of goodness of fit. *JASA* 49, 765–769. Stephens, M. A. (1974). EDF statistics for goodness of fit. *JASA* 69, 730–737. D'Agostino & Stephens (1986), *Goodness-of-Fit Techniques*, ch. 4 (modified A*² critical values 0.752 / 1.035).
