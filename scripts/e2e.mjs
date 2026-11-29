@@ -14,12 +14,13 @@ mkdirSync(shots, { recursive: true });
 const PORT = process.env.E2E_PORT ?? "4173";
 const URL_ = `http://localhost:${PORT}/`;
 
+const only = process.env.E2E_SKIP ? new Set(process.env.E2E_SKIP.split(",")) : new Set(); // e.g. E2E_SKIP=inventory_demand
 const samples = [
   { id: "sales_pipeline", chip: "Sales pipeline" },
   { id: "project_estimates", chip: "Project estimates" },
   { id: "monthly_financials", chip: "Monthly financials" },
   { id: "inventory_demand", chip: "Inventory demand" },
-];
+].filter((x) => !only.has(x.id));
 
 const server = spawn(join(root, "node_modules/.bin/vite"), ["preview", "--port", PORT, "--strictPort"], { cwd: root, stdio: "ignore" });
 const stop = () => server.kill("SIGTERM");
@@ -85,6 +86,37 @@ try {
       pointsAgainst: 17 + ((i * 5) % 9) - 3,
       won: true,
     }));
+  // A small round-robin league for action=season, so the opponent-adjusted rating path (not the schedule fallback) runs.
+  const league = [...teams.map((t) => t.id), ...Array.from({ length: 10 }, (_, i) => String(1001 + i))];
+  const names = new Map([...teams.map((t) => [t.id, t.name]), ...league.slice(2).map((id) => [id, `Team ${id}`])]);
+  const strength = (id) => (id === "61" ? 9 : id === "333" ? 6 : ((Number(id) * 7) % 11) - 5);
+  const seasonGames = [];
+  for (let round = 0; round < league.length - 1; round++) {
+    const ring = [league[0], ...league.slice(1).map((_, k) => league[1 + ((k + round) % (league.length - 1))])];
+    for (let i = 0; i < league.length / 2; i++) {
+      const [h, a] = round % 2 ? [ring[i], ring[league.length - 1 - i]] : [ring[league.length - 1 - i], ring[i]];
+      const n = seasonGames.length;
+      const margin = Math.round(strength(h) - strength(a) + 2.5 + (((n * 37) % 15) - 7));
+      const m = margin === 0 ? 1 : margin;
+      const away = 24 + ((n * 13) % 10);
+      seasonGames.push({
+        id: String(9000 + n),
+        season: 2026,
+        seasonType: 2,
+        week: round + 1,
+        date: `2026-09-${String(1 + round * 2).padStart(2, "0")}T18:00:00Z`,
+        neutral: false,
+        homeId: h,
+        home: names.get(h),
+        homeScore: Math.max(0, away + m),
+        awayId: a,
+        away: names.get(a),
+        awayScore: away,
+        homeConf: "1",
+        awayConf: "1",
+      });
+    }
+  }
   const page = await browser.newPage({ viewport: { width: 1440, height: 1024 }, deviceScaleFactor: 1 });
   const merrors = [];
   page.on("console", (m) => {
@@ -93,10 +125,13 @@ try {
   page.on("pageerror", (e) => merrors.push(String(e)));
   await page.route("**/api/cfb*", (route) => {
     const u = new URL(route.request().url());
+    const action = u.searchParams.get("action");
     const body =
-      u.searchParams.get("action") === "teams"
+      action === "teams"
         ? teams
-        : { team: teams.find((t) => t.id === u.searchParams.get("team")), season: 2026, games: mkGames(u.searchParams.get("team") === "61" ? 34 : 31) };
+        : action === "season"
+          ? { season: 2026, games: seasonGames, fbsTeamIds: league, fetchedAt: "2026-11-28T12:00:00Z", complete: true, missing: [] }
+          : { team: teams.find((t) => t.id === u.searchParams.get("team")), season: 2026, games: mkGames(u.searchParams.get("team") === "61" ? 34 : 31) };
     route.fulfill({ contentType: "application/json", body: JSON.stringify(body) });
   });
   await page.goto(URL_);
@@ -118,6 +153,29 @@ try {
   await page.evaluate(() => window.scrollTo(0, 0));
   await page.waitForTimeout(300);
   await page.screenshot({ path: join(shots, "matchup-result.png") });
+  // The rating path was used: the results show where the ratings come from, with rank context for both teams.
+  const ctxText = (await page.getByRole("heading", { name: "Where these ratings come from" }).locator("..").textContent()) ?? "";
+  console.log(`matchup context: ${ctxText}`);
+  if (!/Live ESPN results as of 2026-11-28/.test(ctxText) || !/Georgia Bulldogs.*#\d+ of/.test(ctxText)) {
+    failed = true;
+    console.error("  FAIL: rating context card missing (season path not used?)");
+  }
+  // Same data, a totals question: headline is "X% chance the total goes over N".
+  await page.getByRole("button", { name: "Back to model" }).click();
+  await page.locator("#question-input").fill("What's the chance Georgia Bulldogs and Alabama Crimson Tide combine for over 52.5 total points?");
+  await page.getByRole("button", { name: "Propose a model" }).click();
+  await page.getByRole("button", { name: /Looks right/ }).click();
+  await page.getByRole("button", { name: /Run simulation|Run again/ }).click();
+  await page.getByTestId("headline").filter({ hasText: /total goes over/ }).waitFor({ timeout: 30000 });
+  const th = await page.getByTestId("headline").textContent();
+  console.log(`totals: ${th}`);
+  if (!/chance the total goes over 52\.5/.test(th ?? "")) {
+    failed = true;
+    console.error("  FAIL: totals headline");
+  }
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.waitForTimeout(300);
+  await page.screenshot({ path: join(shots, "matchup-total.png") });
   if (merrors.length) {
     failed = true;
     console.error("  FAIL: console errors", merrors);

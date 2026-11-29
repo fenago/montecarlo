@@ -8,8 +8,21 @@
 import { prepareForSpec } from "../data/prepare";
 import { migrateSpec } from "./migrate";
 import { simulate } from "./simulate";
-import type { Dataset, ModelSpec, PrepReport, ProgressFn, SimulationResult, ValidationReport } from "./types";
-import * as validateModule from "./validate";
+import type { CanonicalSpec, Dataset, ModelSpec, PrepReport, ProgressFn, SimulationResult, ValidationReport } from "./types";
+
+type Validation = Omit<ValidationReport, "grade" | "reasons">;
+type ValidateFn = (spec: CanonicalSpec, prepared: Dataset, opts?: { trials?: number; seed?: number }) => Validation;
+/**
+ * validate.ts (statistician, wave 2) may land after this file. The eager glob is a static import when the file exists
+ * and an empty map when it does not, so the build stays green either way. TODO: replace with
+ * `import { validateModel } from "./validate"` once it is committed.
+ */
+const validateModule = import.meta.glob<{ validateModel: ValidateFn }>("./validate.ts", { eager: true });
+function validateModel(spec: CanonicalSpec, prepared: Dataset): Validation {
+  const mod = Object.values(validateModule)[0];
+  if (!mod) throw new Error("Model validation isn't available in this build yet.");
+  return mod.validateModel(spec, prepared);
+}
 
 export type AssessResult = { prep: PrepReport; validation: Omit<ValidationReport, "grade" | "reasons"> };
 export type RunResult = { result: SimulationResult; prep: PrepReport };
@@ -32,20 +45,19 @@ export function execAssess(spec: ModelSpec, raw: Dataset, onProgress?: ProgressF
   const canon = migrateSpec(spec);
   const { dataset, report } = prepareForSpec(raw, canon);
   onProgress?.(0.1);
-  const validation = validateModule.validateModel(canon, dataset);
+  const validation = validateModel(canon, dataset);
   onProgress?.(1);
   return { prep: report, validation };
 }
 
-const scope = self as unknown as {
-  onmessage: ((e: MessageEvent<WorkerRequest>) => void) | null;
-  postMessage(msg: WorkerResponse, transfer?: Transferable[]): void;
-};
-
-// Only a real worker listens; importing this module on the main thread (fallback path, tests) must not hijack `window`.
-const inWorker = typeof WorkerGlobalScope !== "undefined" && self instanceof WorkerGlobalScope;
+// Only a real worker listens; importing this module on the main thread (fallback path, tests, SSR) must not touch `self`.
+const inWorker = typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope;
 
 if (inWorker) {
+  const scope = self as unknown as {
+    onmessage: ((e: MessageEvent<WorkerRequest>) => void) | null;
+    postMessage(msg: WorkerResponse, transfer?: Transferable[]): void;
+  };
   scope.onmessage = (e) => {
     const { type = "run", spec, dataset } = e.data;
     let last = 0;

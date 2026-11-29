@@ -329,6 +329,11 @@ function entry(core: Core, text: string, source: HintEntry["source"], extra: Par
   return { ...core, id, text, source, ...extra } as HintEntry;
 }
 
+/** A HintEntry with a stable id (`{source}:{kind}:{hash}`), e.g. for hints Claude returns. */
+export function hintEntry(core: ContextHint, text: string, source: HintEntry["source"], extra: Partial<HintEntry> = {}): HintEntry {
+  return entry(core, text, source, extra);
+}
+
 function cycleWord(g: Period | undefined): string {
   return g === "day" ? "week" : "year";
 }
@@ -636,9 +641,23 @@ export function interpretNotes(notes: string, profiles: ColumnProfile[], asOf: s
     if (numCols[0] && /\b(?:is|are)\s+(?:a\s+|an\s+|the\s+)?(balance|level|snapshot|running total|end[- ]of[- ](?:day|week|month) (?:value|balance|level)|stock level)\b/.test(t)) {
       push({ kind: "meaning", column: numCols[0].name, value: "stock" }, `${numCols[0].name} is a level: use the value at the end, not a total.`, s);
     }
+
+    // units (contract §7.5): "amounts are in USD", "durations are in days", "units_demanded is in units"
+    if ((m = /\b(?:in|into)\s+(usd|us dollars?|dollars?|eur|euros?|gbp|pounds?(?: sterling)?|jpy|yen|\$|€|£|¥)(?![a-z0-9])(?!\s*\d)/i.exec(s))) {
+      const w = m[1].toLowerCase();
+      const sym = /usd|dollar|\$/.test(w) ? "$" : /eur|€/.test(w) ? "€" : /gbp|pound|£/.test(w) ? "£" : "¥";
+      const col = numCols.length === 1 ? numCols[0] : undefined;
+      push({ kind: "unit", ...(col ? { column: col.name } : {}), unit: "currency", currencySymbol: sym }, `${col ? col.name : "Amounts"} are in ${CURRENCY_NAME[sym]} (${sym}).`, s);
+    } else if ((m = /\b(?:is|are)\s+(?:in|measured in|counted in)\s+(days|units|items|pieces)\b/i.exec(s)) && numCols.length <= 1) {
+      const unit = /days/i.test(m[1]) ? "days" : "units";
+      const col = numCols[0];
+      push({ kind: "unit", ...(col ? { column: col.name } : {}), unit }, `${col ? col.name : "Values"} ${col ? "is" : "are"} in ${unit}.`, s);
+    }
   }
   return out;
 }
+
+const CURRENCY_NAME: Record<string, string> = { $: "dollars", "€": "euros", "£": "pounds", "¥": "yen" };
 
 function stripMeta(h: HintEntry): Core {
   const { id: _id, text: _t, source: _s, chip: _c, evidence: _e, dismissed: _d, applied: _a, note: _n, ...core } = h;

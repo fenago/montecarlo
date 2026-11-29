@@ -1,10 +1,16 @@
 import { useId } from "react";
 import { getAtPath, setAtPath } from "../engine/spec";
+import { cfbSpecInfo } from "../engine/sports/specs";
 import { MAX_TRIALS, MIN_TRIALS } from "../engine/simulate";
-import type { ColumnProfile, Dataset, Distribution, DistributionType, ModelSpec, ParameterDef, VariableInput } from "../engine/types";
+import { V2_DEFAULTS } from "../engine/migrate";
+import type { BoundsMeaning, ColumnProfile, Dataset, Dependence, Distribution, ModelSpec, ParameterDef, ParamUncertainty, TimePrefs, VariableInput } from "../engine/types";
+import { BehavePanel } from "./BehavePanel";
+import type { CorrMode } from "./BehavePanel";
 import { Button, NumberBox, Segmented, Slider, Switch } from "./components";
-import { DIST_HELP, DIST_LABELS, convertDist, distErrors, paramsFor } from "./dist";
+import { DIST_HELP, DIST_LABELS, TRUNCATABLE, convertDist, distErrors, paramsFor, shapeOf, truncateOf, withTruncate } from "./dist";
+import type { ShapeChoice } from "./dist";
 import { fmtParam, fmtValue, paramSpoken } from "./format";
+import { RadioList } from "./RadioList";
 
 const PARAM_OVERRIDES: Record<string, { label?: string; help?: string }> = {
   trials: {
@@ -23,20 +29,37 @@ function niceStep(span: number): number {
 /** Number of settings that block a run. */
 export function countBlocking(spec: ModelSpec): number {
   let n = 0;
-  if (spec.model.kind === "variables") for (const i of spec.model.inputs) if (distErrors(i.dist).length) n++;
+  for (const i of editableInputs(spec)) if (distErrors(i.input.dist).length) n++;
   if (!(spec.trials >= MIN_TRIALS && spec.trials <= MAX_TRIALS)) n++;
   if (spec.target && !Number.isFinite(spec.target.value)) n++;
   return n;
 }
 
-function boundInputIndexes(spec: ModelSpec): Set<number> {
-  const set = new Set<number>();
+/** Every input that gets a distribution editor, with the dot path of its `dist`. */
+function editableInputs(spec: ModelSpec): { input: VariableInput; path: string }[] {
+  const m = spec.model;
+  if (m.kind === "variables") return m.inputs.map((input, i) => ({ input, path: `model.inputs.${i}.dist` }));
+  if (m.kind === "compound")
+    return [
+      { input: m.demand, path: "model.demand.dist" },
+      { input: m.leadTime, path: "model.leadTime.dist" },
+    ];
+  return [];
+}
+
+/** Inputs that already have a generated slider (matchup constants, say) don't also get a distribution editor. */
+function boundInputPaths(spec: ModelSpec): Set<string> {
+  const set = new Set<string>();
   for (const p of spec.parameters) {
-    const m = /^model\.inputs\.(\d+)\./.exec(p.bind);
-    if (m) set.add(Number(m[1]));
+    const m = /^(model\.inputs\.\d+|model\.demand|model\.leadTime)\./.exec(p.bind);
+    if (m) set.add(`${m[1]}.dist`);
   }
   return set;
 }
+
+const BEHAVE_GROUP = "How inputs behave";
+/** Binds the "How inputs behave" panel edits itself; a generated knob for one of these would be a duplicate. */
+const BEHAVE_BINDS = /^model\.(dependence(\.|$)|paramUncertainty$|timeSeries\.(trend|seasonality)$|boundsMeaning$)/;
 
 interface Props {
   spec: ModelSpec;
@@ -62,10 +85,15 @@ export function Controls(p: Props) {
   const { spec } = p;
   const blocking = countBlocking(spec);
   const set = (path: string, v: unknown) => p.onChange(setAtPath(spec, path, v));
-  const params = spec.parameters.filter((d) => d.id !== "target");
-  const modelParams = params.filter((d) => d.group !== "Simulation");
-  const simParams = params.filter((d) => d.group === "Simulation");
-  const bound = boundInputIndexes(spec);
+  const behave = behaveFlags(spec, p.profiles);
+  const hiddenBinds = (d: ParameterDef) =>
+    BEHAVE_BINDS.test(d.bind) && (d.bind.startsWith("model.dependence") ? behave.showCorr || behave.showGroup : d.bind === "model.paramUncertainty" ? behave.showParamUnc : d.bind === "model.boundsMeaning" ? behave.showBounds : behave.showTime);
+  const params = spec.parameters.filter((d) => d.id !== "target" && !hiddenBinds(d));
+  const simParams = params.filter((d) => d.group === "Simulation" || d.advanced);
+  const behaveParams = params.filter((d) => d.group === BEHAVE_GROUP && !simParams.includes(d));
+  const modelParams = params.filter((d) => !simParams.includes(d) && !behaveParams.includes(d));
+  const bound = boundInputPaths(spec);
+  const inputs = editableInputs(spec).filter((e) => !bound.has(e.path));
   const targetParam = spec.parameters.find((d) => d.id === "target");
   const periodWord = spec.model.kind === "variables" ? (spec.model.periodLabel ?? "period") : "period";
 
@@ -145,6 +173,8 @@ export function Controls(p: Props) {
   };
 
   const target = spec.target;
+  const info = cfbSpecInfo(spec);
+  const margin = info && info.market === "margin" ? info : null;
   const outUnit = spec.output.unit;
 
   return (
@@ -171,7 +201,11 @@ export function Controls(p: Props) {
                 <output className="control__value tabular">{fmtValue(target.value, outUnit, true)}</output>
               </div>
               <NumberBox id={`${uid}-target`} label={targetParam?.label ?? "Target"} value={target.value} onCommit={(n) => set("target.value", n)} />
-              <span className="control__hint">The number your question is about. We'll tell you the chance of reaching it.</span>
+              <span className="control__hint">
+                {margin
+                  ? `Margin is ${margin.a} minus ${margin.b}. +7 means ${margin.a} wins by more than 7. −7 means ${margin.a} loses by fewer than 7, or wins. Betting spreads flip the sign: ${margin.a} −7 is +7 here, and ${margin.a} +7 is −7 here.`
+                  : "The number your question is about. We'll tell you the chance of reaching it."}
+              </span>
             </div>
             {spec.template !== "matchup" && (
               <div className="control">
@@ -212,20 +246,19 @@ export function Controls(p: Props) {
         </div>
       )}
 
-      {spec.model.kind === "variables" && (
+      {inputs.length > 0 && (
         <div className="stack stack--md">
           <h3 className="eyebrow">Uncertain inputs</h3>
-          {spec.model.inputs.map((inp, i) =>
-            bound.has(i) ? null : (
-              <InputCard
-                key={inp.id}
-                uid={`${uid}-in${i}`}
-                input={inp}
-                profiles={p.profiles}
-                onChange={(d) => set(`model.inputs.${i}.dist`, d)}
-              />
-            ),
-          )}
+          {inputs.map((e, i) => (
+            <InputCard key={e.path} uid={`${uid}-in${i}`} input={e.input} profiles={p.profiles} onChange={(d) => set(e.path, d)} />
+          ))}
+        </div>
+      )}
+
+      {(behave.showCorr || behave.showGroup || behave.showParamUnc || behave.showTime || behave.showBounds || behaveParams.length > 0) && (
+        <div className="stack stack--md">
+          <BehaveSection spec={spec} baseSpec={p.baseSpec} profiles={p.profiles} flags={behave} onChange={p.onChange} />
+          {behaveParams.map(renderParam)}
         </div>
       )}
 
@@ -233,6 +266,12 @@ export function Controls(p: Props) {
         <summary className="disclosure__summary">More options</summary>
         <div className="disclosure__body stack stack--md">
           {simParams.map(renderParam)}
+          {!spec.parameters.some((d) => d.bind === "autoTrials") && spec.target && (
+            <div className="control">
+              <Switch checked={spec.autoTrials === true} onChange={(v) => set("autoTrials", v)} label="Keep simulating until the chance is steady" />
+              <span className="control__hint">Adds simulated futures, up to {fmtValue(V2_DEFAULTS.maxTrials, "integer")}, until the chance of reaching your target is stable to about one percentage point.</span>
+            </div>
+          )}
           <div className="control">
             <div className="control__head">
               <label className="control__label" htmlFor={`${uid}-seed`}>
@@ -293,6 +332,163 @@ export function Controls(p: Props) {
   );
 }
 
+interface BehaveFlags {
+  showCorr: boolean;
+  showGroup: boolean;
+  showParamUnc: boolean;
+  showTime: boolean;
+  showBounds: boolean;
+}
+
+const constantDist = (i: VariableInput) => i.dist.type === "constant";
+
+/** Which "How inputs behave" knobs make sense for this spec. */
+function behaveFlags(spec: ModelSpec, profiles: ColumnProfile[]): BehaveFlags {
+  const m = spec.model;
+  const sports = spec.template === "matchup";
+  const flags: BehaveFlags = { showCorr: false, showGroup: false, showParamUnc: false, showTime: false, showBounds: false };
+  if (m.kind === "rows") {
+    flags.showCorr = true;
+    flags.showGroup = groupOptionsFor(spec, profiles).length > 0;
+    flags.showBounds = Boolean(m.lowColumn && m.highColumn);
+  } else if (m.kind === "variables" && !sports) {
+    flags.showCorr = m.inputs.filter((i) => !constantDist(i)).length >= 2;
+    flags.showParamUnc = m.inputs.some((i) => i.column && !constantDist(i));
+    flags.showTime = Boolean(m.timeSeries);
+  } else if (m.kind === "compound") {
+    flags.showParamUnc = true;
+  }
+  return flags;
+}
+
+function groupOptionsFor(spec: ModelSpec, profiles: ColumnProfile[]): string[] {
+  if (spec.model.kind !== "rows") return [];
+  const label = spec.model.labelColumn;
+  return profiles
+    .filter((c) => (c.type === "category" || c.type === "text" || c.type === "id") && c.name !== label && c.distinct >= 2 && c.distinct <= Math.max(2, c.count / 2))
+    .map((c) => c.name);
+}
+
+const BOUNDS_OPTIONS: { value: BoundsMeaning; label: string }[] = [
+  { value: "p5-p95", label: "1 in 20 goes beyond them" },
+  { value: "p10-p90", label: "1 in 10 goes beyond them" },
+  { value: "absolute", label: "Hard limits" },
+];
+
+const NOUN: Record<string, string> = { "weighted-pipeline": "deal", "three-point-rollup": "task", "uncertain-amount-rollup": "item" };
+
+/** Maps the "How inputs behave" panel onto the spec: dependence, parameter uncertainty, growth and season, three-point reading. */
+function BehaveSection({
+  spec,
+  baseSpec,
+  profiles,
+  flags,
+  onChange,
+}: {
+  spec: ModelSpec;
+  baseSpec: ModelSpec;
+  profiles: ColumnProfile[];
+  flags: BehaveFlags;
+  onChange: (s: ModelSpec) => void;
+}) {
+  const id = useId();
+  const m = spec.model;
+  const kind = m.kind;
+  const dep: Dependence = (m as { dependence?: Dependence }).dependence ?? { method: "independent", source: "default" };
+  const linkedMethod: Dependence["method"] = kind === "rows" ? "factor" : "copula";
+  const corrMode: CorrMode = dep.source === "user" ? (dep.method === "independent" ? "independent" : "linked") : "auto";
+  const strength = dep.strength ?? V2_DEFAULTS.correlationPresets.medium;
+  const setDep = (next: Dependence) => {
+    const clean = Object.fromEntries(Object.entries(next).filter(([, v]) => v !== undefined)) as unknown as Dependence;
+    onChange(setAtPath(spec, "model.dependence", clean));
+  };
+
+  const labels = m.kind === "variables" ? new Map(m.inputs.map((i) => [i.id, i.label])) : new Map<string, string>();
+  let autoReadout: string | undefined;
+  if (dep.method === "bootstrapRows") autoReadout = "Auto: rows of your history are replayed together, so links in the past carry over.";
+  else if (dep.method === "independent") autoReadout = "Auto: no link found, so inputs are treated as independent.";
+  else if (dep.matrix && dep.matrix.ids.length > 1) {
+    let best = { a: 0, b: 1, v: 0 };
+    dep.matrix.spearman.forEach((row, a) => row.forEach((v, b) => b > a && Math.abs(v) > Math.abs(best.v) && (best = { a, b, v })));
+    const nm = (k: number) => labels.get(dep.matrix!.ids[k]) ?? dep.matrix!.ids[k];
+    autoReadout = `Auto: strongest link is ${nm(best.a)} and ${nm(best.b)} (${best.v.toFixed(2)}).`;
+  } else if (dep.strength !== undefined) autoReadout = `Auto: ${dep.source === "data" ? "measured from your data" : "a modest default"}, about ${dep.strength.toFixed(2)}.`;
+
+  const ts = m.kind === "variables" ? m.timeSeries : undefined;
+  const nOf = (i: VariableInput) => profiles.find((c) => c.name === i.column)?.count;
+  const ns = m.kind === "variables" ? m.inputs.filter((i) => i.column && !constantDist(i)).map(nOf) : m.kind === "compound" ? [m.demand, m.leadTime].map(nOf) : [];
+  const known = ns.filter((n): n is number => typeof n === "number");
+  const smallestN = known.length ? Math.min(...known) : undefined;
+  const paramUnc = (m.kind === "variables" || m.kind === "compound" ? m.paramUncertainty : undefined) ?? "auto";
+  const bounds = (m.kind === "rows" ? m.boundsMeaning : undefined) ?? "absolute";
+
+  return (
+    <>
+      <BehavePanel
+        showCorr={flags.showCorr}
+        showGroup={flags.showGroup && corrMode !== "independent"}
+        showParamUnc={flags.showParamUnc}
+        showTime={flags.showTime}
+        corrMode={corrMode}
+        strength={strength}
+        autoReadout={autoReadout}
+        groupColumn={dep.groupColumn ?? null}
+        groupOptions={groupOptionsFor(spec, profiles)}
+        rowNoun={NOUN[spec.template]}
+        paramUnc={paramUnc}
+        smallestN={smallestN}
+        trend={ts?.trend ?? "auto"}
+        seasonality={ts?.seasonality ?? "auto"}
+        onCorrMode={(mode) => {
+          if (mode === "independent") setDep({ ...dep, method: "independent", source: "user" });
+          else if (mode === "linked") setDep({ ...dep, method: dep.method === "independent" ? linkedMethod : dep.method, strength: dep.strength && dep.strength > 0 ? dep.strength : V2_DEFAULTS.correlationPresets.medium, source: "user" });
+          else {
+            const b = (baseSpec.model as { dependence?: Dependence }).dependence;
+            setDep(b && b.source !== "user" ? b : { method: "independent", source: "default" });
+          }
+        }}
+        onStrength={(v) => setDep({ ...dep, method: dep.method === "independent" || dep.method === "bootstrapRows" ? linkedMethod : dep.method, strength: Number(v.toFixed(2)), source: "user" })}
+        onGroup={(c) => setDep({ ...dep, groupColumn: c ?? undefined, withinGroup: c ? Math.min(0.95, Math.max(dep.withinGroup ?? 0, strength + 0.2, 0.5)) : undefined, source: "user" })}
+        onParamUnc={(on) => onChange(setAtPath(spec, "model.paramUncertainty", (on ? "on" : "off") as ParamUncertainty))}
+        onTrend={(t: TimePrefs["trend"]) => onChange(setAtPath(spec, "model.timeSeries.trend", t))}
+        onSeasonality={(v: TimePrefs["seasonality"]) => onChange(setAtPath(spec, "model.timeSeries.seasonality", v))}
+      />
+      {flags.showBounds && (
+        <div className="control">
+          <span className="control__label" id={`${id}-bounds`}>
+            Your best and worst cases mean
+          </span>
+          <RadioList
+            label="Your best and worst cases mean"
+            value={bounds}
+            onChange={(v) => onChange(setAtPath(spec, "model.boundsMeaning", v as BoundsMeaning))}
+            options={BOUNDS_OPTIONS}
+            describedBy={`${id}-bounds-h`}
+          />
+          <span className="control__hint" id={`${id}-bounds-h`}>
+            {bounds === "absolute"
+              ? "Nothing goes beyond your lowest and highest estimates. Real outcomes usually do, so this makes the range too narrow."
+              : bounds === "p10-p90"
+                ? "About 1 in 10 outcomes lands beyond each end of your estimates."
+                : "Only about 1 in 20 outcomes lands beyond each end of your estimates. This is the usual reading."}
+          </span>
+        </div>
+      )}
+    </>
+  );
+}
+
+function LimitRow({ uid, label, hint, value, fallback, onChange }: { uid: string; label: string; hint: string; value: number | undefined; fallback: number; onChange: (v: number | undefined) => void }) {
+  const on = value !== undefined;
+  return (
+    <div className="control">
+      <Switch checked={on} onChange={(v) => onChange(v ? fallback : undefined)} label={label} />
+      {on && <NumberBox id={`${uid}-n`} label={`${label}, value`} value={value} onCommit={onChange} />}
+      <span className="control__hint">{hint}</span>
+    </div>
+  );
+}
+
 function InputCard({
   uid,
   input,
@@ -305,16 +501,20 @@ function InputCard({
   onChange: (d: Distribution) => void;
 }) {
   const d = input.dist;
+  const shape = shapeOf(d);
   const numericCols = profiles.filter((c) => c.numeric).map((c) => c.name);
-  const types: DistributionType[] = ["normal", "lognormal", "triangular", "pert", "uniform"];
+  const types: ShapeChoice[] = ["normal", "lognormal", "gamma", "studentT", "triangular", "pert", "uniform"];
   if (input.column || d.type === "empirical") types.push("empirical");
+  if ((input.column || d.type === "empirical") && !(d.type === "empirical" && d.discrete)) types.push("empirical-smooth");
   types.push("constant");
   const errs = distErrors(d);
   const span = input.range.max - input.range.min;
   const step = niceStep(span);
-  const defs = paramsFor(d.type);
+  const defs = paramsFor(d);
   const colStats = d.type === "empirical" ? profiles.find((c) => c.name === d.column)?.numeric : undefined;
   const unit = input.unit;
+  const trunc = truncateOf(d);
+  const setTrunc = (t: typeof trunc) => onChange(withTruncate(d, t));
 
   return (
     <div className="control" role="group" aria-labelledby={`${uid}-legend`}>
@@ -327,22 +527,20 @@ function InputCard({
           Shape
         </label>
       </div>
-      <select
-        id={`${uid}-type`}
-        className="input input--select"
-        value={d.type}
-        onChange={(e) => onChange(convertDist(input, e.target.value as DistributionType, profiles))}
-      >
+      <select id={`${uid}-type`} className="input input--select" value={shape} onChange={(e) => onChange(convertDist(input, e.target.value as ShapeChoice, profiles))}>
         {types.map((t) => (
           <option key={t} value={t}>
             {DIST_LABELS[t]}
           </option>
         ))}
       </select>
-      <span className="control__hint">{DIST_HELP[d.type]}</span>
-      {defs.map((def) => {
-        const v = (d as unknown as Record<string, number>)[def.key];
-        const bad = errs.length > 0;
+      <span className="control__hint">{DIST_HELP[shape]}</span>
+      {defs.map((def, idx) => {
+        const v = def.get(d);
+        const r = def.range?.(input, d);
+        const lo = r?.min ?? input.range.min;
+        const hi = r?.max ?? input.range.max;
+        const stp = r?.step ?? (def.key === "sd" || def.key === "spread" ? niceStep(span / 2) : step);
         return (
           <Slider
             key={def.key}
@@ -350,25 +548,43 @@ function InputCard({
             label={def.label}
             help={def.help}
             value={v}
-            min={input.range.min}
-            max={input.range.max}
-            step={def.key === "sd" ? niceStep(span / 2) : step}
-            display={fmtValue(v, unit, true)}
-            onChange={(n) => onChange({ ...d, [def.key]: Number(n.toPrecision(10)) } as Distribution)}
-            error={bad && def.key === defs[defs.length - 1].key ? errs[0] : undefined}
-            onExact={(n) => onChange({ ...d, [def.key]: n } as Distribution)}
+            min={lo}
+            max={hi}
+            step={stp}
+            display={def.format === "plain" ? String(Number(v.toPrecision(3))) : fmtValue(v, unit, true)}
+            onChange={(n) => onChange(def.set(d, Number(n.toPrecision(10))))}
+            error={errs.length > 0 && idx === defs.length - 1 ? errs[0] : undefined}
+            onExact={(n) => onChange(def.set(d, n))}
           />
         );
       })}
-      {d.type === "normal" && (
-        <Switch checked={d.truncateAtZero === true} onChange={(v) => onChange({ ...d, truncateAtZero: v })} label="Never below zero" />
+      {TRUNCATABLE.has(d.type) && (
+        <>
+          <LimitRow
+            uid={`${uid}-lo`}
+            label="Never below"
+            hint="Values under this are impossible, so they're ruled out instead of piled up at the limit."
+            value={trunc.lower}
+            fallback={Math.max(0, input.range.min)}
+            onChange={(v) => setTrunc({ ...trunc, lower: v })}
+          />
+          <LimitRow
+            uid={`${uid}-hi`}
+            label="Never above"
+            hint="Values over this are ruled out."
+            value={trunc.upper}
+            fallback={input.range.max}
+            onChange={(v) => setTrunc({ ...trunc, upper: v })}
+          />
+          {errs.length > 0 && defs.length === 0 && <p className="field__error">{errs[0]}</p>}
+        </>
       )}
       {d.type === "empirical" && (
         <div className="control">
           <label className="control__label" htmlFor={`${uid}-col`}>
             Use history from
           </label>
-          <select id={`${uid}-col`} className="input input--select" value={d.column} onChange={(e) => onChange({ type: "empirical", column: e.target.value })}>
+          <select id={`${uid}-col`} className="input input--select" value={d.column} onChange={(e) => onChange({ ...d, column: e.target.value })}>
             {numericCols.map((c) => (
               <option key={c} value={c}>
                 {c}

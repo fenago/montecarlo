@@ -69,7 +69,7 @@ export function BehavePanel(p: BehavePanelProps) {
               value={p.corrMode}
               onChange={(v) => p.onCorrMode(v as CorrMode)}
               options={[
-                { value: "auto", label: "Auto (from your data)" },
+                { value: "auto", label: "Auto" },
                 { value: "independent", label: "Independent" },
                 { value: "linked", label: "Linked" },
               ]}

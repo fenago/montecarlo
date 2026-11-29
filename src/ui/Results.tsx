@@ -1,8 +1,10 @@
 import { useState } from "react";
 import type { CSSProperties } from "react";
+import { cfbSpecInfo } from "../engine/sports/specs";
 import type { Dataset, ModelSpec, SimulationResult } from "../engine/types";
 import { Button, MetricTile } from "./components";
 import { chanceWords, fmtProbability, fmtValue, fullNumber } from "./format";
+import { CfbContext } from "./CfbContext";
 import { Histogram } from "./Histogram";
 
 interface Props {
@@ -20,8 +22,10 @@ export function matchupTeams(spec: ModelSpec): { a: string; b: string } | null {
   if (spec.template !== "matchup" || spec.model.kind !== "variables") return null;
   const a = spec.model.inputs.find((i) => i.id === "a_points");
   const b = spec.model.inputs.find((i) => i.id === "b_points");
-  if (!a || !b) return null;
-  return { a: a.label.replace(/ points$/, ""), b: b.label.replace(/ points$/, "") };
+  if (a && b) return { a: a.label.replace(/ points$/, ""), b: b.label.replace(/ points$/, "") };
+  // Rating-model matchups (inputs rating_edge, home_edge, noise): the team names live in the input label.
+  const info = cfbSpecInfo(spec);
+  return info && info.market === "margin" ? { a: info.a, b: info.b } : null;
 }
 
 const TWO_WORD_MASCOTS = ["crimson tide","golden gophers","red raiders","fighting irish","blue devils","tar heels","yellow jackets","scarlet knights","green wave","golden bears","sun devils","wolf pack","demon deacons","horned frogs","mean green","black knights","nittany lions","fighting illini","golden eagles","red wolves","rainbow warriors","mountain hawks","ragin' cajuns","blue raiders","golden flashes","thundering herd","runnin' rebels","red storm","golden hurricane","blue hens","war eagles","gamecocks","bluejays"];
@@ -75,6 +79,8 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
   const st = result.stats;
   const unit = spec.output.unit;
   const mt = matchupTeams(spec);
+  const cfb = cfbSpecInfo(spec);
+  const isTotal = cfb?.market === "total";
   const target = spec.target;
   const degenerate = st.sd === 0 || st.min === st.max;
 
@@ -97,6 +103,12 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
     headline = `${fmtProbability(prob)} chance of a stockout`;
     sub = `Demand during the lead time exceeds your ${targetText} in ${chanceWords(prob)} simulated futures.`;
     answerLabel = "Stockout risk";
+    answerValue = fmtProbability(prob);
+  } else if (isTotal && target && prob !== undefined) {
+    const side = target.direction === "above" ? "over" : "under";
+    headline = `${fmtProbability(prob)} chance the total goes ${side} ${targetText}`;
+    sub = `${cfb.a} and ${cfb.b} combine for ${target.direction === "above" ? "more than" : "at most"} ${targetText} points in ${chanceWords(prob)} simulated games.`;
+    answerLabel = `Chance of ${side} ${targetText}`;
     answerValue = fmtProbability(prob);
   } else if (target && prob !== undefined) {
     const phrase = mt ? `${mt.a} winning by ${target.direction === "above" ? "more than" : "at most"} ${targetText}` : target.direction === "above" ? `more than ${targetText}` : `${targetText} or less`;
@@ -306,6 +318,8 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
           </div>
         </div>
       </div>
+
+      {cfb && <CfbContext dataset={dataset} aName={cfb.a} headingId={`${headingId}-cfb`} />}
 
       <details className="disclosure">
         <summary className="disclosure__summary">More details</summary>

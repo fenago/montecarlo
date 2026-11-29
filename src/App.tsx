@@ -5,6 +5,8 @@ import { loadSample, SAMPLES } from "./data/samples";
 import { loadMatchup, matchupQuestion } from "./data/sources/collegeFootball";
 import type { CfbTeam } from "./data/sources/collegeFootball";
 import { setAtPath } from "./engine/spec";
+import { cfbHomeEdge, readCfbMeta } from "./engine/sports/specs";
+import type { Site } from "./engine/sports/types";
 import type { ColumnProfile, Dataset, ModelSpec } from "./engine/types";
 import { fetchClaudeEnabled, proposeModelSmart } from "./services/proposeModel";
 import { CancelledError, runSimulation, RunError } from "./services/runSimulation";
@@ -20,13 +22,22 @@ import type { Venue } from "./ui/state";
 
 const NUMERIC = new Set(["number", "currency", "percent", "probability"]);
 
-function applyVenue(spec: ModelSpec, teams: { a: string; b: string } | null, venue: Venue): ModelSpec {
+const SITE: Record<Venue, Site> = { "a-home": 1, neutral: 0, "b-home": -1 };
+
+/** Point the home-edge input at the chosen venue, using the fitted home-field advantage when the ratings are there. */
+function applyVenue(spec: ModelSpec, teams: { a: string; b: string } | null, venue: Venue, dataset: Dataset): ModelSpec {
   if (spec.template !== "matchup" || spec.model.kind !== "variables" || !teams) return spec;
   const idx = spec.model.inputs.findIndex((i) => i.id === "home_edge" && i.dist.type === "constant");
   if (idx < 0) return spec;
-  const label = spec.model.inputs[idx].label;
-  const aSide = label.endsWith(teams.a) ? 1 : label.endsWith(teams.b) ? -1 : 1;
-  const edge = venue === "neutral" ? 0 : (venue === "a-home" ? 2.5 : -2.5) * aSide;
+  const meta = readCfbMeta(dataset);
+  let edge: number;
+  if (meta) edge = cfbHomeEdge(meta, teams.a, SITE[venue]);
+  else {
+    // Older game-log model without fitted ratings: keep the flat 2.5-point home edge.
+    const label = spec.model.inputs[idx].label;
+    const aSide = label.endsWith(teams.a) ? 1 : label.endsWith(teams.b) ? -1 : 1;
+    edge = (venue === "neutral" ? 0 : (venue === "a-home" ? 2.5 : -2.5)) * aSide;
+  }
   return setAtPath(spec, `model.inputs.${idx}.dist`, { type: "constant", value: edge });
 }
 
@@ -75,7 +86,7 @@ export function App() {
       try {
         let proposal = await proposeModelSmart(question, dataset, profiles, { useClaude: stateRef.current.useClaude && stateRef.current.claudeEnabled });
         if (id !== reqId.current) return;
-        if (matchup) proposal = { ...proposal, spec: applyVenue(proposal.spec, matchup.teams, matchup.venue) };
+        if (matchup) proposal = { ...proposal, spec: applyVenue(proposal.spec, matchup.teams, matchup.venue, dataset) };
         dispatch({ type: "proposed", proposal, question });
       } catch {
         if (id !== reqId.current) return;
@@ -124,7 +135,7 @@ export function App() {
   const onMatchupLoad = async (a: CfbTeam, b: CfbTeam, season: number): Promise<string | null> => {
     dispatch({ type: "patch", patch: { loadingData: "Loading games…" } });
     try {
-      const ds = await loadMatchup(a.id, b.id, season);
+      const ds = await loadMatchup(a.id, b.id, season, { site: SITE[stateRef.current.venue] });
       const q = matchupQuestion(a.name, b.name);
       const profiles = useDataset(ds, null, q, { a: a.name, b: b.name });
       if (!profiles) return stateRef.current.dataError;
