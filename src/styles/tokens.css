@@ -1,0 +1,356 @@
+/* ==========================================================================
+   Monte Carlo Studio — design tokens
+   Apple-HIG-inspired glass (clarity, deference, depth). Not a copy of any
+   proprietary UI. Source of truth for values; component rules live in app.css.
+   Docs: docs/design/design-system.md
+   ========================================================================== */
+
+:root {
+  color-scheme: light dark;
+
+  /* ---- Typography ------------------------------------------------------ */
+  --font-sans: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display",
+    Inter, "Segoe UI", system-ui, sans-serif;
+  --font-display: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text",
+    Inter, "Segoe UI", system-ui, sans-serif;
+
+  --text-metric: 40px;     /* metric tile value, 700, -0.03em, tabular */
+  --text-display: 28px;    /* panel titles, question label, 700, -0.02em */
+  --text-title-lg: 24px;   /* proposal title, 700, -0.015em */
+  --text-title-md: 22px;   /* sidebar title, 700, -0.015em */
+  --text-title: 20px;      /* chart titles, 700 */
+  --text-headline: 17px;   /* brand, textarea, large button, 600 */
+  --text-body: 15px;       /* body copy, buttons, 400/500 */
+  --text-callout: 14px;    /* control labels, lists, notes */
+  --text-caption: 13px;    /* captions, chips, table, 500 */
+  --text-footnote: 12px;   /* eyebrows, badges, axis ticks */
+  --text-micro: 11px;      /* table type sub-labels */
+
+  --leading-tight: 1.2;
+  --leading-snug: 1.4;
+  --leading-body: 1.55;
+  --leading-list: 1.6;
+
+  --tracking-metric: -0.03em;
+  --tracking-display: -0.02em;
+  --tracking-title: -0.015em;
+  --tracking-brand: -0.01em;
+  --tracking-eyebrow: 0.06em;
+
+  --weight-regular: 400;
+  --weight-medium: 500;
+  --weight-semibold: 600;
+  --weight-bold: 700;
+
+  /* ---- Spacing (4 · 8 · 12 · 16 · 20 · 24 · 28 · 40) -------------------- */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-7: 28px;
+  --space-8: 40px;
+
+  /* ---- Radius ---------------------------------------------------------- */
+  --radius-xs: 6px;        /* chart bars, skeleton text */
+  --radius-sm: 10px;       /* segmented options */
+  --radius-input: 12px;    /* inputs, selects, icon wells */
+  --radius-md: 16px;       /* textarea, fact tiles, notes, large button */
+  --radius-lg: 18px;       /* topbar, control cards, table wrap */
+  --radius-card: 20px;     /* cards, file card, dropzone */
+  --radius-tile: 22px;     /* metric tiles, result cards */
+  --radius-panel: 28px;    /* panels */
+  --radius-pill: 999px;
+
+  /* ---- Sizing ---------------------------------------------------------- */
+  --touch-min: 44px;       /* minimum hit target */
+  --control-h: 44px;       /* default button / input height */
+  --control-h-sm: 36px;    /* small button visual height (hit area stays 44) */
+  --control-h-xs: 32px;    /* chip / segmented visual height (hit area stays 44) */
+  --control-h-lg: 52px;    /* Run button */
+  --sidebar-w: 400px;
+  --content-max: 1440px;
+  --breakpoint-stack: 960px; /* documentation only; media queries use literal 960px */
+
+  /* ---- Motion ---------------------------------------------------------- */
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --duration-fast: 200ms;
+  --duration: 250ms;
+  --duration-slow: 300ms;
+  --duration-shimmer: 1400ms;
+  --press-scale: 0.98;
+
+  /* ---- Z-index --------------------------------------------------------- */
+  --z-backdrop: -1;
+  --z-sticky: 10;
+  --z-toast: 100;
+
+  /* ---- Color: light (default) ----------------------------------------- */
+  --color-backdrop: #EEF1F6;
+  --blob-1: #9CC8FF;               /* blue */
+  --blob-2: #D9C6FF;               /* lavender */
+  --blob-3: #BFF0E0;               /* mint */
+  --blob-1-opacity: 0.7;
+  --blob-2-opacity: 0.7;
+  --blob-3-opacity: 0.6;
+  --blob-blur: 120px;
+
+  --color-ink: #1D1D1F;            /* primary text */
+  --color-ink-2: #3A3A3E;          /* long-form body on glass */
+  --color-secondary: #5C5C61;      /* secondary text, captions */
+  --color-tertiary: #636368;       /* table type sub-labels (darkened from #6E6E73 for AA) */
+
+  --color-accent: #0A84FF;         /* non-text: fills, chart highlight, slider fill */
+  --color-accent-strong: #0066D6;  /* filled buttons with white text */
+  --color-accent-strong-hover: #0058B8;
+  --color-accent-text: #0062CC;    /* accent text on glass */
+  --color-accent-text-strong: #0058B8; /* accent text on accent tints (chips, stepper) */
+  --color-accent-tint: rgba(10, 132, 255, 0.12);
+  --color-accent-tint-strong: rgba(10, 132, 255, 0.14);
+  --color-accent-border: rgba(10, 132, 255, 0.35);
+  --color-on-accent: #FFFFFF;
+
+  --color-indigo: #5E5CE6;         /* non-text: tornado bars, logo */
+  --color-indigo-text: #4B49C8;    /* eyebrow text */
+
+  --color-success-text: #1A6B2E;
+  --color-success-icon: #1F8A3B;
+  --color-success-tint: rgba(48, 209, 88, 0.16);
+  --color-warning-text: #8A5100;
+  --color-warning-tint: rgba(255, 159, 10, 0.16);
+  --color-warning-border: rgba(255, 159, 10, 0.40);
+  --color-danger-text: #B3241A;
+  --color-danger-tint: rgba(255, 69, 58, 0.10);
+  --color-danger-border: rgba(255, 69, 58, 0.40);
+  --color-info-tint: rgba(10, 132, 255, 0.10);
+  --color-info-border: rgba(10, 132, 255, 0.30);
+
+  --color-inverse-bg: #1D1D1F;     /* dark buttons, done steps, active segment */
+  --color-inverse-fg: #FFFFFF;
+
+  --color-fill-quiet: rgba(0, 0, 0, 0.05);   /* ghost / idle segment */
+  --color-fill-hover: rgba(0, 0, 0, 0.08);
+  --color-hairline: rgba(0, 0, 0, 0.06);
+  --color-border: rgba(0, 0, 0, 0.08);
+  --color-border-strong: rgba(0, 0, 0, 0.12);
+  --color-border-input: rgba(0, 0, 0, 0.10);
+  --color-dashed: rgba(60, 60, 67, 0.32);
+
+  --color-focus: #0066D6;
+  --color-focus-halo: rgba(255, 255, 255, 0.9);
+
+  --color-switch-off: #7C7C82;
+  --color-range-track: rgba(0, 0, 0, 0.10);
+  --color-range-thumb: #FFFFFF;
+  --color-range-thumb-border: rgba(29, 29, 31, 0.22);
+
+  --color-chart-neutral: #A9B4C6;
+  --color-chart-hit: #0A84FF;
+  --color-chart-target: #1D1D1F;
+  --color-chart-axis: rgba(0, 0, 0, 0.12);
+  --color-chart-grid: rgba(0, 0, 0, 0.05);
+  --color-tornado-pos: #5E5CE6;
+  --color-tornado-neg: #C2661B;
+
+  --color-skeleton: rgba(0, 0, 0, 0.06);
+  --color-skeleton-shine: rgba(255, 255, 255, 0.65);
+
+  /* ---- Surfaces / glass ------------------------------------------------ */
+  --glass-bg-e1: rgba(255, 255, 255, 0.50);  /* panels */
+  --glass-bg-topbar: rgba(255, 255, 255, 0.55);
+  --glass-bg-e2: rgba(255, 255, 255, 0.62);  /* proposal, metric tiles */
+  --glass-bg-e3: rgba(255, 255, 255, 0.80);  /* toasts, popovers */
+  --glass-border-e1: rgba(255, 255, 255, 0.70);
+  --glass-border-e2: rgba(255, 255, 255, 0.80);
+  --glass-border-e3: rgba(255, 255, 255, 0.90);
+  --glass-blur: 30px;
+  --glass-blur-sm: 24px;
+  --glass-saturate: 180%;
+  --glass-filter: blur(var(--glass-blur)) saturate(var(--glass-saturate));
+  --glass-filter-sm: blur(var(--glass-blur-sm)) saturate(var(--glass-saturate));
+
+  --surface-inset: rgba(255, 255, 255, 0.78); /* control cards, file card */
+  --surface-inset-strong: rgba(255, 255, 255, 0.80); /* table, fact tiles */
+  --surface-field: rgba(255, 255, 255, 0.85); /* textarea */
+  --surface-input: #FFFFFF;
+  --surface-button: rgba(255, 255, 255, 0.80);
+  --surface-chip: rgba(255, 255, 255, 0.70);
+  --surface-dropzone: rgba(255, 255, 255, 0.45);
+  --surface-thead: rgba(250, 251, 253, 0.96);
+
+  /* ---- Shadows --------------------------------------------------------- */
+  --shadow-topbar: 0 8px 32px rgba(31, 38, 64, 0.08);
+  --shadow-e1: 0 12px 40px rgba(31, 38, 64, 0.10);
+  --shadow-e2: 0 16px 48px rgba(31, 38, 64, 0.14);
+  --shadow-e3: 0 24px 64px rgba(31, 38, 64, 0.18);
+  --shadow-accent: 0 6px 18px rgba(0, 102, 214, 0.32);
+  --shadow-accent-lg: 0 8px 24px rgba(0, 102, 214, 0.32);
+  --shadow-thumb: 0 1px 2px rgba(0, 0, 0, 0.12), 0 3px 8px rgba(0, 0, 0, 0.16);
+  --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.10);
+
+  /* Select chevron (custom properties may hold url()) */
+  --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%235C5C61' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+}
+
+/* ---- Dark ---------------------------------------------------------------- */
+@media (prefers-color-scheme: dark) {
+  :root {
+    --color-backdrop: #0B0D12;
+    --blob-1: #1E4E8C;
+    --blob-2: #4A3A8C;
+    --blob-3: #1F6B57;
+    --blob-1-opacity: 0.55;
+    --blob-2-opacity: 0.5;
+    --blob-3-opacity: 0.45;
+
+    --color-ink: #F5F5F7;
+    --color-ink-2: #D1D1D6;
+    --color-secondary: #A1A1A8;
+    --color-tertiary: #A8A8AE;
+
+    --color-accent: #0A84FF;
+    --color-accent-strong: #0066D6;
+    --color-accent-strong-hover: #0A72E8;
+    --color-accent-text: #64B0FF;
+    --color-accent-text-strong: #7DBDFF;
+    --color-accent-tint: rgba(10, 132, 255, 0.18);
+    --color-accent-tint-strong: rgba(10, 132, 255, 0.22);
+    --color-accent-border: rgba(100, 176, 255, 0.45);
+
+    --color-indigo: #7D7BFF;
+    --color-indigo-text: #A5A3FF;
+
+    --color-success-text: #5FD37A;
+    --color-success-icon: #5FD37A;
+    --color-success-tint: rgba(48, 209, 88, 0.18);
+    --color-warning-text: #FFB648;
+    --color-warning-tint: rgba(255, 159, 10, 0.16);
+    --color-warning-border: rgba(255, 182, 72, 0.40);
+    --color-danger-text: #FF7A70;
+    --color-danger-tint: rgba(255, 69, 58, 0.16);
+    --color-danger-border: rgba(255, 122, 112, 0.45);
+    --color-info-tint: rgba(10, 132, 255, 0.16);
+    --color-info-border: rgba(100, 176, 255, 0.35);
+
+    --color-inverse-bg: #F5F5F7;
+    --color-inverse-fg: #1D1D1F;
+
+    --color-fill-quiet: rgba(255, 255, 255, 0.08);
+    --color-fill-hover: rgba(255, 255, 255, 0.12);
+    --color-hairline: rgba(255, 255, 255, 0.06);
+    --color-border: rgba(255, 255, 255, 0.10);
+    --color-border-strong: rgba(255, 255, 255, 0.16);
+    --color-border-input: rgba(255, 255, 255, 0.14);
+    --color-dashed: rgba(235, 235, 245, 0.30);
+
+    --color-focus: #64B0FF;
+    --color-focus-halo: rgba(11, 13, 18, 0.9);
+
+    --color-switch-off: #7C7C85;
+    --color-range-track: rgba(255, 255, 255, 0.16);
+    --color-range-thumb: #F5F5F7;
+    --color-range-thumb-border: rgba(0, 0, 0, 0.4);
+
+    --color-chart-neutral: #5A6478;
+    --color-chart-hit: #3A8DFF;
+    --color-chart-target: #F5F5F7;
+    --color-chart-axis: rgba(255, 255, 255, 0.16);
+    --color-chart-grid: rgba(255, 255, 255, 0.06);
+    --color-tornado-pos: #8E8CFF;
+    --color-tornado-neg: #E08A3C;
+
+    --color-skeleton: rgba(255, 255, 255, 0.08);
+    --color-skeleton-shine: rgba(255, 255, 255, 0.14);
+
+    --glass-bg-e1: rgba(28, 30, 38, 0.55);
+    --glass-bg-topbar: rgba(28, 30, 38, 0.58);
+    --glass-bg-e2: rgba(34, 36, 46, 0.62);
+    --glass-bg-e3: rgba(40, 42, 54, 0.80);
+    --glass-border-e1: rgba(255, 255, 255, 0.08);
+    --glass-border-e2: rgba(255, 255, 255, 0.10);
+    --glass-border-e3: rgba(255, 255, 255, 0.14);
+
+    --surface-inset: rgba(255, 255, 255, 0.06);
+    --surface-inset-strong: rgba(255, 255, 255, 0.07);
+    --surface-field: rgba(255, 255, 255, 0.07);
+    --surface-input: rgba(255, 255, 255, 0.08);
+    --surface-button: rgba(255, 255, 255, 0.10);
+    --surface-chip: rgba(255, 255, 255, 0.08);
+    --surface-dropzone: rgba(255, 255, 255, 0.04);
+    --surface-thead: rgba(32, 34, 44, 0.98);
+
+    --shadow-topbar: 0 8px 32px rgba(0, 0, 0, 0.35);
+    --shadow-e1: 0 12px 40px rgba(0, 0, 0, 0.40);
+    --shadow-e2: 0 16px 48px rgba(0, 0, 0, 0.48);
+    --shadow-e3: 0 24px 64px rgba(0, 0, 0, 0.55);
+    --shadow-accent: 0 6px 18px rgba(10, 132, 255, 0.30);
+    --shadow-accent-lg: 0 8px 24px rgba(10, 132, 255, 0.30);
+    --shadow-segment: 0 1px 2px rgba(0, 0, 0, 0.4);
+
+    --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%23A1A1A8' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  }
+}
+
+/* ---- Solid fallbacks: reduced transparency + no backdrop-filter --------- */
+@media (prefers-reduced-transparency: reduce) {
+  :root {
+    --glass-bg-e1: rgba(255, 255, 255, 0.92);
+    --glass-bg-topbar: rgba(255, 255, 255, 0.92);
+    --glass-bg-e2: rgba(255, 255, 255, 0.95);
+    --glass-bg-e3: #FFFFFF;
+    --glass-filter: none;
+    --glass-filter-sm: none;
+    --surface-inset: #F6F7FA;
+    --surface-inset-strong: #F6F7FA;
+    --surface-field: #FFFFFF;
+    --surface-chip: #FFFFFF;
+    --surface-button: #FFFFFF;
+    --surface-dropzone: #F6F7FA;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
+  :root {
+    --glass-bg-e1: #1C1E26;
+    --glass-bg-topbar: #1C1E26;
+    --glass-bg-e2: #22242E;
+    --glass-bg-e3: #282A36;
+    --surface-inset: #262833;
+    --surface-inset-strong: #262833;
+    --surface-field: #262833;
+    --surface-chip: #2A2C37;
+    --surface-button: #2A2C37;
+    --surface-dropzone: #22242E;
+  }
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root {
+    --glass-bg-e1: rgba(255, 255, 255, 0.92);
+    --glass-bg-topbar: rgba(255, 255, 255, 0.92);
+    --glass-bg-e2: rgba(255, 255, 255, 0.95);
+    --glass-bg-e3: #FFFFFF;
+    --glass-filter: none;
+    --glass-filter-sm: none;
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --glass-bg-e1: #1C1E26;
+      --glass-bg-topbar: #1C1E26;
+      --glass-bg-e2: #22242E;
+      --glass-bg-e3: #282A36;
+    }
+  }
+}
+
+/* ---- Reduced motion ---------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --duration-fast: 0ms;
+    --duration: 0ms;
+    --duration-slow: 0ms;
+    --press-scale: 1;
+  }
+}
