@@ -31,6 +31,61 @@ function v1Pipeline(): ModelSpec {
   };
 }
 
+/** A v1 period projection as the v1 heuristic emitted it (profit = revenue − expenses, bootstrapped rows). */
+function v1Financials(): ModelSpec {
+  return {
+    version: 1,
+    template: "period-projection",
+    title: "Period projection",
+    explanation: "Each month we draw revenue and expenses and take the difference.",
+    assumptions: ["The next 12 months behave like the past 36: no new trend or one-off shocks."],
+    model: {
+      kind: "variables",
+      inputs: [
+        { id: "revenue", label: "Revenue", column: "revenue", dist: { type: "normal", mean: 120000, sd: 15000, truncateAtZero: true }, range: { min: 0, max: 200000 } },
+        { id: "expenses", label: "Expenses", column: "expenses", dist: { type: "normal", mean: 85000, sd: 9000, truncateAtZero: true }, range: { min: 0, max: 150000 } },
+      ],
+      expression: "revenue - expenses",
+      horizon: 12,
+      periodLabel: "month",
+      aggregate: "sum",
+      sampling: "bootstrapRows",
+    },
+    output: { label: "Total profit over 12 months", unit: "currency" },
+    target: { value: 400000, direction: "above" },
+    trials: 10000,
+    seed: 42,
+    parameters: [],
+  };
+}
+
+/** A v1 lead-time-demand spec: one daily draw times one lead-time draw (the LT-1 audit defect). */
+function v1LeadTime(): ModelSpec {
+  return {
+    version: 1,
+    template: "lead-time-demand",
+    title: "Lead-time demand",
+    explanation: "We multiply a daily demand by a lead time.",
+    assumptions: [],
+    model: {
+      kind: "variables",
+      inputs: [
+        { id: "demand", label: "Units demanded", column: "units_demanded", dist: { type: "empirical", column: "units_demanded" }, range: { min: 0, max: 200 } },
+        { id: "lead_time", label: "Lead time days", column: "lead_time_days", dist: { type: "empirical", column: "lead_time_days" }, range: { min: 0, max: 30 } },
+      ],
+      expression: "demand * lead_time",
+      horizon: 1,
+      aggregate: "sum",
+      sampling: "independent",
+    },
+    output: { label: "Demand during lead time", unit: "units" },
+    target: { value: 900, direction: "above", label: "Stock on hand" },
+    trials: 10000,
+    seed: 42,
+    parameters: [],
+  };
+}
+
 describe("migrateSpec", () => {
   it("bumps the version and fills every v2 field, preserving v1 judgements on rows models", () => {
     const s = migrateSpec(v1Pipeline(), { asOf: AS_OF });
@@ -70,20 +125,16 @@ describe("migrateSpec", () => {
   });
 
   it("maps sampling to dependence.method and normal.truncateAtZero to proper truncation", () => {
-    const p = proposeModel(
-      "How likely are we to make more than $400,000 profit over the next 12 months?",
-      monthlyFinancials.dataset,
-      monthlyFinancials.profiles,
-    );
-    const s = migrateSpec(p.spec, { asOf: AS_OF });
+    const s = migrateSpec(v1Financials(), { asOf: AS_OF });
     if (s.model.kind !== "variables") throw new Error("expected variables");
-    expect(s.model.dependence.method).toBe("bootstrapRows");
+    expect(s.model.dependence).toEqual({ method: "bootstrapRows", source: "default" });
     expect(s.model.paramUncertainty).toBe("off");
     expect("sampling" in s.model).toBe(false);
+    expect(s.model.inputs.map((i) => i.column)).toEqual(["revenue", "expenses"]);
 
     const t = migrateSpec(
       {
-        ...p.spec,
+        ...v1Financials(),
         model: {
           kind: "variables",
           inputs: [{ id: "x", label: "X", dist: { type: "normal", mean: 1, sd: 1, truncateAtZero: true }, range: { min: 0, max: 5 } }],
@@ -96,20 +147,21 @@ describe("migrateSpec", () => {
       { asOf: AS_OF },
     );
     if (t.model.kind !== "variables") throw new Error("expected variables");
+    expect(t.model.dependence.method).toBe("independent");
     expect(t.model.inputs[0].dist).toEqual({ type: "normal", mean: 1, sd: 1, truncate: { lower: 0 } });
   });
 
   it("turns the v1 lead-time product into the compound kind (audit LT-1)", () => {
-    const p = proposeModel("Chance demand during lead time exceeds 900 units?", inventoryDemand.dataset, inventoryDemand.profiles);
-    expect(p.spec.template).toBe("lead-time-demand");
-    const s = migrateSpec(p.spec, { asOf: AS_OF });
+    const v1 = v1LeadTime();
+    const s = migrateSpec(v1, { asOf: AS_OF });
     const m = s.model as CompoundModel;
     expect(m.kind).toBe("compound");
     expect(m.demand.column).toBe("units_demanded");
     expect(m.leadTime.column).toBe("lead_time_days");
     expect(m.leadTime.round).toBe(true);
     expect(m).toMatchObject({ dailyMethod: "iid", serviceTarget: 0.95, paramUncertainty: "off" });
-    expect(s.target).toEqual(p.spec.target);
+    expect("expression" in m).toBe(false);
+    expect(s.target).toEqual(v1.target);
   });
 
   it("migrates every proposal the v1 heuristic makes on the samples", () => {
