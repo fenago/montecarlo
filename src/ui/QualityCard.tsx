@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ValidationReport } from "../engine/types";
 import { Icon } from "./components";
-import { holdoutVerdict } from "../engine/validate";
+import { holdoutVerdict } from "../engine/uiHelpers";
 
 /** "Model quality" card (copy.md §5.1–5.2, data-context.md §4.1, a11y A56). Never blocks Accept. */
 

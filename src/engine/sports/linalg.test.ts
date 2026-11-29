@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cholesky, denseInverse, effectiveDof, inverseDiagonal, invertLower, quadForm, sandwichQuad, solveWithLinv, type DesignRow } from "./linalg";
+import { cholesky, denseInverse, effectiveDof, inverseDiagonal, invertLower, quadForm, sandwichQuad, shrinkageBiasDof, solveWithLinv, type DesignRow } from "./linalg";
 
 // A = [[4,2,0],[2,5,1],[0,1,3]] (SPD)
 const A = Float64Array.from([4, 2, 0, 2, 5, 1, 0, 1, 3]);
@@ -88,6 +88,32 @@ describe("weighted-ridge diagnostics", () => {
     const P = mm(Ai, XtW2X);
     const want = sumW - 2 * tr(P) + tr(mm(P, mm(Ai, XtWX)));
     expect(effectiveDof(Ainv, 3, lam, design, sumW)).toBeCloseTo(want, 12);
+  });
+
+  it("shrinkageBiasDof equals Σ_i Λ_ii (A⁻¹XᵀWXA⁻¹)_ii, and ν_eff + B = E[Σw e²]/σ² under the ridge prior", () => {
+    const M = mm(mm(Ai, XtWX), Ai);
+    const want = lam.reduce((s, l, i) => s + l * M[i][i], 0);
+    expect(shrinkageBiasDof(Ainv, 3, lam)).toBeCloseTo(want, 12);
+    // Unpenalised parameters contribute nothing.
+    const lam0 = Float64Array.from([1, 0, 2]);
+    const A0 = XtWX.map((r, i) => r.map((v, j) => v + (i === j ? lam0[i] : 0)));
+    const A0i = matInv3(Float64Array.from(A0.flat()));
+    const M0 = mm(mm(A0i, XtWX), A0i);
+    const A0inv = denseInverse(invertLower(cholesky(Float64Array.from(A0.flat()), 3), 3), 3);
+    expect(shrinkageBiasDof(A0inv, 3, lam0)).toBeCloseTo(lam0[0] * M0[0][0] + lam0[2] * M0[2][2], 12);
+    // Exact expectation: e = (I − XA⁻¹XᵀW)ε + XA⁻¹Λ(β − p), ε ~ N(0, σ²I), β − p ~ N(0, σ²Λ⁻¹) ⇒
+    // E[Σ w e²]/σ² = tr(W(I − H)(I − H)ᵀ) + tr(W·XA⁻¹ΛA⁻¹Xᵀ), with H = XA⁻¹XᵀW.
+    const X = rows.map((r) => dense(r.x));
+    const w = rows.map((r) => r.w);
+    const G = rows.length;
+    const H = X.map((xi) => X.map((xj, j) => xi.reduce((s, a, p) => s + a * Ai[p].reduce((t, b, q) => t + b * xj[q], 0), 0) * w[j]));
+    let noise = 0;
+    for (let g = 0; g < G; g++) for (let j = 0; j < G; j++) noise += w[g] * ((g === j ? 1 : 0) - H[g][j]) ** 2;
+    const AlA = mm(mm(Ai, [[lam[0], 0, 0], [0, lam[1], 0], [0, 0, lam[2]]]), Ai);
+    let bias = 0;
+    for (let g = 0; g < G; g++) bias += w[g] * X[g].reduce((s, a, p) => s + a * AlA[p].reduce((t, b, q) => t + b * X[g][q], 0), 0);
+    expect(effectiveDof(Ainv, 3, lam, design, sumW)).toBeCloseTo(noise, 10);
+    expect(shrinkageBiasDof(Ainv, 3, lam)).toBeCloseTo(bias, 10);
   });
 
   it("effectiveDof is n − p for unweighted least squares with a vanishing ridge", () => {

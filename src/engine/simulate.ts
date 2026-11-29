@@ -48,8 +48,9 @@ import { cholesky, nearestCorrelation, spearmanToPearson } from "./dependence";
 import { defaultPrep, migrateSpec, V2_DEFAULTS } from "./migrate";
 import { inWindow } from "../data/dates";
 
-export const MIN_TRIALS = 100;
-export const MAX_TRIALS = 200_000;
+import { MAX_TRIALS, MIN_TRIALS, stressVerdict } from "./uiHelpers";
+
+export { MAX_TRIALS, MIN_TRIALS, STRESS_VERDICT, stressVerdict, type StressVerdict } from "./uiHelpers";
 /** Correlation stress band: trials per run (§5.3). */
 export const STRESS_TRIALS = 2_000;
 const MAX_TRACKED_ROWS = 12;
@@ -1422,57 +1423,6 @@ function stressPoint(engine: Engine, rho: number, seed: number, target: Canonica
   const s = summarize(out.samples);
   const p = target && Number.isFinite(target.value) ? targetShare(out.samples, target) : undefined;
   return { rho, ...(p !== undefined ? { p } : {}), p5: s.p5, p95: s.p95, sd: s.sd };
-}
-
-/** Stress-band thresholds (copy.md §8.2, confirmed in robust-modeling.md §5.3a). */
-export const STRESS_VERDICT = {
-  /** P(target) between the two lines differs by at least this (absolute, 5 points). */
-  points: 0.05,
-  /** …or, for a rare event (both chances under 10% or both over 90%), at least 2 points and a doubling of the tail. */
-  rarePoints: 0.02,
-  rareRatio: 2,
-  /** P5–P95 widths differ by at least this factor (larger ÷ smaller ≥ 1.2). */
-  widthRatio: 1.2,
-} as const;
-
-export interface StressVerdict {
-  /** copy.md `stress.verdict.small` / `stress.verdict.large`. */
-  verdict: "small" | "large";
-  /** |P(target) strong − P(target) independent|, when there is a target. */
-  pointsApart?: number;
-  /** larger ÷ smaller P5–P95 width of the two lines (1 = identical). */
-  widthRatio: number;
-}
-
-/**
- * Does "how much things move together" matter for this answer? "large" when the two stress lines' P(target) differ by
- * ≥ 5 points (≥ 2 points and a doubled tail for rare events), or their 9-in-10 ranges differ in width by ≥ 20%.
- * Both lines use the same random numbers (common random numbers), so the comparison is far less noisy than two
- * independent 2,000-trial runs.
- */
-export function stressVerdict(stress: { independent: StressPoint; strong: StressPoint }): StressVerdict {
-  const { independent: a, strong: b } = stress;
-  const wa = a.p95 - a.p5;
-  const wb = b.p95 - b.p5;
-  const lo = Math.min(wa, wb);
-  const hi = Math.max(wa, wb);
-  const widthRatio = hi <= 0 ? 1 : lo <= 0 ? Infinity : hi / lo;
-  const EPS = 1e-9; // thresholds are inclusive; guard 0.45 − 0.4 = 0.04999…
-  let large = widthRatio >= STRESS_VERDICT.widthRatio - EPS;
-  let pointsApart: number | undefined;
-  if (a.p !== undefined && b.p !== undefined) {
-    pointsApart = Math.abs(b.p - a.p);
-    if (pointsApart >= STRESS_VERDICT.points - EPS) large = true;
-    const rareLow = a.p < 0.1 && b.p < 0.1;
-    const rareHigh = a.p > 0.9 && b.p > 0.9;
-    if ((rareLow || rareHigh) && pointsApart >= STRESS_VERDICT.rarePoints - EPS) {
-      const qa = rareLow ? a.p : 1 - a.p;
-      const qb = rareLow ? b.p : 1 - b.p;
-      const qlo = Math.min(qa, qb);
-      if (qlo <= 0 || Math.max(qa, qb) / qlo >= STRESS_VERDICT.rareRatio - EPS) large = true;
-    }
-  }
-  return { verdict: large ? "large" : "small", ...(pointsApart !== undefined ? { pointsApart } : {}), widthRatio };
 }
 
 export function simulate(spec: ModelSpec | CanonicalSpec, dataset: Dataset, onProgress?: ProgressFn, opts: SimulateOptions = {}): SimulationResult {

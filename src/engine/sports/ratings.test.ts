@@ -1,6 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { buildIndex, capMargin, DEFAULT_RATING_OPTIONS, fitCore, fitRatings, pairContext, recencyWeight, walkForward } from "./ratings";
+import { buildIndex, capMargin, DEFAULT_RATING_OPTIONS, fitCore, fitRatings, idx, pairContext, recencyWeight, walkForward } from "./ratings";
 import { syntheticLeague } from "./synthetic";
+import { createRng } from "../rng";
+import { assignRounds, cleanGames, fbsTeamIds, kickoff } from "./games";
+import fixture from "../../../data/cfb/2025-games.json";
 import type { SeasonGame } from "./types";
 
 const flat = { ...DEFAULT_RATING_OPTIONS, halfLifeWeeks: Infinity, lambdaHfa: 1 };
@@ -87,7 +90,36 @@ describe("fitRatings — synthetic league recovery", () => {
     expect(ctx.varEdge[2]).toBeCloseTo(o.sigmaMarginPrior ** 2 * (2 / o.lambda + 1 / o.lambdaHfa), 6);
   });
 
-  it("σ̂ with the exact ν_eff is close to unbiased under recency weights (true σ = 15)", () => {
+  it("C4: on the real 2025 schedule with β drawn from the ridge prior, mean σ̂ is within ±0.3 of the true 15 at weeks 2, 4 and 9", () => {
+    // The Bayes model the sandwich assumes: r_i ~ N(p_i, σ²/λ_i), HFA ~ N(H0, σ²/λ_H), margin = x'β + N(0, σ²).
+    // σ prior weight 0 so the estimator itself is tested, not the blend.
+    const o = { ...DEFAULT_RATING_OPTIONS, sigmaPriorGames: 0 };
+    const sig = 15;
+    const clean = cleanGames((fixture as { games: unknown[] }).games).games;
+    const ti = buildIndex(fbsTeamIds(clean));
+    const n = ti.ids.length;
+    const rounds = assignRounds(clean).filter((r) => !r.postseason && [2, 4, 9].includes(r.regularWeek ?? -1));
+    expect(rounds).toHaveLength(3);
+    const rng = createRng(4242);
+    const REPS = 60;
+    const sum = rounds.map(() => 0);
+    const geo = clean.map((g) => ({ g, h: idx(ti, g.homeId), a: idx(ti, g.awayId), s: g.neutral ? 0 : 1, t: kickoff(g) }));
+    for (let rep = 0; rep < REPS; rep++) {
+      const beta = Array.from({ length: n }, (_, i) => (i === ti.fcs ? o.fcsPrior + (sig / Math.sqrt(o.lambdaFcs)) * rng.normal() : (sig / Math.sqrt(o.lambda)) * rng.normal()));
+      const hfa = o.hfaPrior + (sig / Math.sqrt(o.lambdaHfa)) * rng.normal();
+      const syn = geo.map(({ g, h, a, s }) => {
+        const m = (h === a ? 0 : beta[h] - beta[a]) + hfa * s + sig * rng.normal();
+        return { ...g, homeScore: 100 + m / 2, awayScore: 100 - m / 2 };
+      });
+      rounds.forEach((r, k) => {
+        const train = syn.filter((g, i) => geo[i].t < r.cutoff);
+        sum[k] += fitCore(train, r.cutoff, ti, o).sPointsMargin;
+      });
+    }
+    for (const s of sum) expect(Math.abs(s / REPS - sig)).toBeLessThan(0.3);
+  }, 30000);
+
+  it("σ̂ with ν_eff + shrinkage bias is close to unbiased under recency weights (true σ = 15)", () => {
     const sig: number[] = [];
     for (const seed of [21, 22, 23, 24, 25, 26]) {
       const L = syntheticLeague({ teams: 40, rounds: 10, sigma: 15, hfa: 3, seed });

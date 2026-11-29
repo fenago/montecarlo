@@ -1,4 +1,4 @@
-import { stressVerdict } from "../engine/simulate";
+import { stressVerdict } from "../engine/uiHelpers";
 import { useState } from "react";
 import type { CSSProperties } from "react";
 import { cfbSpecInfo } from "../engine/sports/specs";

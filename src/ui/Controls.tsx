@@ -1,7 +1,7 @@
 import { useId } from "react";
 import { getAtPath, setAtPath } from "../engine/spec";
 import { cfbSpecInfo } from "../engine/sports/specs";
-import { MAX_TRIALS, MIN_TRIALS } from "../engine/simulate";
+import { MAX_TRIALS, MIN_TRIALS } from "../engine/uiHelpers";
 import { V2_DEFAULTS } from "../engine/migrate";
 import type { BoundsMeaning, ColumnProfile, Dataset, Dependence, Distribution, ModelSpec, ParameterDef, ParamUncertainty, TimePrefs, TimeSeriesSettings, VariableInput } from "../engine/types";
 import { BehavePanel } from "./BehavePanel";

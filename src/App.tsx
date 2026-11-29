@@ -10,7 +10,7 @@ import { setAtPath } from "./engine/spec";
 import { cfbHomeEdge, readCfbMeta } from "./engine/sports/specs";
 import type { Site } from "./engine/sports/types";
 import type { ColumnProfile, ContextChipId, DataContext, Dataset, ModelSpec, PrepReport } from "./engine/types";
-import { gradeModel } from "./engine/validate";
+import { gradeModel } from "./engine/uiHelpers";
 import { fetchClaudeEnabled, prepareDataStep, proposeModelSmart } from "./services/proposeModel";
 import { assessModel, CancelledError, runModel, RunError } from "./services/runSimulation";
 import { ChecksList } from "./ui/ChecksList";
