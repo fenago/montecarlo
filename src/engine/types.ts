@@ -7,7 +7,7 @@
  * Wave 4 (2026-11-29): every v2 field is required, the v1 fields (`amountCv`, `sampling`, `truncateAtZero`) are gone from
  * the canonical types, and `CanonicalSpec = ModelSpec`. Saved v1 JSON is typed `LegacySpec` (end of the Model section)
  * and goes through `migrateSpec()` (src/engine/migrate.ts), which stays permanently. Aliases still imported elsewhere
- * are tagged `v2-shim` and listed in contract.md §4.
+ * were removed in wave 4 (contract.md §4); legacy v1 input is accepted only by migrateSpec.
  */
 export const SPEC_VERSION = 2; // v2: robust modelling (prep, fits, time series, dependence, compound, validation, critic)
 
@@ -227,8 +227,6 @@ export type GammaDist = { type: "gamma"; shape: number; scale: number; truncate?
 export type StudentTDist = { type: "studentT"; mean: number; scale: number; df: number; logScale?: boolean; truncate?: Truncate };
 /** The full v2 family set. */
 export type Distribution = DistributionV1 | GammaDist | StudentTDist;
-/** @deprecated v2-shim alias of `Distribution`; delete once its last importers switch (contract.md §4). */
-export type DistributionV2 = Distribution;
 
 export type DistributionType = Distribution["type"];
 /** Families the fitter can be pinned to ("Distribution per input" knob). */
@@ -404,10 +402,6 @@ export interface ModelSpec {
 /** What every consumer reads: the output of migrateSpec. Since wave 4 it is the spec itself. */
 export type CanonicalSpec = ModelSpec;
 export type CanonicalModel = ModelDef;
-/** @deprecated v2-shim alias of `RowsModel`; delete once its last importers switch (contract.md §4). */
-export type CanonicalRowsModel = RowsModel;
-/** @deprecated v2-shim alias of `VariablesModel`; delete once its last importers switch (contract.md §4). */
-export type CanonicalVariablesModel = VariablesModel;
 
 // ---------- Legacy input: saved v1 JSON or partial v2. Accepted ONLY by migrateSpec. ----------
 /** v1 normal: `truncateAtZero` was a clamp max(0, x); migrateSpec turns it into `truncate { lower: 0 }`. */
