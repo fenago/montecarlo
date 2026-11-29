@@ -23,7 +23,7 @@ import type {
   RowsModel,
 } from "../engine/types";
 import { flowOrStock } from "../engine/timeseries";
-import { dateOrdinal, detectGrain, isoKey, parseDateParts } from "./dates";
+import { dateOrdinal, detectGrain, inWindow, isoKey, parseDateParts } from "./dates";
 import { inheritFormats, parseNumber } from "./parse";
 import { profileDataset } from "./profile";
 import { fitSeries, median, quantileSorted, robustZ, scanOutliers, tukeyFences } from "./robust";
@@ -232,14 +232,9 @@ export function prepare(ds: Dataset, opts: PrepareOptions): { dataset: Dataset; 
   // ----- 2. rows window -----
   if (isRows && use?.window) {
     const { dateColumn, start, end } = use.window;
-    const L = (s: string) => s.length;
     rows.forEach((r, i) => {
       if (!alive[i]) return;
-      const nk = normKey(r[dateColumn]);
-      if (!nk) return;
-      const afterEnd = nk.key.slice(0, L(end)) > end;
-      const beforeStart = start ? nk.key.slice(0, L(start)) < start : false;
-      if (afterEnd || beforeStart) drop(i, dateColumn, "window");
+      if (!inWindow(r[dateColumn], { start, end })) drop(i, dateColumn, "window");
     });
   }
 

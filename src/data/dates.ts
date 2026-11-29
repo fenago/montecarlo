@@ -73,3 +73,30 @@ export function detectGrain(ordinals: number[]): { granularity: Granularity; reg
   if (md >= 360 && md <= 370) return { granularity: "year", regular: all(365, 366) };
   return { granularity: "irregular", regular: false };
 }
+
+/** Sortable ISO prefix of a date-like cell ("2026", "2026-10", "2026-10-01"), or null when unparseable. */
+export function dateKeyOf(v: unknown): string | null {
+  if (typeof v === "number" && Number.isInteger(v) && v >= 1000 && v <= 9999) return String(v);
+  if (typeof v !== "string") return null;
+  const s = v.trim();
+  if (/^\d{4}$/.test(s)) return s;
+  const p = parseDateParts(s);
+  if (!p) return null;
+  return p.grain === "day" ? isoKey(p) : isoKey(p).slice(0, 7);
+}
+
+/**
+ * Is a date-like cell inside [start, end] (both inclusive, start optional)? Each bound is compared at the
+ * coarser of the two precisions ("2026-10" vs start "2026-10-01" is inside). Unparseable or missing cells are outside.
+ */
+export function inWindow(cell: unknown, window: { start?: string; end: string }): boolean {
+  const k = dateKeyOf(cell);
+  if (!k) return false;
+  const le = (x: string, y: string) => {
+    const n = Math.min(x.length, y.length);
+    return x.slice(0, n) <= y.slice(0, n);
+  };
+  const end = dateKeyOf(window.end) ?? window.end;
+  const start = window.start === undefined ? undefined : dateKeyOf(window.start) ?? window.start;
+  return le(k, end) && (start === undefined || le(start, k));
+}
