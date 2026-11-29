@@ -729,6 +729,28 @@ export function critique(input: CritiqueInput): CriticFinding[] {
       const e0 = es[0];
       add("C-06", c, "warn", `Some ${c} values look like percentages (${es.length === 1 ? rowRef(e0.row) : rowsRef(es.map((e) => e.row))}), so we read ${e0.from} as ${fmtPct(e0.to)}. Check ${es.length === 1 ? "that value" : "those values"} in your file.`, { inputs: [c] });
     }
+    // Defence in depth: the profile's scaleMix says the column mixes scales even when prep recorded no rescale.
+    const probCols = new Set<string>();
+    if (model.kind === "rows" && model.probabilityColumn) probCols.add(model.probabilityColumn);
+    for (const c of modelColumns) if (prof.get(c)?.type === "probability") probCols.add(c);
+    for (const c of probCols) {
+      if (rescaled.has(c)) continue;
+      const mix = prof.get(c)?.scaleMix;
+      if (!mix || mix.percents === 0 || mix.fractions === 0 || mix.percents >= mix.fractions) continue; // not mixed, or a whole-column percent scale
+      const hits: number[] = [];
+      const vals: number[] = [];
+      dataset.rows.forEach((r, pi) => {
+        const v = r[c];
+        if (typeof v === "number" && v > 1 && v <= 100) {
+          hits.push(rawIndex ? rawIndex[pi] : pi);
+          vals.push(v);
+        }
+      });
+      const where = hits.length ? ` (${hits.length === 1 ? rowRef(hits[0]) : rowsRef(hits)})` : "";
+      const one = mix.percents === 1;
+      const first = vals.length ? `${vals[0]} should probably be ${fmtPct(vals[0] / 100)}` : "they may be read on the wrong scale";
+      add("C-06", c, "warn", `${one ? "One" : `${mix.percents}`} ${c} ${one ? "value looks" : "values look"} like ${one ? "a percentage" : "percentages"}${where} while the rest are between 0 and 1, so ${first}. Check ${one ? "that value" : "those values"} in your file.`, { inputs: [c] });
+    }
   }
 
   // ================= C-07 inconsistent three-point =================

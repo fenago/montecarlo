@@ -127,6 +127,28 @@ describe("KAT-2.3 one 70 in a probability column", () => {
   });
 });
 
+describe("KAT-2.3b stray percent with a window", () => {
+  it("decides the probability scale on the full column, then applies it in-window", () => {
+    const lines = csv("sales_pipeline.csv").split("\n");
+    lines[1] = "Acme Corp renewal,Negotiation,30000,70,2026-12";
+    const ds = parseText(lines.join("\n"), "p");
+    const window = { dateColumn: "close_month", start: "2026-10-01", end: "2026-12-31" };
+    const use: PrepUse = { ...pipeUse, columns: [...pipeUse.columns, "close_month"], window };
+    const { dataset, report } = prepare(ds, { prep: base, use });
+    expect(report.rowsUsed).toBeLessThan(24);
+    expect(dataset.rows.find((r) => r.deal === "Acme Corp renewal")!.win_probability).toBeCloseTo(0.7, 12);
+    expect(report.changed).toEqual([{ row: 0, column: "win_probability", from: 70, to: 0.7, reason: "rescaled" }]);
+    // via prepareForSpec
+    const spec = {
+      prep: base,
+      context: { hints: [] },
+      model: { kind: "rows", amountColumn: "amount", probabilityColumn: "win_probability", dependence: { groupColumn: "stage" }, window },
+    } as never;
+    const r2 = prepareForSpec(ds, spec);
+    expect(r2.report.changed.some((c) => c.reason === "rescaled" && c.to === 0.7)).toBe(true);
+  });
+});
+
 describe("KAT-2.4 duplicates", () => {
   it("3 exact duplicates are dropped, total unchanged", () => {
     const lines = csv("sales_pipeline.csv").trimEnd().split("\n");

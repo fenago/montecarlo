@@ -176,6 +176,39 @@ function atLeastCut(n: number): number {
   return Number.isInteger(n) ? n - 0.5 : n;
 }
 
+const fmtCut = (x: number) => String(Math.abs(x));
+
+/**
+ * One plain-language line explaining the half-point cut-off when a whole-number continuity correction was applied
+ * (QA: "by more than 7" is shown as 7.5 without saying why). Null when no correction was made.
+ */
+export function wholeNumberNote(pq: CfbQuestion): string | null {
+  if (pq.market === "total") {
+    if (pq.totalCut === undefined || pq.totalLine === undefined) return null;
+    const n = pq.totalLine;
+    const cut = fmtCut(pq.totalCut);
+    const above = pq.totalDirection !== "below";
+    const phrase = above ? (pq.totalInclusive ? `at least ${n}` : `over ${n}`) : pq.totalInclusive ? `at most ${n}` : `under ${n}`;
+    const means = above ? (pq.totalInclusive ? `${n} or more` : `${n + 1} or more`) : pq.totalInclusive ? `${n} or fewer` : `${n - 1} or fewer`;
+    return `Scores are whole numbers, so '${phrase}' means a total of ${means} points — we use ${cut} as the cut-off.`;
+  }
+  if (pq.spreadTarget === undefined) return null;
+  const cut = fmtCut(pq.spreadTarget);
+  if (pq.atLeast !== undefined && Number.isInteger(pq.atLeast)) {
+    const verb = pq.spreadDirection === "below" ? "lose" : "win";
+    return `Scores are whole numbers, so '${verb} by at least ${pq.atLeast}' includes ${verb === "win" ? "winning" : "losing"} by exactly ${pq.atLeast} — we use ${cut} as the cut-off.`;
+  }
+  if (pq.strict !== undefined) {
+    const n = pq.strict;
+    if (pq.spreadDirection === "below")
+      return `Scores are whole numbers, so 'lose by more than ${n}' means losing by ${n + 1} or more — we use ${cut} as the cut-off.`;
+    if (pq.spreadTarget < 0)
+      return `Scores are whole numbers, so 'lose by fewer than ${n}' means losing by ${n - 1} or less (or winning) — we use ${cut} as the cut-off.`;
+    return `Scores are whole numbers, so 'more than ${n}' means winning by ${n + 1} or more — we use ${cut} as the cut-off.`;
+  }
+  return null;
+}
+
 /** Over unless the question only asks for fewer/less/under/at most ("over/under 52.5" stays over). */
 function totalDirection(q: string): "above" | "below" {
   const below = /\b(under|fewer|less|below|at most)\b|\bno more than\b/.test(q);
@@ -228,6 +261,7 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
   const pq = parseCfbQuestion(question);
   const { ctx, site } = orientContext(meta, teamA);
   const p = predictPair(ctx, site);
+  const wholeNote = wholeNumberNote(pq);
   const base = {
     columns: { label: null, amount: null, probability: null, low: null, mode: null, high: null },
     inputs: [],
@@ -251,6 +285,7 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
         ...commonAssumptions(meta, ctx, p),
         "Home field changes who wins, not how many points are scored, so venue doesn't move the total.",
         TOTAL_RANGE_NOTE,
+        ...(wholeNote ? [wholeNote] : []),
         ...(Number.isInteger(cut) ? [`A total of exactly ${cut} (a push) isn't counted separately.`] : []),
       ],
       expression: "expected_total + noise_total",
@@ -269,6 +304,7 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
     explanation: `Ratings from every ${meta.season} FBS game, adjusted for opponent and venue, put ${teamA} ${Math.abs(rel).toFixed(1)} points ${rel >= 0 ? "better" : "worse"} than ${teamB} on a neutral field. Home field is worth about ${ctx.hfa.toFixed(1)} points. Each simulated game ${sideWords(site, teamA, teamB)} adds game-day luck and the uncertainty left in the ratings. A positive margin means ${teamA} wins; the ratings alone give ${teamA} a ${pctWord(p.pWinA)} chance.`,
     assumptions: [
       ...commonAssumptions(meta, ctx, p),
+      ...(wholeNote ? [wholeNote] : []),
       ...(value !== 0 && Number.isInteger(value) ? [`A margin of exactly ${Math.abs(value)} (a push) isn't counted separately.`] : []),
     ],
     expression: "rating_edge + home_edge + noise",

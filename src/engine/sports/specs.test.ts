@@ -10,7 +10,7 @@ import fixture from "../../../data/cfb/2025-games.json";
 import { normCdf } from "../distributions";
 import { predictPair, TOTAL_RANGE_NOTE } from "./predict";
 import { fitRatings } from "./ratings";
-import { buildCfbMeta, cfbHomeEdge, cfbSpecInfo, orientContext, parseCfbQuestion, readCfbMeta, type CfbMatchupMeta } from "./specs";
+import { buildCfbMeta, cfbHomeEdge, cfbSpecInfo, orientContext, parseCfbQuestion, readCfbMeta, wholeNumberNote, type CfbMatchupMeta } from "./specs";
 import type { SeasonGame, Site } from "./types";
 
 const games = (fixture as { games: SeasonGame[] }).games;
@@ -75,6 +75,53 @@ describe("parseCfbQuestion", () => {
   });
 });
 
+describe("wholeNumberNote (why a half-point cut-off is used)", () => {
+  const note = (q: string) => wholeNumberNote(parseCfbQuestion(q));
+  it("explains each margin correction in plain words", () => {
+    expect(note("Will Georgia beat Alabama by more than 7?")).toBe(
+      "Scores are whole numbers, so 'more than 7' means winning by 8 or more — we use 7.5 as the cut-off.",
+    );
+    expect(note("Will Georgia win by at least 10?")).toBe(
+      "Scores are whole numbers, so 'win by at least 10' includes winning by exactly 10 — we use 9.5 as the cut-off.",
+    );
+    expect(note("Will Georgia lose by 7 or more?")).toBe(
+      "Scores are whole numbers, so 'lose by at least 7' includes losing by exactly 7 — we use 6.5 as the cut-off.",
+    );
+    expect(note("Will Georgia lose by more than 7?")).toBe(
+      "Scores are whole numbers, so 'lose by more than 7' means losing by 8 or more — we use 7.5 as the cut-off.",
+    );
+    expect(note("Will Georgia lose by fewer than 7?")).toBe(
+      "Scores are whole numbers, so 'lose by fewer than 7' means losing by 6 or less (or winning) — we use 6.5 as the cut-off.",
+    );
+  });
+  it("explains each total correction in plain words", () => {
+    expect(note("Will Georgia and Alabama score over 54 total points?")).toBe(
+      "Scores are whole numbers, so 'over 54' means a total of 55 or more points — we use 54.5 as the cut-off.",
+    );
+    expect(note("Will Georgia and Alabama score at least 55 total points?")).toBe(
+      "Scores are whole numbers, so 'at least 55' means a total of 55 or more points — we use 54.5 as the cut-off.",
+    );
+    expect(note("Will Georgia and Alabama score under 48 total points?")).toBe(
+      "Scores are whole numbers, so 'under 48' means a total of 47 or fewer points — we use 47.5 as the cut-off.",
+    );
+    expect(note("Will Georgia and Alabama score at most 45 total points?")).toBe(
+      "Scores are whole numbers, so 'at most 45' means a total of 45 or fewer points — we use 45.5 as the cut-off.",
+    );
+  });
+  it("is null when no correction was made (half-point numbers, book lines, plain win, signed spreads)", () => {
+    for (const q of [
+      "Will Georgia beat Alabama?",
+      "Will Georgia lose?",
+      "Georgia +3.5 vs Alabama",
+      "Will Georgia win by at least 6.5?",
+      "Will Georgia beat Alabama by more than 7.5?",
+      "Will Georgia and Alabama go under 45.5 total points?",
+      "Georgia vs Alabama o/u 52",
+    ])
+      expect(note(q)).toBeNull();
+  });
+});
+
 describe("meta", () => {
   it("readCfbMeta accepts the loader's meta and rejects anything else", () => {
     const { dataset } = matchup();
@@ -132,6 +179,7 @@ describe("proposeModel with a CFB season fit", () => {
     const s = proposeModel("Will Georgia beat Alabama by more than 7?", dataset, profiles).spec;
     expect(s.target).toEqual({ value: 7.5, direction: "above", label: "Win by more than 7" });
     expect(s.assumptions.join(" ")).not.toMatch(/push/);
+    expect(s.assumptions).toContain("Scores are whole numbers, so 'more than 7' means winning by 8 or more — we use 7.5 as the cut-off.");
     if (s.model.kind !== "variables") throw new Error("variables");
     expect(s.model.inputs[1].dist).toEqual({ type: "constant", value: Math.round(fit.hfa * 100) / 100 });
     const plus = proposeModel("Georgia +3.5 vs Alabama", dataset, profiles).spec;
@@ -188,6 +236,8 @@ describe("proposeModel with a CFB season fit", () => {
     const most = proposeModel("Will Georgia and Alabama score at most 45 total points?", dataset, profiles).spec;
     expect(most.target).toEqual({ value: 45.5, direction: "below", label: "At most 45" });
     expect(most.assumptions.join(" ")).not.toMatch(/push/);
+    expect(atl.assumptions).toContain("Scores are whole numbers, so 'at least 50' means a total of 50 or more points — we use 49.5 as the cut-off.");
+    expect(over.assumptions.filter((a) => a.startsWith("Scores are whole numbers"))).toHaveLength(1);
   });
 
   it("builds a total-points spec for over/under questions", () => {
@@ -225,6 +275,7 @@ describe("proposeModel with a CFB season fit", () => {
     }
     const m = proposeModel("Will Georgia beat Alabama?", dataset, profiles).spec;
     expect(m.assumptions).not.toContain(TOTAL_RANGE_NOTE);
+    expect(m.assumptions.join(" ")).not.toMatch(/whole numbers/);
   });
 
   it("a Claude-style choice goes through the same builder; wrong team names are rejected", () => {

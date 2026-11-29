@@ -202,6 +202,17 @@ describe("WP-3 → KAT-2.1 / 2.3 / 2.4 through the whole pipeline", () => {
     expect(r.stats.mean).toBe(cleanRun.stats.mean);
   });
 
+  it("C-06 regression: an in-window 70 with the 'this quarter' question → one C-06 and the 70 read as 0.70", () => {
+    const text = csv("sales_pipeline.csv").replace("Acme Corp renewal,Negotiation,30000,0.7,", "Acme Corp renewal,Negotiation,30000,70,");
+    const c = propose(text, "sales_pipeline.csv", PIPELINE_Q);
+    expect((c.spec.model as RowsModel).window).toEqual({ dateColumn: "close_month", end: "2026-12-31" });
+    expect(c.proposal.checks?.filter((f) => f.id === "C-06")).toHaveLength(1);
+    const r = run(c.spec, c.raw);
+    const acme = r.prepared.rows.find((row) => row.deal === "Acme Corp renewal")!;
+    expect(acme.win_probability).toBeCloseTo(0.7, 12);
+    expect(expectedRowsTotal(c.spec.model as RowsModel, r.prepared)).toBeCloseTo(184_450, 6);
+  });
+
   it("KAT-2.4: 3 exact duplicate rows are dropped (3 drops, one C-09) and the total stays 378,900", () => {
     const lines = csv("sales_pipeline.csv").trim().split(/\r?\n/);
     const c = propose([...lines, lines[1], lines[2], lines[3]].join("\n"), "sales_pipeline.csv", PIPELINE_ALL_Q);

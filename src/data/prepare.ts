@@ -229,11 +229,15 @@ export function prepare(ds: Dataset, opts: PrepareOptions): { dataset: Dataset; 
   }
 
   // ----- 2. rows window -----
+  const windowDropped = new Set<number>();
   if (isRows && use?.window) {
     const { dateColumn, start, end } = use.window;
     rows.forEach((r, i) => {
       if (!alive[i]) return;
-      if (!inWindow(r[dateColumn], { start, end })) drop(i, dateColumn, "window");
+      if (!inWindow(r[dateColumn], { start, end })) {
+        drop(i, dateColumn, "window");
+        windowDropped.add(i);
+      }
     });
   }
 
@@ -274,13 +278,16 @@ export function prepare(ds: Dataset, opts: PrepareOptions): { dataset: Dataset; 
       : []
     : profiles.filter((p) => p.roles.includes("probability")).map((p) => p.name);
   for (const c of probCols) {
-    const idx = rows.map((_, i) => i).filter((i) => alive[i] && toNum(rows[i][c]) !== null);
-    const vals = idx.map((i) => toNum(rows[i][c]) as number);
-    const n = vals.length;
+    // The scale is decided on the FULL column (rows cut by the window still vote), then applied to the rows that remain.
+    const full = rows.map((_, i) => i).filter((i) => (alive[i] || windowDropped.has(i)) && toNum(rows[i][c]) !== null);
+    const n = full.length;
     if (n === 0) continue;
+    const fullVals = full.map((i) => toNum(rows[i][c]) as number);
+    const idx = full.filter((i) => alive[i]);
+    const vals = idx.map((i) => toNum(rows[i][c]) as number);
     const scale = override(c)?.scale ?? "auto";
-    const fr = vals.filter((v) => v >= 0 && v <= 1).length;
-    const pc = vals.filter((v) => v > 1 && v <= 100).length;
+    const fr = fullVals.filter((v) => v >= 0 && v <= 1).length;
+    const pc = fullVals.filter((v) => v > 1 && v <= 100).length;
     if (scale === "fraction") continue;
     if (scale === "percent" || (scale === "auto" && pc / n >= 0.9)) {
       idx.forEach((i, k) => (vals[k] >= 0 && vals[k] <= 100 ? change(i, c, vals[k] / 100, "rescaled") : blankOut(i, c, "invalid")));

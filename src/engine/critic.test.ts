@@ -615,6 +615,26 @@ describe("critique — per check", () => {
     expect(ids(run({ ...single(vals), prep: prepOf(21, { outliers: [{ row: 20, column: "x", value: 500, z: 3, extreme: false, action: "keep" }] }) }))).not.toContain("C-05");
   });
 
+  it("C-06 also fires from the profile's scaleMix when prep recorded no rescale (once)", () => {
+    const rows = pipeline.dataset.rows.map((r, i) => (i === 0 ? { ...r, win_probability: 70 } : r));
+    const dataset = { ...pipeline.dataset, rows };
+    const profiles = pipeline.profiles.map((p) => (p.name === "win_probability" ? { ...p, scaleMix: { fractions: 23, percents: 1, invalid: 0 } } : p));
+    const fs = run({ spec: v1Pipeline(), dataset, profiles, question: q, prep: prepOf(24, { changed: [] }) });
+    const c06 = fs.filter((f) => f.id === "C-06");
+    expect(c06).toHaveLength(1);
+    expect(c06[0]).toMatchObject({ severity: "fix", caps: "B", key: "C-06:win_probability", inputs: ["win_probability"] });
+    expect(c06[0].message).toContain("70");
+    expect(c06[0].message).toContain("row 1 (Acme Corp renewal)");
+    // prep's rescale and the profile agree → still exactly one C-06
+    const both = run({ spec: v1Pipeline(), dataset: pipeline.dataset, profiles, question: q, prep: prepOf(24, { changed: [{ row: 0, column: "win_probability", from: 70, to: 0.7, reason: "rescaled" }] }) });
+    expect(both.filter((f) => f.id === "C-06")).toHaveLength(1);
+    // a clean scaleMix (no percents) or a mostly-percent column doesn't fire
+    const clean = pipeline.profiles.map((p) => (p.name === "win_probability" ? { ...p, scaleMix: { fractions: 24, percents: 0, invalid: 0 } } : p));
+    expect(ids(run({ spec: v1Pipeline(), ...pipeline, profiles: clean, question: q }))).not.toContain("C-06");
+    const pct = pipeline.profiles.map((p) => (p.name === "win_probability" ? { ...p, scaleMix: { fractions: 2, percents: 22, invalid: 0 } } : p));
+    expect(ids(run({ spec: v1Pipeline(), ...pipeline, profiles: pct, question: q }))).not.toContain("C-06");
+  });
+
   it("C-06 mixed scale: a few rescaled values warn; a whole-column percent scale doesn't", () => {
     const all = pipeline.dataset.rows.map((_, row) => ({ row, column: "win_probability", from: 50, to: 0.5, reason: "rescaled" as const }));
     expect(ids(run({ spec: base("weighted-pipeline", rowsModel({ window: { dateColumn: "close_month", end: "2026-12-31" } })), ...pipeline, prep: prepOf(24, { changed: all }) }))).not.toContain("C-06");
