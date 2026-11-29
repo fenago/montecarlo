@@ -151,7 +151,6 @@ describe("validateSpec", () => {
     expect(errorsOf(setAtPath(s, "model.timeSeries.series", ["revenue", "profit"]), p).join()).toMatch(/"profit" is not one of the inputs/);
     expect(errorsOf(setAtPath(s, "model.timeSeries.timeColumn", "revenue"), p).join()).toMatch(/isn't a date or period column/);
     expect(errorsOf(setAtPath(s, "model.timeSeries.granularity", "irregular"), p).length).toBeGreaterThan(0);
-    expect(errorsOf(setAtPath(s, "model.sampling", "independent"), p).join()).toMatch(/superseded/);
   });
 
   it("v2 rows: window column is a date, slip and bias ranges, group column exists, no matrix", () => {
@@ -224,12 +223,6 @@ describe("defaultParameters", () => {
     expect(f.filter((p) => p.group === "How inputs behave" && p.advanced).map((p) => p.id)).toEqual(["residuals", "trendUncertainty", "drift"]);
     const c = defaultParameters(inventory());
     expect(c.map((p) => p.id)).toEqual(["trials", "target", "serviceTarget", "dailyMethod", "reviewPeriod", "paramUncertainty", "autoTrials", "seed"]);
-  });
-
-  it("a v1 spec keeps its v1 knobs (amountCv) without crashing", () => {
-    const s = pipeline();
-    const v1 = { ...s, model: { kind: "rows" as const, amountColumn: "amount", probabilityColumn: "win_probability", threePointShape: "pert" as const, probabilityMultiplier: 1, amountCv: 0.1 } };
-    expect(defaultParameters(v1 as unknown as ModelSpec).map((p) => p.bind)).toContain("model.amountCv"); // legacy JSON
   });
 
   it("v2-only specs validate and get knobs without amountCv, sampling or truncateAtZero", () => {

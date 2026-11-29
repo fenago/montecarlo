@@ -42,7 +42,6 @@ export const DistributionSchema = z.discriminatedUnion("type", [
     mean: finite,
     sd: finite,
     truncate: TruncateSchema.optional(),
-    truncateAtZero: z.boolean().optional(), // @deprecated v1 (migrateSpec → truncate)
   }),
   z.strictObject({ type: z.literal("lognormal"), mean: finite, sd: finite, truncate: TruncateSchema.optional() }),
   z.strictObject({ type: z.literal("triangular"), min: finite, mode: finite, max: finite }),
@@ -96,7 +95,6 @@ export const RowsModelSchema = z.strictObject({
   slip: finite.optional(),
   amountNoise: z.strictObject({ cv: finite, discount: finite, source: z.enum(["data", "assumed"]) }).optional(),
   probabilityCalibration: z.enum(["as-recorded", "stage-history"]).optional(),
-  amountCv: finite.optional(), // @deprecated v1 (optional since the contract flip; deleted in wave 4)
 });
 
 export const VariableInputSchema = z.strictObject({
@@ -132,7 +130,6 @@ export const VariablesModelSchema = z.strictObject({
   dependence: DependenceSchema.optional(),
   timeSeries: TimeSeriesSettingsSchema.optional(),
   paramUncertainty: ParamUncertaintySchema.optional(),
-  sampling: z.enum(["independent", "bootstrapRows"]).optional(), // @deprecated v1 (migrateSpec → dependence)
 });
 
 export const CompoundModelSchema = z.strictObject({
@@ -777,7 +774,6 @@ export function validateSpec(
     if (triple !== 0 && triple !== 3) errors.push("model: low, mode and high columns must be set together.");
     if (triple === 0 && m.amountColumn === undefined)
       errors.push("model: a rows model needs an amount column or a low/mode/high triple.");
-    if (m.amountCv !== undefined && (m.amountCv < 0 || m.amountCv > 5)) errors.push("model.amountCv: must be between 0 and 5.");
     if (m.probabilityMultiplier < 0 || m.probabilityMultiplier > 10)
       errors.push("model.probabilityMultiplier: must be between 0 and 10.");
     checkDependence(m.dependence, "model.dependence", ["independent", "factor"], null, needColumn, errors);
@@ -809,14 +805,12 @@ export function validateSpec(
     m.inputs.forEach((inp, i) => checkInput(inp, `model.inputs.${i}`, ids));
     errors.push(...checkExpression(m.expression, [...ids]).map((e) => `model.expression: ${e}`));
     if (m.horizon < 1 || m.horizon > 1000) errors.push("model.horizon: must be between 1 and 1000.");
-    // v2 reads dependence; v1 sampling (accepted for unmigrated saved specs) is the fallback.
-    const method = m.dependence?.method ?? m.sampling ?? "independent";
+    const method = m.dependence?.method ?? "independent";
     if (s.template === "matchup" && method !== "independent")
       errors.push("model.dependence: a matchup draws each team's score on its own, so it must be independent.");
     if (method === "bootstrapRows" && !m.inputs.some((i) => i.column !== undefined))
       errors.push("model.dependence: replaying whole rows needs at least one input with a column.");
     checkDependence(m.dependence, "model.dependence", ["independent", "copula", "bootstrapRows"], ids, needColumn, errors);
-    if (m.dependence && m.sampling !== undefined) errors.push("model.sampling: superseded by model.dependence; set only one.");
     const ts = m.timeSeries;
     if (ts) {
       needTimeColumn(ts.timeColumn, "model.timeSeries.timeColumn");
@@ -945,20 +939,6 @@ export function defaultParameters(spec: ModelSpec): ParameterDef[] {
           group: "Model",
           kind: "slider",
           bind: "model.amountNoise.cv",
-          min: 0,
-          max: 0.5,
-          step: 0.01,
-          format: "percent",
-        });
-      else if (m.amountCv !== undefined)
-        // v1 legacy: an unmigrated saved spec still carries amountCv; a v2 spec without amountNoise gets no knob.
-        push({
-          id: "amountCv",
-          label: "Deal-size variability",
-          help: `How far each ${m.amountColumn} might drift from what's recorded (one typical swing).`,
-          group: "Model",
-          kind: "slider",
-          bind: "model.amountCv",
           min: 0,
           max: 0.5,
           step: 0.01,

@@ -554,6 +554,6 @@ describe("matchup (unchanged)", () => {
     const bad2 = { ...s, model: { ...s.model, dependence: { method: "copula", source: "user" } } };
     expect(validateSpec(bad2, profiles).ok).toBe(false);
     const legacy = { ...s, model: { ...s.model, dependence: undefined, sampling: "bootstrapRows" } }; // v1 saved spec
-    expect(validateSpec(legacy, profiles).ok).toBe(false);
+    expect(validateSpec(migrateSpec(legacy as unknown as Parameters<typeof migrateSpec>[0]), profiles).ok).toBe(false);
   });
 });
