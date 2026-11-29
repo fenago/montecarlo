@@ -72,13 +72,13 @@ export function Stepper({ steps, current, onGo }: { steps: StepDef[]; current: n
   );
 }
 
-export function Switch({ checked, onChange, label }: { checked: boolean; onChange: (v: boolean) => void; label: string }) {
+export function Switch({ checked, onChange, label, hideLabel }: { checked: boolean; onChange: (v: boolean) => void; label: string; hideLabel?: boolean }) {
   return (
     <button type="button" className="switch" role="switch" aria-checked={checked} onClick={() => onChange(!checked)}>
       <span className="switch__track" aria-hidden="true">
         <span className="switch__thumb" />
       </span>
-      <span className="switch__label">{label}</span>
+      <span className={hideLabel ? "switch__label visually-hidden" : "switch__label"}>{label}</span>
     </button>
   );
 }

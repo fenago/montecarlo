@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState } from "react";
+import type { ValidationReport } from "../engine/types";
+import { Icon } from "./components";
+
+/** "Model quality" card (copy.md §5.1–5.2, data-context.md §4.1, a11y A56). Never blocks Accept. */
+
+const LABEL = { A: "Solid", B: "Usable — check the notes below", C: "Shaky — read the checks before relying on it" } as const;
+const TONE = { A: "success", B: "warning", C: "danger" } as const;
+
+export function validationLine(v: ValidationReport): string | null {
+  const h = v.holdout;
+  if (!h) return v.holdoutSkipped ?? null;
+  const per = `${h.periodLabel}s`;
+  if (h.verdict === "tooNarrow") return `Tested on your last ${h.hVal} ${per}: the likely range caught only ${h.hits80} of ${h.hVal} actual values. The real range is probably wider.`;
+  if (h.verdict === "tooWide") return `Tested on your last ${h.hVal} ${per}: the likely range caught all ${h.hVal}, and was much wider than needed. The real range is probably narrower.`;
+  return `Tested on your last ${h.hVal} ${per}: the likely range (8 in 10) caught ${h.hits80} of ${h.hVal} actual values. That's about what we'd expect.`;
+}
+
+export function QualityCard({ report, pending }: { report?: ValidationReport; pending?: boolean }) {
+  const grade = report?.grade;
+  const [announce, setAnnounce] = useState("");
+  const prev = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (grade && prev.current && prev.current !== grade) setAnnounce(`Model quality is now ${grade}: ${LABEL[grade]}`);
+    prev.current = grade;
+  }, [grade]);
+
+  const showGrade = !pending && grade;
+  const line = report ? validationLine(report) : null;
+  return (
+    <section className="card card--glass quality" aria-labelledby="quality-h">
+      <div className="row row--between row--wrap">
+        <h3 className="card__title" id="quality-h">Model quality</h3>
+        {showGrade ? (
+          <span className={`badge badge--${TONE[grade]} quality__grade`} aria-label={`Model quality ${grade}: ${LABEL[grade]}`}>
+            <span className="quality__letter" aria-hidden="true">{grade}</span>
+            <span aria-hidden="true">{LABEL[grade]}</span>
+          </span>
+        ) : (
+          <span className="badge badge--neutral" role="status">
+            <span className="spinner" aria-hidden="true" /> Checking…
+          </span>
+        )}
+      </div>
+      {report && (
+        <ul className="quality__reasons">
+          {report.reasons.slice(0, 3).map((r, i) => (
+            <li key={i} className="quality__reason">
+              <span className={r.ok ? "text-success" : "text-warning"} aria-hidden="true">
+                <Icon name={r.ok ? "check" : "alert"} />
+              </span>
+              <span className="visually-hidden">{r.ok ? "Good: " : "Attention: "}</span>
+              <span>{r.text}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {pending ? (
+        <p className="text-secondary" role="status">Testing on your recent history…</p>
+      ) : (
+        line && <p className="text-secondary quality__validation">{line}</p>
+      )}
+      <details className="disclosure">
+        <summary className="disclosure__summary">How is this decided?</summary>
+        <div className="disclosure__body">
+          <p className="text-secondary">
+            We grade the model on three things: how much history each input has, how well the shapes fit your data, and — for projections — how it did when we tested it on your recent past.
+          </p>
+          {report?.holdout && (
+            <p className="text-secondary">We built the model without your last {report.holdout.hVal} {report.holdout.periodLabel}s, then checked how often the real values landed inside its likely range.</p>
+          )}
+        </div>
+      </details>
+      <span className="visually-hidden" role="status" aria-live="polite">{announce}</span>
+    </section>
+  );
+}

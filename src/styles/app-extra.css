@@ -29,3 +29,50 @@ main:focus { outline: none; }
   .topbar__nav { overflow-x: visible; }
   .stepper { flex-wrap: wrap; }
 }
+
+/* ---- v2 data context / model trust components (tokens only) ---- */
+.text-success { color: var(--color-success-icon); }
+.text-warning { color: var(--color-warning-text); }
+.health { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin: 0; color: var(--color-secondary); font-size: var(--text-caption); }
+.segmented--stack { flex-direction: column; align-items: stretch; }
+.segmented--stack .segmented__option { justify-content: flex-start; padding: 0 var(--space-4); white-space: normal; text-align: left; }
+.prep__group { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.prep__group > legend { padding: 0; margin-bottom: var(--space-2); }
+.prep__summary { color: var(--color-secondary); font-weight: var(--weight-regular); }
+.columns-table th[scope="row"] { position: static; background: none; color: inherit; }
+.columns-table td { white-space: normal; vertical-align: top; min-width: 9rem; }
+.columns-row--off { opacity: 0.6; }
+.flags { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.flag { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.flag__done { margin: var(--space-2) 0 0; font-size: var(--text-footnote); color: var(--color-secondary); }
+.chip--more { border-style: dashed; }
+.context__counter--over { color: var(--color-danger-text); }
+.context__ask { padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-inset); display: flex; flex-direction: column; gap: var(--space-2); }
+.understood__heading { margin: 0; font-size: var(--text-callout); font-weight: var(--weight-semibold); }
+.understood__list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-1); }
+.understood__item { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.quality, .checks { display: flex; flex-direction: column; gap: var(--space-3); }
+.quality__grade { font-size: var(--text-caption); }
+.quality__letter { font-weight: var(--weight-bold); font-size: var(--text-headline); }
+.quality__reasons, .checks__list, .fits__list, .fits__alts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: var(--space-2); }
+.quality__reason { display: flex; align-items: flex-start; gap: var(--space-2); }
+.checks__item { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-3); border-radius: var(--radius-md); background: var(--surface-inset); }
+.checks__item--quiet { align-items: center; }
+.checks__body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); min-width: 0; }
+.checks__msg { margin: 0; }
+.fits__item { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-4); padding: var(--space-3) 0; border-top: 1px solid var(--color-hairline); }
+.fits__main { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
+.fits__main p { margin: 0; }
+.spark { flex-shrink: 0; }
+.spark__bar { fill: var(--color-chart-neutral); }
+@media (max-width: 640px) {
+  .columns-wrap { border: 0; background: none; overflow: visible; }
+  .columns-table, .columns-table tbody, .columns-table tr, .columns-table th[scope="row"], .columns-table td { display: block; width: 100%; min-width: 0; }
+  .columns-table { min-width: 0; }
+  .columns-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .columns-table tr { margin-bottom: var(--space-3); padding: var(--space-3); border: 1px solid var(--color-hairline); border-radius: var(--radius-md); background: var(--surface-inset-strong); }
+  .columns-table td { border-top: 0; padding: var(--space-2) 0; }
+  .columns-table td::before { content: attr(data-label); display: block; font-size: var(--text-footnote); color: var(--color-secondary); }
+  .columns-table th[scope="row"] { padding: 0 0 var(--space-2); }
+  .fits__item { flex-direction: column; }
+}

@@ -225,12 +225,8 @@ export function App() {
       <div className="app">
         <header className="topbar">
           <a className="topbar__brand" href="/">
-            <svg className="topbar__logo" width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
-              <rect x="2" y="16" width="4" height="10" rx="2" fill="#0A84FF" />
-              <rect x="9" y="8" width="4" height="18" rx="2" fill="#0A84FF" />
-              <rect x="16" y="4" width="4" height="22" rx="2" fill="#5E5CE6" />
-              <rect x="23" y="12" width="4" height="14" rx="2" fill="#5E5CE6" />
-            </svg>
+            <img className="topbar__logo" src="/brand/drleeai-signature-void.svg" alt="DrLee.ai" width="103" height="32" />
+            <span className="topbar__divider" aria-hidden="true"></span>
             <h1 className="topbar__title">Monte Carlo Studio</h1>
           </a>
           <nav className="topbar__nav" aria-label="Progress">
