@@ -595,7 +595,7 @@ export interface SimulationResult {
   // v2 (v2-shim: optional until statistician wave 2; convergence becomes required)
   probabilityCI?: [number, number]; // 95%
   percentileCI?: { p5: [number, number]; p50: [number, number]; p95: [number, number] }; // order-statistic 95%
-  convergence: { seMean: number; seP?: number; trialsForOnePt?: number; converged: boolean; extended: boolean };
+  convergence?: { seMean: number; seP?: number; trialsForOnePt?: number; converged: boolean; extended: boolean };
   serviceMetrics?: {
     serviceTarget: number;
     cycleServiceLevel: number; // 1 − P(X > stock)
