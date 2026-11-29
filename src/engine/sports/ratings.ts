@@ -40,6 +40,13 @@ export const DEFAULT_RATING_OPTIONS: RatingOptions = {
 };
 
 const WEEK_MS = 7 * 24 * 3600 * 1000;
+
+/** One-line description of the hyperparameters (docs, meta, backtest output). */
+export function optionsText(o: RatingOptions): string {
+  const inf = (x: number) => (Number.isFinite(x) ? String(x) : "∞");
+  return `λ = ${o.lambda}, half-life = ${inf(o.halfLifeWeeks)} weeks, MOV cap = ${inf(o.cap)}, λ_H = ${o.lambdaHfa} (H0 = ${o.hfaPrior}), λ_FCS = ${o.lambdaFcs}, λ_total = ${o.lambdaTotal}, κ_margin = ${o.ratingVarScale}, κ_total = ${o.totalVarScale}, σ priors = ${o.sigmaMarginPrior}/${o.sigmaTotalPrior} pts (weight ${o.sigmaPriorGames} games)`;
+}
+
 /** One phantom game at the prior league total keeps week-1 totals sensible without biasing later fits. */
 const LAMBDA_INTERCEPT = 1;
 

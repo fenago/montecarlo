@@ -2,7 +2,8 @@
  * Heuristic (offline) proposer: question + dataset + profiles → Proposal.
  * The judgement calls are expressed as a `ProposalChoice` (the same shape Claude returns);
  * `buildSpecFromChoice` turns any choice into a full ModelSpec, so both engines share it.
- * Owner: ai-model-proposer. Does not import src/data or other engine modules.
+ * Owner: ai-model-proposer. Does not import src/data or other engine modules, except the college-football
+ * rating model in ./sports (owner: sports-analytics-modeler), used when the dataset carries "cfb-matchup" meta.
  */
 import { SPEC_VERSION } from "./types";
 import type {
@@ -19,6 +20,7 @@ import type {
   VariablesModel,
 } from "./types";
 import { defaultParameters, INPUT_ID_RE, type ProposalChoice } from "./spec";
+import { cfbChoice, cfbModelForChoice, readCfbMeta } from "./sports/specs";
 
 export const DEFAULT_TRIALS = 10_000;
 export const DEFAULT_SEED = 42;
@@ -503,9 +505,17 @@ export function buildSpecFromChoice(choice: ProposalChoice, dataset: Dataset, pr
   let model: ModelSpec["model"];
   const rowsTemplates: TemplateId[] = ["weighted-pipeline", "three-point-rollup", "uncertain-amount-rollup"];
 
-  if (choice.template === "matchup") {
+  const cfb = readCfbMeta(dataset);
+  if (cfb && choice.matchup && (choice.template === "matchup" || choice.template === "single-metric")) {
+    // Opponent-adjusted rating model (whole-season fit carried in dataset.meta); single-metric = total points.
+    const names = [cfb.teams.a.name, cfb.teams.b.name];
+    if (!names.includes(choice.matchup.teamA) || !names.includes(choice.matchup.teamB) || choice.matchup.teamA === choice.matchup.teamB)
+      throw new ProposalBuildError(`matchup: teams must be ${names[0]} and ${names[1]}.`);
+    model = cfbModelForChoice(choice, cfb);
+  } else if (choice.template === "matchup") {
     if (!choice.matchup) throw new ProposalBuildError("matchup needs the team, points-for and points-against columns.");
     model = buildMatchupModel(choice.matchup, dataset, profiles, assumptions);
+    assumptions.push("Scores aren't adjusted for opponent strength: a team that played a soft schedule looks better than it is.");
   } else if (rowsTemplates.includes(choice.template)) {
     const c = choice.columns;
     const label = profileOf(profiles, c.label, "columns.label", false);
@@ -651,7 +661,14 @@ function heuristicChoice(question: string, dataset: Dataset, profiles: ColumnPro
   const durations = withRole("duration");
   const periods = profiles.filter((p) => p.roles.includes("period"));
 
-  // 0. Matchup — two teams with game-by-game scores beats every other template.
+  // 0a. College-football matchup with a whole-season rating fit (from the live loader).
+  const cfb = readCfbMeta(dataset);
+  if (cfb) {
+    const [A, B] = orderTeams(question, [cfb.teams.a.name, cfb.teams.b.name]);
+    return cfbChoice(question, cfb, A, B, q.target ?? 0);
+  }
+
+  // 0b. Matchup — two teams with game-by-game scores beats every other template.
   const mc = detectMatchupColumns(profiles);
   if (mc) {
     const teams = distinctInOrder(dataset.rows, mc.team.name);

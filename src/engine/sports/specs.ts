@@ -1,0 +1,294 @@
+/**
+ * College-football matchup → ModelSpec pieces (owner: sports-analytics-modeler).
+ * The game is a variables model on the existing contract:
+ *   margin:  rating_edge ~ N(a(r_A − r_B), rating SD) + home_edge (constant HFA × site) + noise ~ N(0, σ)
+ *   total:   expected_total ~ N(μ_T, SD of μ̂_T) + noise_total ~ N(0, σ_T)
+ * Inputs come from `Dataset.meta` (kind "cfb-matchup", built by src/data/sources/collegeFootball.ts).
+ */
+import type { ProposalChoice } from "../spec";
+import type { Dataset, ModelSpec, VariablesModel } from "../types";
+import { CFB_LIMITATIONS, predictPair } from "./predict";
+import { pairContext } from "./ratings";
+import type { GamePrediction, PairContext, RatingsFit, Site } from "./types";
+
+export const CFB_META_KIND = "cfb-matchup";
+
+export interface CfbMatchupMeta {
+  kind: typeof CFB_META_KIND;
+  version: 1;
+  season: number;
+  source: "espn-live" | "fixture";
+  /** When the underlying results were fetched (live) or saved (fixture). */
+  asOf: string;
+  fitThrough: string;
+  gamesUsed: number;
+  /** Team A's site if the caller knew it (+1 home, 0 neutral, −1 away); null → neutral until set. */
+  site: Site | null;
+  teams: { a: { id: string; name: string }; b: { id: string; name: string } };
+  context: PairContext; // oriented A = teams.a
+  model: { hfa: number; sigmaMargin: number; sigmaTotal: number; hyperparameters: string };
+  /** Every FBS team, best first, for rank context in the UI. */
+  table: { id: string; name: string; rank: number; rating: number; se: number; off: number; def: number; games: number }[];
+  warnings: string[];
+}
+
+export function buildCfbMeta(
+  fit: RatingsFit,
+  a: { id: string; name: string },
+  b: { id: string; name: string },
+  info: { season: number; source: CfbMatchupMeta["source"]; asOf: string; site?: Site | null; warnings?: string[]; hyperparameters?: string },
+): CfbMatchupMeta {
+  const ctx = pairContext(fit, a.id, b.id);
+  ctx.a.name = a.name;
+  ctx.b.name = b.name;
+  return {
+    kind: CFB_META_KIND,
+    version: 1,
+    season: info.season,
+    source: info.source,
+    asOf: info.asOf,
+    fitThrough: fit.fitThrough,
+    gamesUsed: fit.gamesUsed,
+    site: info.site ?? null,
+    teams: { a, b },
+    context: ctx,
+    model: { hfa: fit.hfa, sigmaMargin: fit.sigmaMargin, sigmaTotal: fit.sigmaTotal, hyperparameters: info.hyperparameters ?? "" },
+    table: fit.teams
+      .filter((t) => t.teamId !== "FCS")
+      .sort((x, y) => x.rank - y.rank)
+      .map((t) => ({ id: t.teamId, name: t.name, rank: t.rank, rating: round1(t.rating), se: round1(t.se), off: round1(t.off), def: round1(t.def), games: t.games })),
+    warnings: info.warnings ?? [],
+  };
+}
+
+const round1 = (x: number) => Math.round(x * 10) / 10;
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+/** The CFB meta on a dataset, or null (wrong kind / missing / malformed). */
+export function readCfbMeta(ds: Pick<Dataset, "meta"> | null | undefined): CfbMatchupMeta | null {
+  const m = ds?.meta as Partial<CfbMatchupMeta> | undefined;
+  if (!m || m.kind !== CFB_META_KIND || !m.context || !m.teams?.a || !m.teams?.b) return null;
+  const c = m.context;
+  if (![c.a?.rating, c.b?.rating, c.hfa, c.sigmaMargin, c.sigmaTotal, c.muTotal].every((x) => typeof x === "number" && Number.isFinite(x))) return null;
+  return m as CfbMatchupMeta;
+}
+
+/** Swap the pair so that `aName` is team A. Site indices mirror (A home ↔ B home). */
+export function orientContext(meta: CfbMatchupMeta, aName: string): { ctx: PairContext; site: Site; swapped: boolean } {
+  const swapped = meta.teams.b.name === aName && meta.teams.a.name !== aName;
+  const site0: Site = meta.site ?? 0;
+  if (!swapped) return { ctx: meta.context, site: site0, swapped };
+  const c = meta.context;
+  return {
+    ctx: { ...c, a: c.b, b: c.a, varEdge: [c.varEdge[2], c.varEdge[1], c.varEdge[0]] },
+    site: (site0 === 0 ? 0 : -site0) as Site,
+    swapped,
+  };
+}
+
+// ---------- Question parsing (sports-specific bits) ----------
+
+export interface CfbQuestion {
+  market: "margin" | "total";
+  /** Total-points line, if one was given. */
+  totalLine?: number;
+  totalDirection?: "above" | "below";
+  /** Team-A spread target (A must win by more than this), if a signed spread was given ("+7" → −7). */
+  spreadTarget?: number;
+}
+
+const BY_MARGIN_RE = /\bby\s+(?:more than|over|at least|\d)/;
+const TOTAL_RE = /\b(totals?|combined|o\/u|over\/under|points scored|both teams score|total points)\b|\b(over|under)\s+\d/;
+
+export function parseCfbQuestion(question: string): CfbQuestion {
+  const q = question.toLowerCase();
+  const isTotal = TOTAL_RE.test(q) && !BY_MARGIN_RE.test(q);
+  if (isTotal) {
+    const m = /\b(over|under|total(?: points)?(?: of)?|o\/u)\s*(\d+(?:\.\d+)?)/.exec(q) ?? /(\d+(?:\.\d+)?)\s*(?:total\s*)?points/.exec(q);
+    const line = m ? Number(m[2] ?? m[1]) : undefined;
+    return { market: "total", ...(line !== undefined && Number.isFinite(line) ? { totalLine: line } : {}), totalDirection: /\bunder\b/.test(q) && !/\bover\b/.test(q) ? "below" : "above" };
+  }
+  const plus = /(?:^|[\s(])\+\s?(\d+(?:\.\d+)?)/.exec(q);
+  if (plus) return { market: "margin", spreadTarget: -Number(plus[1]) };
+  return { market: "margin" };
+}
+
+// ---------- Choice + model builders ----------
+
+const COLS = { teamColumn: "team", pointsFor: "points_for", pointsAgainst: "points_against" };
+
+function sideWords(site: Site, a: string, b: string): string {
+  return site === 1 ? `at ${a}` : site === -1 ? `at ${b}` : "on a neutral field";
+}
+
+function pctWord(p: number): string {
+  return `${Math.round(p * 100)}%`;
+}
+
+/** Whole-season backtest headline (2025, weeks 9+ and postseason). Keep in sync with docs/research/college-football-model.md. */
+export const BACKTEST_NOTE =
+  "Tested on the 2025 season week by week (using only games already played): Brier 0.181 vs 0.198 for the old points-average model, and its 70–80% calls came true about 72% of the time.";
+
+function commonAssumptions(meta: CfbMatchupMeta, ctx: PairContext, p: GamePrediction): string[] {
+  const out = [
+    `Ratings come from all ${meta.gamesUsed} completed ${meta.season} games involving FBS teams (${meta.source === "fixture" ? `saved results as of ${meta.asOf.slice(0, 10)}` : `data as of ${meta.asOf.slice(0, 10)}`}), adjusted for opponent and venue.`,
+    ...CFB_LIMITATIONS,
+  ];
+  const fewest = Math.min(ctx.a.games, ctx.b.games);
+  if (fewest < 4 || p.parts.ratingSd > 6)
+    out.push(`Early in the season ratings are uncertain (${fewest} game${fewest === 1 ? "" : "s"} played), so the range of outcomes is wider.`);
+  out.push(BACKTEST_NOTE);
+  return out;
+}
+
+export function cfbConfidence(ctx: PairContext): "high" | "medium" | "low" {
+  const fewest = Math.min(ctx.a.games, ctx.b.games);
+  return fewest >= 6 ? "high" : fewest >= 3 ? "medium" : "low";
+}
+
+/** Heuristic choice for a CFB matchup dataset (A = team named first in the question). */
+export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string, teamB: string, margin = 0): ProposalChoice {
+  const pq = parseCfbQuestion(question);
+  const { ctx, site } = orientContext(meta, teamA);
+  const p = predictPair(ctx, site);
+  const base = {
+    columns: { label: null, amount: null, probability: null, low: null, mode: null, high: null },
+    inputs: [],
+    horizon: 1,
+    periodLabel: null,
+    aggregate: "sum" as const,
+    matchup: { ...COLS, teamA, teamB },
+    confidence: cfbConfidence(ctx),
+  };
+  if (pq.market === "total") {
+    const line = pq.totalLine ?? Math.floor(p.muTotal) + 0.5;
+    const dir = pq.totalDirection ?? "above";
+    return {
+      ...base,
+      template: "single-metric",
+      title: `Total points — ${teamA} vs ${teamB}`,
+      explanation: `Each team's scoring and defence are rated from every ${meta.season} FBS game, adjusted for who they played. Two teams like these combine for about ${p.muTotal.toFixed(0)} points; each simulated game adds a game-day swing (about ${ctx.sigmaTotal.toFixed(0)} points) and the remaining rating uncertainty. We play it ${"10,000"} times to see how often the total goes ${dir === "above" ? "over" : "under"} ${line}.`,
+      assumptions: [...commonAssumptions(meta, ctx, p), "Home field changes who wins, not how many points are scored, so venue doesn't move the total."],
+      expression: "expected_total + noise_total",
+      output: { label: `Total points (${teamA} + ${teamB})`, unit: "number" },
+      target: { value: line, direction: dir, label: `${dir === "above" ? "Over" : "Under"} ${line}` },
+      alternatives: [`Ask "What's the chance ${teamA} beats ${teamB}?" for the winner, or "by more than 7" for a spread.`],
+    };
+  }
+  const value = pq.spreadTarget ?? margin;
+  const rel = ctx.a.rating - ctx.b.rating;
+  return {
+    ...base,
+    template: "matchup",
+    title: `Game simulation — ${teamA} vs ${teamB}`,
+    explanation: `Ratings from every ${meta.season} FBS game, adjusted for opponent and venue, put ${teamA} ${Math.abs(rel).toFixed(1)} points ${rel >= 0 ? "better" : "worse"} than ${teamB} on a neutral field; home field is worth about ${ctx.hfa.toFixed(1)}. Each simulated game ${sideWords(site, teamA, teamB)} adds a game-day swing and the remaining rating uncertainty. A positive margin means ${teamA} wins (${pctWord(p.pWinA)} by the formula).`,
+    assumptions: [
+      ...commonAssumptions(meta, ctx, p),
+      ...(value !== 0 && Number.isInteger(value) ? [`A whole-number spread can push (land exactly on ${Math.abs(value)}); the simulation treats the margin as continuous, so pushes aren't counted separately.`] : []),
+    ],
+    expression: "rating_edge + home_edge + noise",
+    output: { label: `${teamA} win margin`, unit: "number" },
+    target: { value, direction: "above", label: value === 0 ? "Win" : value > 0 ? `Win by more than ${value}` : `Lose by fewer than ${-value} (or win)` },
+    alternatives: [`Ask about the total ("over 52.5 total points") for an over/under, or flip the teams to see ${teamB}'s side.`],
+  };
+}
+
+/** Margin model for A vs B at `site`. Inputs: rating_edge, home_edge (constant; the venue slider), noise. */
+export function buildCfbMarginModel(ctx: PairContext, site: Site): { model: VariablesModel; prediction: GamePrediction } {
+  const p = predictPair(ctx, site);
+  const edge = ctx.a.rating - ctx.b.rating;
+  const ratingSd = p.parts.ratingSd;
+  return {
+    prediction: p,
+    model: {
+      kind: "variables",
+      inputs: [
+        {
+          id: "rating_edge",
+          label: `Rating edge: ${ctx.a.name} over ${ctx.b.name}`,
+          dist: ratingSd > 0.05 ? { type: "normal", mean: r2(edge), sd: r2(ratingSd) } : { type: "constant", value: r2(edge) },
+          unit: "number",
+          range: { min: -60, max: 60 },
+        },
+        {
+          id: "home_edge",
+          label: `Home-field edge for ${ctx.a.name}`,
+          dist: { type: "constant", value: r2(ctx.hfa * site) },
+          unit: "number",
+          range: { min: -10, max: 10 },
+        },
+        {
+          id: "noise",
+          label: "Game-day swing",
+          dist: { type: "normal", mean: 0, sd: r2(ctx.sigmaMargin) },
+          unit: "number",
+          range: { min: -50, max: 50 },
+        },
+      ],
+      expression: "rating_edge + home_edge + noise",
+      horizon: 1,
+      aggregate: "sum",
+      sampling: "independent",
+    },
+  };
+}
+
+/** Total-points model. Inputs: expected_total (rating uncertainty), noise_total (game-day swing). */
+export function buildCfbTotalModel(ctx: PairContext, site: Site): { model: VariablesModel; prediction: GamePrediction } {
+  const p = predictPair(ctx, site);
+  const sdMean = Math.sqrt(ctx.varTotalMean);
+  return {
+    prediction: p,
+    model: {
+      kind: "variables",
+      inputs: [
+        {
+          id: "expected_total",
+          label: `Expected total: ${ctx.a.name} + ${ctx.b.name}`,
+          dist: sdMean > 0.05 ? { type: "normal", mean: r2(ctx.muTotal), sd: r2(sdMean) } : { type: "constant", value: r2(ctx.muTotal) },
+          unit: "number",
+          range: { min: 0, max: 120 },
+        },
+        {
+          id: "noise_total",
+          label: "Game-day scoring swing",
+          dist: { type: "normal", mean: 0, sd: r2(ctx.sigmaTotal) },
+          unit: "number",
+          range: { min: -50, max: 50 },
+        },
+      ],
+      expression: "expected_total + noise_total",
+      horizon: 1,
+      aggregate: "sum",
+      sampling: "independent",
+    },
+  };
+}
+
+/** Build the model for a CFB choice (template "matchup" → margin, "single-metric" → total). */
+export function cfbModelForChoice(choice: ProposalChoice, meta: CfbMatchupMeta): VariablesModel {
+  const teamA = choice.matchup?.teamA ?? meta.teams.a.name;
+  const { ctx, site } = orientContext(meta, teamA);
+  return choice.template === "single-metric" ? buildCfbTotalModel(ctx, site).model : buildCfbMarginModel(ctx, site).model;
+}
+
+/** Is this spec a CFB rating-model spec, and which teams/market? For the UI (headline wording, venue). */
+export function cfbSpecInfo(spec: ModelSpec): { market: "margin" | "total"; a: string; b: string } | null {
+  if (spec.model.kind !== "variables") return null;
+  const ids = spec.model.inputs.map((i) => i.id).join(",");
+  if (spec.template === "matchup" && ids === "rating_edge,home_edge,noise") {
+    const m = /^Rating edge: (.+) over (.+)$/.exec(spec.model.inputs[0].label);
+    return m ? { market: "margin", a: m[1], b: m[2] } : null;
+  }
+  if (ids === "expected_total,noise_total") {
+    const m = /^Expected total: (.+) \+ (.+)$/.exec(spec.model.inputs[0].label);
+    return m ? { market: "total", a: m[1], b: m[2] } : null;
+  }
+  return null;
+}
+
+/** Home-edge value for a venue choice (+1 A home, 0 neutral, −1 A away), using the fitted HFA. */
+export function cfbHomeEdge(meta: CfbMatchupMeta, aName: string, site: Site): number {
+  const { ctx } = orientContext(meta, aName);
+  return r2(ctx.hfa * site);
+}

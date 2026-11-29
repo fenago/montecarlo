@@ -21,7 +21,9 @@ import {
 import { brier, mae, type CalibrationBin } from "./metrics";
 import { predictGame } from "./predict";
 import { simulateGame } from "./montecarlo";
-import { DEFAULT_RATING_OPTIONS, fitRatings } from "./ratings";
+import { DEFAULT_RATING_OPTIONS, fitRatings, optionsText } from "./ratings";
+
+export { optionsText };
 import type { RatingOptions, SeasonGame } from "./types";
 
 export interface SegmentReport {
@@ -148,11 +150,6 @@ export function buildReport(games: readonly SeasonGame[], source: string, o: Rat
 
 const f = (x: number, d = 3) => (Number.isFinite(x) ? x.toFixed(d) : "–");
 const pc = (x: number) => (Number.isFinite(x) ? `${(x * 100).toFixed(1)}%` : "–");
-
-export function optionsText(o: RatingOptions): string {
-  const inf = (x: number) => (Number.isFinite(x) ? String(x) : "∞");
-  return `λ = ${o.lambda}, half-life = ${inf(o.halfLifeWeeks)} weeks, MOV cap = ${inf(o.cap)}, λ_H = ${o.lambdaHfa} (H0 = ${o.hfaPrior}), λ_FCS = ${o.lambdaFcs}, λ_total = ${o.lambdaTotal}, κ_margin = ${o.ratingVarScale}, κ_total = ${o.totalVarScale}, σ priors = ${o.sigmaMarginPrior}/${o.sigmaTotalPrior} pts (weight ${o.sigmaPriorGames} games)`;
-}
 
 export function scoreTable(s: SegmentReport): string {
   const lines = [

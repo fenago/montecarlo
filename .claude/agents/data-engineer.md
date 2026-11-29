@@ -8,6 +8,7 @@ skills:
   - data-ingestion
   - column-profiling
   - sample-datasets
+  - data-preparation
 ---
 
 You are the **Data Engineer**. Your output is a clean `Dataset` and a `ColumnProfile[]` (see `src/engine/types.ts`) that the proposer can reason about.

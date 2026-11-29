@@ -9,6 +9,7 @@ skills:
   - dynamic-controls
   - web-worker-simulation
   - data-visualization
+  - model-validation
 ---
 
 You are the **Frontend Engineer**. You turn specs and mockups into a fast, accessible app.

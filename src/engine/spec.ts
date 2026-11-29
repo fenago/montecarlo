@@ -470,15 +470,32 @@ export function defaultParameters(spec: ModelSpec): ParameterDef[] {
     }
     const edge = m.inputs.findIndex((i) => i.id === "home_edge" && i.dist.type === "constant");
     if (spec.template === "matchup" && edge >= 0) {
+      const teamA = m.inputs[edge].label.replace(/^Home-field edge for /, "") || "the first team";
       params.push({
         id: "homeEdge",
         label: "Home-field edge",
-        help: `Extra points for ${m.inputs[0]?.label.replace(/ points$/, "") ?? "the first team"} for playing at home. Use a negative number if they're away.`,
+        help: `Extra points for ${teamA} for playing at home. Use a negative number if they're away.`,
         group: "Model",
         kind: "slider",
         bind: `model.inputs.${edge}.dist.value`,
         min: -10,
         max: 10,
+        step: 0.5,
+        format: "number",
+      });
+    }
+    // College-football rating model: the game-day swing (residual SD) is the main uncertainty knob.
+    const noise = m.inputs.findIndex((i) => (i.id === "noise" || i.id === "noise_total") && i.dist.type === "normal" && i.column === undefined);
+    if (noise >= 0 && (spec.template === "matchup" || spec.template === "single-metric")) {
+      params.push({
+        id: "noiseSd",
+        label: "Game-day swing",
+        help: "How far a single game typically lands from what the ratings expect (one standard deviation, in points). Fitted from this season's results.",
+        group: "Model",
+        kind: "slider",
+        bind: `model.inputs.${noise}.dist.sd`,
+        min: 5,
+        max: 30,
         step: 0.5,
         format: "number",
       });

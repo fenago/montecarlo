@@ -13,6 +13,12 @@ export interface Dataset {
   columns: string[];
   rows: Record<string, CellValue>[];
   warnings: string[];
+  /**
+   * Optional source context that isn't tabular (plain, structured-cloneable data). Producers namespace it with a
+   * `kind` field, e.g. `{ kind: "cfb-matchup", ... }` from src/data/sources/collegeFootball.ts (fitted ratings,
+   * σ, HFA, season, team ids). Consumers must ignore kinds they don't know. Never sent to Claude.
+   */
+  meta?: Record<string, unknown>;
 }
 
 export type ColumnType = "number" | "currency" | "percent" | "probability" | "date" | "category" | "text" | "id";
