@@ -19,8 +19,8 @@ function barPath(x: number, y: number, w: number, h: number): string {
   return `M${x},${y2 - b} L${x},${y + r} Q${x},${y} ${x + r},${y} L${x2 - r},${y} Q${x2},${y} ${x2},${y + r} L${x2},${y2 - b} Q${x2},${y2} ${x2 - b},${y2} L${x + b},${y2} Q${x},${y2} ${x},${y2 - b} Z`;
 }
 
-export function useWidth<T extends HTMLElement>(): [React.RefObject<T | null>, number] {
-  const ref = useRef<T | null>(null);
+export function useWidth<T extends HTMLElement>(): [React.RefObject<T>, number] {
+  const ref = useRef<T>(null);
   const [w, setW] = useState(640);
   useEffect(() => {
     const el = ref.current;

@@ -79,6 +79,7 @@ export type Action =
   | { type: "runDone"; result: SimulationResult; spec: ModelSpec }
   | { type: "startOver" }
   | { type: "restore"; snapshot: AppState }
+  | { type: "progress"; p: number }
   | { type: "go"; step: number }
   | { type: "focus"; id: string };
 
@@ -143,6 +144,8 @@ export function reducer(s: AppState, a: Action): AppState {
       return { ...s, spec: s.baseSpec, toast: { id: ++toastN, message: "Controls reset to the proposed defaults." } };
     case "runDone":
       return { ...s, result: a.result, resultSpec: a.spec, run: { status: "idle", progress: 1, error: null, info: s.run.info } };
+    case "progress":
+      return { ...s, run: { ...s.run, progress: a.p } };
     case "startOver":
       return {
         ...initialState,

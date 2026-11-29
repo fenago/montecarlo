@@ -21,11 +21,11 @@ export function Pill({ tone = "neutral", children }: { tone?: "success" | "warni
   return <span className={`badge badge--${tone}`}>{children}</span>;
 }
 
-export function MetricTile({ label, value, tone, sub, help }: { label: string; value: ReactNode; tone?: "accent"; sub?: string; help?: string }) {
+export function MetricTile({ label, value, tone, sub, help, text }: { text?: boolean; label: string; value: ReactNode; tone?: "accent"; sub?: string; help?: string }) {
   return (
     <div className={`metric${tone === "accent" ? " metric--accent" : ""}`} title={help}>
       <dt className="metric__label">{label}</dt>
-      <dd className="metric__value">{value}</dd>
+      <dd className={`metric__value${text ? " metric__value--text" : ""}`}>{value}</dd>
       {sub && <dd className="metric__sub">{sub}</dd>}
     </div>
   );

@@ -18,3 +18,4 @@
 .team-logo { width: var(--space-6); height: var(--space-6); object-fit: contain; }
 .footer-note { text-align: center; color: var(--color-secondary); font-size: var(--text-footnote); }
 .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; background: var(--surface-inset); border-radius: var(--radius-xs); padding: 0 var(--space-1); }
+.metric__value--text { font-size: var(--text-title-md); line-height: 1.2; letter-spacing: -0.015em; overflow-wrap: anywhere; }

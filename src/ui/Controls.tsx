@@ -317,8 +317,10 @@ function InputCard({
   const unit = input.unit;
 
   return (
-    <fieldset className="control">
-      <legend className="control__label">{input.label}</legend>
+    <div className="control" role="group" aria-labelledby={`${uid}-legend`}>
+      <span className="control__label" id={`${uid}-legend`}>
+        {input.label}
+      </span>
       {input.column && <span className="control__hint">From column {input.column}</span>}
       <div className="control__head">
         <label className="control__label" htmlFor={`${uid}-type`}>
@@ -380,6 +382,6 @@ function InputCard({
           )}
         </div>
       )}
-    </fieldset>
+    </div>
   );
 }

@@ -121,7 +121,7 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
   else if (target && prob !== undefined)
     parts.push(`You have roughly ${chanceWords(prob).replace("about ", "a ").replace(/(\d) in (\d+)/, "$1-in-$2")} chance of ${target.direction === "above" ? `reaching more than ${targetText}` : `staying at or under ${targetText}`}.`);
   parts.push(`Most likely you'll land near ${out(st.p50)}; 9 in 10 futures fall between ${out(st.p5)} and ${out(st.p95)}.`);
-  parts.push(noDriver ? "No single input dominates the outcome." : `${top.label} matters more than anything else${spec.model.kind === "rows" ? " in your data" : ""}.`);
+  parts.push(noDriver ? "No single input dominates the outcome." : `${top.label.charAt(0).toUpperCase()}${top.label.slice(1)} matters more than anything else${spec.model.kind === "rows" ? " in your data" : ""}.`);
   const summary = parts.join(" ");
 
   const download = () => {
@@ -190,9 +190,9 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
 
       <dl className="metrics">
         {answerLabel ? <MetricTile tone="accent" label={answerLabel} value={answerValue} /> : <MetricTile tone="accent" label="Average" value={out(st.mean)} />}
-        <MetricTile label={mt ? "Most likely margin" : "Most likely"} value={out(st.p50)} help="Half of the simulated futures came in below this, half above." />
-        <MetricTile label="Downside (1 in 20)" value={out(st.p5)} help="Only 1 in 20 futures came in lower than this. A cautious planning number." />
-        <MetricTile label="Upside (1 in 20)" value={out(st.p95)} help="Only 1 in 20 futures came in higher than this. A stretch outcome." />
+        <MetricTile text={!!mt} label={mt ? "Most likely margin" : "Most likely"} value={out(st.p50)} help="Half of the simulated futures came in below this, half above." />
+        <MetricTile text={!!mt} label="Downside (1 in 20)" value={out(st.p5)} help="Only 1 in 20 futures came in lower than this. A cautious planning number." />
+        <MetricTile text={!!mt} label="Upside (1 in 20)" value={out(st.p95)} help="Only 1 in 20 futures came in higher than this. A stretch outcome." />
       </dl>
 
       {degenerate ? (
