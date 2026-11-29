@@ -140,6 +140,21 @@ try {
     await page.close();
   }
 
+  // A column switched off stays in the list so it can be switched back on (journeys criterion 31).
+  {
+    const page = await browser.newPage({ viewport: { width: 1440, height: 1024 }, deviceScaleFactor: 1 });
+    await page.goto(URL_);
+    await page.getByRole("button", { name: "Monthly financials", exact: true }).click();
+    const row = page.locator(".columns-table tbody tr").filter({ has: page.locator("code", { hasText: "new_customers" }) });
+    await row.locator("button[role=switch]").click();
+    await page.waitForTimeout(200);
+    if ((await row.count()) !== 1 || (await row.locator("button[role=switch]").getAttribute("aria-checked")) !== "false") fail("excluded column vanished from the columns list");
+    await row.locator("button[role=switch]").click();
+    if ((await row.locator("button[role=switch]").getAttribute("aria-checked")) !== "true") fail("column could not be switched back on");
+    console.log("column off/on: row stays listed");
+    await page.close();
+  }
+
   // Phone: the data step with columns, notes and preparation must not overflow.
   {
     const page = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });

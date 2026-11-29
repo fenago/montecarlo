@@ -182,7 +182,7 @@ export function ColumnsPanel({ profiles, settings, rows, onChange, onFix, fixNot
               const role: RoleChoice = !s.include ? "ignore" : s.role ?? p.roles[0] ?? ("" as RoleChoice);
               const unit: Unit = s.unit ?? p.unit ?? defaultUnit(p.type);
               const sym = s.currencySymbol ?? "$";
-              const flags = settled?.has(p.name) ? [] : flagsFor(p, rows);
+              const flags = settled?.has(p.name) || !s.include ? [] : flagsFor(p, rows);
               const note = fixNotes?.[p.name];
               return (
                 <tr key={p.name} className={s.include ? "" : "columns-row--off"}>

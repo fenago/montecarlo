@@ -39,7 +39,7 @@ export interface FitsPanelProps {
 
 export function FitsPanel({ fits, onUseShape, canUse }: FitsPanelProps) {
   const rough = fits.filter((f) => f.gof.verdict === "poor").length;
-  const summary = rough === 0 ? `${fits.length} inputs · all fit well` : `${fits.length} inputs · ${rough} fit only roughly`;
+  const summary = rough === 0 ? `${fits.length} ${fits.length === 1 ? "input" : "inputs"} · all fit well` : `${fits.length} ${fits.length === 1 ? "input" : "inputs"} · ${rough} fit only roughly`;
   return (
     <details className="disclosure fits">
       <summary className="disclosure__summary">

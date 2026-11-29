@@ -88,7 +88,8 @@ export function Controls(p: Props) {
   const behave = behaveFlags(spec, p.profiles);
   const hiddenBinds = (d: ParameterDef) =>
     BEHAVE_BINDS.test(d.bind) && (d.bind.startsWith("model.dependence") ? behave.showCorr || behave.showGroup : d.bind === "model.paramUncertainty" ? behave.showParamUnc : d.bind === "model.boundsMeaning" ? behave.showBounds : behave.showTime);
-  const params = spec.parameters.filter((d) => d.id !== "target" && !hiddenBinds(d));
+  // The seed has its own "Run number" control below; rendering the spec parameter too gave two controls with one DOM id.
+  const params = spec.parameters.filter((d) => d.id !== "target" && d.bind !== "seed" && !hiddenBinds(d));
   const simParams = params.filter((d) => d.group === "Simulation" || d.advanced);
   const behaveParams = params.filter((d) => d.group === BEHAVE_GROUP && !simParams.includes(d));
   const modelParams = params.filter((d) => !simParams.includes(d) && !behaveParams.includes(d));

@@ -444,7 +444,7 @@ export function App() {
                         onToggleOriginal={setShowOriginal}
                       />
                       <ColumnsPanel
-                        profiles={eff}
+                        profiles={s.profiles}
                         settings={s.context.columns}
                         rows={s.dataset?.rows.length ?? 0}
                         settled={settled}
