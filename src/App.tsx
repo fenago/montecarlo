@@ -208,6 +208,16 @@ export function App() {
         <div className="backdrop__blob" />
         <div className="backdrop__blob" />
       </div>
+      <a
+        className="skip-link"
+        href="#main-content"
+        onClick={(e) => {
+          e.preventDefault();
+          document.getElementById("main-content")?.focus();
+        }}
+      >
+        Skip to current step
+      </a>
       <div className="app">
         <header className="topbar">
           <a className="topbar__brand" href="/">
@@ -217,7 +227,7 @@ export function App() {
               <rect x="16" y="4" width="4" height="22" rx="2" fill="#5E5CE6" />
               <rect x="23" y="12" width="4" height="14" rx="2" fill="#5E5CE6" />
             </svg>
-            <span className="topbar__title">Monte Carlo Studio</span>
+            <h1 className="topbar__title">Monte Carlo Studio</h1>
           </a>
           <nav className="topbar__nav" aria-label="Progress">
             <Stepper steps={steps} current={step} onGo={(n) => dispatch({ type: "go", step: n })} />
@@ -229,7 +239,7 @@ export function App() {
           </div>
         </header>
 
-        <main>
+        <main id="main-content" tabIndex={-1}>
           {showSimulate ? (
             <div className="layout layout--sidebar">
               <Controls
@@ -342,7 +352,9 @@ export function App() {
             </div>
           )}
         </main>
-        <p className="footer-note">Your data stays in this browser. Nothing is uploaded or saved. Reloading the page clears it.</p>
+        <footer>
+          <p className="footer-note">Your data stays in this browser. Nothing is uploaded or saved. Reloading the page clears it.</p>
+        </footer>
       </div>
       <div className="toast-region" aria-live="polite">
         {s.toast && (

@@ -20,3 +20,12 @@
 .code-chip { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 0.92em; background: var(--surface-inset); border-radius: var(--radius-xs); padding: 0 var(--space-1); }
 .metric__value--text { font-size: 22px; line-height: 1.2; letter-spacing: -0.015em; overflow-wrap: anywhere; }
 .metric__value--text { white-space: normal; min-width: 0; }
+.topbar__title { margin: 0; }
+main:focus { outline: none; }
+.skip-link { position: absolute; left: var(--space-3); top: -100px; z-index: 100; padding: var(--space-2) var(--space-4); border-radius: var(--radius-pill); background: var(--color-inverse-bg); color: var(--color-inverse-fg); text-decoration: none; font-weight: var(--weight-semibold); }
+.skip-link:focus { top: var(--space-3); outline: 2px solid var(--color-accent); outline-offset: 2px; }
+/* Narrow screens: let the stepper wrap instead of scrolling out of sight (4 · Simulate was clipped). */
+@media (max-width: 720px) {
+  .topbar__nav { overflow-x: visible; }
+  .stepper { flex-wrap: wrap; }
+}
