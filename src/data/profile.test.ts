@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import type { ColumnProfile } from "../engine/types";
 import { parseText } from "./parse";
-import { numericStats, numericValues, profileDataset } from "./profile";
+import { applyColumnSettings, defaultColumnSettings, numericStats, numericValues, profileDataset } from "./profile";
 import { SAMPLES } from "./samples";
 
 const load = (file: string) => {
@@ -150,5 +150,40 @@ describe("sample files", () => {
     expect(p.lead_time_days.numeric!.p50).toBeGreaterThanOrEqual(12);
     expect(p.lead_time_days.numeric!.p50).toBeLessThanOrEqual(16);
     expect(p.lead_time_days.numeric!.max).toBeGreaterThanOrEqual(20);
+  });
+});
+
+describe("profile v2", () => {
+  it("fills discrete, granularity, regular, unit, group and outlier counts on the samples", () => {
+    const inv = byName(load("samples/inventory_demand.csv").profiles);
+    expect(inv.lead_time_days.discrete).toBe(true);
+    expect(inv.date.granularity).toBe("day");
+    const fin = byName(load("samples/monthly_financials.csv").profiles);
+    expect(fin.month.granularity).toBe("month");
+    expect(fin.month.regular).toBe(true);
+    expect(fin.revenue.unit).toBe("currency");
+    const pipe = byName(load("samples/sales_pipeline.csv").profiles);
+    expect(pipe.stage.roles[0]).toBe("group");
+    expect(pipe.amount.discrete).toBe(false);
+    expect(pipe.win_probability.scaleMix).toEqual({ fractions: 24, percents: 0, invalid: 0 });
+  });
+  it("outcome and actual roles; nonNumeric count", () => {
+    const ds = parseText("deal,result,won,actual_days,est\nA,won,1,10,5\nB,lost,0,12,6\nC,won,1,11,7\nD,lost,0,9,TBD\nE,won,1,10,8\nF,lost,0,8,9\nG,won,1,9,10\nH,lost,0,12,11\nI,won,1,13,12\nJ,lost,0,9,13\n", "t");
+    const p = byName(profileDataset(ds));
+    expect(p.result.roles).toContain("outcome");
+    expect(p.won.roles[0]).toBe("outcome");
+    expect(p.actual_days.roles).toContain("actual");
+    expect(p.est.nonNumeric).toBe(1);
+  });
+  it("defaultColumnSettings / applyColumnSettings", () => {
+    const { profiles } = load("samples/sales_pipeline.csv");
+    const settings = defaultColumnSettings(profiles);
+    expect(settings.find((s) => s.name === "deal")?.include).toBe(true);
+    settings.find((s) => s.name === "stage")!.include = false;
+    settings.find((s) => s.name === "amount")!.role = "quantity";
+    const applied = applyColumnSettings(profiles, settings);
+    expect(applied.some((p) => p.name === "stage")).toBe(false);
+    expect(applied.find((p) => p.name === "amount")!.roles[0]).toBe("quantity");
+    expect(profiles.find((p) => p.name === "amount")!.roles[0]).toBe("amount");
   });
 });
