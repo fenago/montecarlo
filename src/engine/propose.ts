@@ -1545,7 +1545,7 @@ function heuristicChoice(b: Build): ProposalChoice {
     return {
       template: "weighted-pipeline",
       title: `Weighted pipeline — each ${noun} closes or it doesn't`,
-      explanation: `In every trial, ${who}. A winning ${noun} brings in its ${amount.name}, give or take 10%, and ${noun}s tend to win or lose together a little. We add up the winners and repeat ${trialsText} times to show the full range of outcomes.`,
+      explanation: `In every simulated future, ${who}. A winning ${noun} brings in its ${amount.name}, give or take 10%, and ${noun}s tend to win or lose together a little. We add up the winners and repeat ${trialsText} times to show the full range of outcomes.`,
       assumptions: [],
       columns: { ...blankColumns(), label: label?.name ?? null, amount: amount.name, probability: prob.name },
       inputs: [],
@@ -1576,7 +1576,7 @@ function heuristicChoice(b: Build): ProposalChoice {
     return {
       template: "three-point-rollup",
       title: `Three-point roll-up — every ${noun} has a best, likely and worst case`,
-      explanation: `Each of your ${plural(n, noun)} lands near its ${mode.name}, usually between its ${low.name} and ${high.name} (${ends}). In every trial we pick a value for each one and add them all up; ${noun}s tend to run over together a little. Repeating this ${trialsText} times shows the full range ${isDuration ? "the whole project could take" : "the total could land in"}.`,
+      explanation: `Each of your ${plural(n, noun)} lands near its ${mode.name}, usually between its ${low.name} and ${high.name} (${ends}). In every simulated future we pick a value for each one and add them all up; ${noun}s tend to run over together a little. Repeating this ${trialsText} times shows the full range ${isDuration ? "the whole project could take" : "the total could land in"}.`,
       assumptions: [isDuration ? "Tasks happen one after another, so their durations add up." : "The total is the sum of every row."],
       columns: { ...blankColumns(), label: label?.name ?? null, low: low.name, mode: mode.name, high: high.name },
       inputs: [],
@@ -1608,7 +1608,7 @@ function heuristicChoice(b: Build): ProposalChoice {
     return {
       template: "lead-time-demand",
       title: "Lead-time demand — will your stock cover the wait for the next delivery?",
-      explanation: `In every trial we pick a lead time from your ${lead.name} history and add up that many days of ${demand.name}${dm === "iid" ? ", each day drawn on its own" : dm === "block" ? ", replaying runs of real days so busy stretches stay together" : ", following the day-to-day pattern in your history"}. A stockout happens when that total is more than the stock you hold. Repeating this ${trialsText} times shows how often that happens.`,
+      explanation: `In every simulated future we pick a lead time from your ${lead.name} history and add up that many days of ${demand.name}${dm === "iid" ? ", each day drawn on its own" : dm === "block" ? ", replaying runs of real days so busy stretches stay together" : ", following the day-to-day pattern in your history"}. A stockout happens when that total is more than the stock you hold. Repeating this ${trialsText} times shows how often that happens.`,
       assumptions,
       columns: blankColumns(),
       inputs: [
@@ -1716,7 +1716,7 @@ function heuristicChoice(b: Build): ProposalChoice {
     return {
       template: "uncertain-amount-rollup",
       title: "Uncertain amounts — each value could be a little higher or lower",
-      explanation: `Each of your ${plural(n, noun)} is worth about its ${amount.name}, give or take 10%, and the amounts tend to move together a little. In every trial we nudge each amount up or down and add them all up. Repeating this ${trialsText} times shows the range the total could land in.`,
+      explanation: `Each of your ${plural(n, noun)} is worth about its ${amount.name}, give or take 10%, and the amounts tend to move together a little. In every simulated future we nudge each amount up or down and add them all up. Repeating this ${trialsText} times shows the range the total could land in.`,
       assumptions: [],
       columns: { ...blankColumns(), label: label?.name ?? null, amount: amount.name },
       inputs: [],
@@ -1740,7 +1740,7 @@ function heuristicChoice(b: Build): ProposalChoice {
   return {
     template: "single-metric",
     title: `Single metric — the likely range of ${humanize(col.name)}`,
-    explanation: `We learn the typical range of ${col.name} from your ${n} rows. In every trial we draw one plausible value. Repeating this ${trialsText} times shows the spread of outcomes and how likely each one is.`,
+    explanation: `We learn the typical range of ${col.name} from your ${n} rows. In every simulated future we draw one plausible value. Repeating this ${trialsText} times shows the spread of outcomes and how likely each one is.`,
     assumptions: [`Future values of ${col.name} look like past ones.`],
     columns: blankColumns(),
     inputs: [{ id, label: humanize(col.name), column: col.name, distribution: "auto" }],

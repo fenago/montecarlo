@@ -1254,7 +1254,7 @@ export function defaultParameters(spec: ModelSpec): ParameterDef[] {
   if (!sports) {
     push({
       id: "autoTrials",
-      label: "Add simulated futures until the answer is steady",
+      label: "Keep simulating until the chance is steady",
       help: "Keeps running (up to 100,000 simulated futures) until the chance of your target is accurate to about 1 point.",
       group: "Simulation",
       advanced: true,
