@@ -87,7 +87,7 @@ Use one persistent polite region and one alert region mounted at load (regions i
 
 | ID | Requirement | WCAG |
 |---|---|---|
-| A36 | Focus moves only after a user action, and to the start of the new content: file parsed → question field; "Propose a model" → proposal `h2`; "Rephrase question" → question field with text selected; "Looks right" → Step 4 `h2`; "Back to model" → proposal `h2`; Start over → Data `h2`; Undo → the element that was focused before the undone action. | 2.4.3 |
+| A36 | Focus moves only after a user action, and to the start of the new content: file parsed → notes field (own file) or question field (sample), see A59; "Propose a model" → proposal `h2`; "Rephrase question" → question field with text selected; "Looks right" → Step 4 `h2`; "Back to model" → proposal `h2`; Start over → Data `h2`; Undo → the element that was focused before the undone action. | 2.4.3 |
 | A37 | Run finished: focus **stays** on the Run/Run again button (don't yank it); the headline is announced (A33). Cancel → focus to "Run simulation". | 2.4.3, 3.2.2 |
 | A38 | DOM order = visual order. Step 4 order: heading → Back to model → Your target → Assumptions → Uncertain inputs → More options → Reset → Run → Results (headline, tiles, chart, table toggle, drivers, summary, actions, details). On narrow screens controls stack above results in the same order. | 1.3.2, 2.4.3 |
 | A39 | Focus indicator: 2 px accent outline with 2 px offset, ≥ 3:1 against both the glass surface and the adjacent backdrop; never `outline: none` without a replacement. | 2.4.7, 2.4.13 (AAA, adopted) |
@@ -128,6 +128,21 @@ Single-character shortcuts are not used (2.1.4).
 | A47 | Question text is kept across data changes and rephrasing; users never retype what they've already entered. | 3.3.7 |
 | A48 | Help (`?` icons, privacy note) appears in the same place on every step. | 3.2.6 |
 | A49 | No time limits; Claude timeout falls back automatically without user action. | 2.2.1 |
+
+## 11. Data context, columns and model trust (see `data-context.md`)
+
+| ID | Requirement | WCAG |
+|---|---|---|
+| A50 | Notes `<textarea>` has a visible label (`context.label`), "Optional" inside the label text, and `aria-describedby` → hint + privacy line + counter. Counter updates are announced politely only at 800, 950 and 1,000 characters. | 3.3.2, 4.1.3 |
+| A51 | Quick-pick chips are `<button aria-pressed>` in a `role="group"` labelled `context.chips.label`. Toggling announces politely "Added: {sentence}" / "Removed". "More" is a disclosure (A20). Inline follow-up choices (row noun, period) are a radio group that receives focus and returns focus to the chip on Escape. | 4.1.2, 4.1.3 |
+| A52 | "We'll use this" is a `<ul>`; each remove button's accessible name is `context.understood.remove`. After removal, focus moves to the next item's remove button, or to the list heading if it was the last. | 2.4.3, 4.1.2 |
+| A53 | Columns list is a `<table>` on wide screens (caption `columns.heading`, `scope="col"` headers) and a list of cards on narrow screens; each control's accessible name includes the column name (`columns.role.a11y`, `columns.unit.a11y`, `columns.include.a11y`). Include is a `role="switch"`. | 1.3.1, 4.1.2 |
+| A54 | Quality flags are text + icon; fix buttons name the column ("Fill blanks in Revenue with typical value" via `aria-label` or visually hidden text). Fix results are announced politely; Undo is reachable by keyboard (A35). | 1.4.1, 2.4.6 |
+| A55 | Data preparation and "How inputs behave" are disclosures whose button text includes the summary line, so the current settings are read without expanding. Option sets of ≤ 4 are radio groups (A19). | 4.1.2 |
+| A56 | Model quality: grade badge has text (`quality.grade.a11y`), not letter-only; reasons are a `<ul>` with icon `aria-hidden` and the ✓/! meaning in visually hidden text ("Good:", "Attention:"). Grade changes after a fix are announced politely once. | 1.4.1, 4.1.3 |
+| A57 | Checks list is a `<ul>`; severity is text. After a fix or dismiss, focus moves to the next check (or the list heading). | 2.4.3 |
+| A58 | Fit sparklines are `aria-hidden`; the fit word and "why" sentence carry meaning (A28). Correlation strength slider follows A18 with `aria-valuetext` "moderately linked, 0.5". | 1.1.1, 4.1.2 |
+| A59 | Focus after parse (A36 update): own file → notes field; sample → question field. | 2.4.3 |
 
 ## 10. Test checklist (before release)
 

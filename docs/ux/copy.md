@@ -46,7 +46,7 @@ Every user-facing string, keyed by id. Frontend: put these in one strings module
 | `nav.back.model` | Back to model |
 | `toast.startOver` | Started over. |
 | `toast.undo` | Undo |
-| `toast.dataChanged` | New data loaded. We kept your question — propose a model again to update. |
+| `toast.dataChanged` | New data loaded. We kept your question and notes — propose a model again to update. |
 | `toast.copied` | Summary copied. |
 | `privacy.footer` | Your data stays in this browser. Nothing is uploaded or saved. Reloading the page clears it. |
 
@@ -96,6 +96,202 @@ Every user-facing string, keyed by id. Frontend: put these in one strings module
 | `samples.inventory.question` | What's the risk of a stockout if we hold 900 units? |
 | `samples.loading` | Loading the {name} sample… |
 
+Spec for §3.1–3.4: [`data-context.md`](data-context.md).
+
+### 3.1 Data health and columns
+
+| id | String |
+|---|---|
+| `health.clean` | Looks clean — no blanks, unusual values or duplicates. |
+| `health.issues` | {n} things to check below. The defaults already handle them. |
+| `health.fixAll` | Fix all with recommended settings |
+| `health.fixed` | {n} fixes applied to a working copy. Your file is unchanged. |
+| `health.showOriginal` | Show original values |
+| `columns.heading` | Your columns |
+| `columns.intro` | We guessed how to use each one. Change anything that's wrong. |
+| `columns.col.name` | Column |
+| `columns.col.looks` | What it looks like |
+| `columns.col.role` | Use as |
+| `columns.col.unit` | Unit |
+| `columns.col.include` | Use |
+| `columns.include.a11y` | Use {column} in the model |
+| `columns.role.a11y` | How to use {column} |
+| `columns.unit.a11y` | Unit for {column} |
+| `columns.showAll` | Show all {n} columns |
+| `columns.showFewer` | Show fewer columns |
+| `columns.notUsed` | Not used |
+| `columns.roleClash` | {otherColumn} is already the {role}. |
+| `columns.roleClash.swap` | Swap them |
+| `columns.roleClash.both` | Use both |
+| `columns.role.invalid` | Not available — {column} doesn't contain {kind}. |
+| `columns.changed.a11y` | {column} will be used as {role}. |
+| `columns.type.amount` | Amount (money) |
+| `columns.type.number` | Number |
+| `columns.type.percent` | Percent |
+| `columns.type.probability` | Chance (0–1) |
+| `columns.type.date` | Date |
+| `columns.type.category` | Category |
+| `columns.type.text` | Text |
+| `columns.type.id` | ID (row name) |
+| `columns.role.amount` | Amount (money or value) |
+| `columns.role.probability` | Chance it happens (0–1 or %) |
+| `columns.role.low` | Low estimate |
+| `columns.role.mode` | Likely estimate |
+| `columns.role.high` | High estimate |
+| `columns.role.date` | Date or period |
+| `columns.role.quantity` | Count or quantity |
+| `columns.role.duration` | Time it takes |
+| `columns.role.label` | Name of each row |
+| `columns.role.group` | Group (rows in a group move together) |
+| `columns.role.ignore` | Don't use this column |
+| `columns.unit.currency` | Currency ({symbol}) |
+| `columns.unit.currencyOther` | Other currency… |
+| `columns.unit.percent` | Percent |
+| `columns.unit.days` | Days |
+| `columns.unit.units` | Units |
+| `columns.unit.number` | Plain number |
+
+### 3.2 Data-quality flags and fixes
+
+| id | String |
+|---|---|
+| `flag.missing` | {n} blank ({pct}) |
+| `flag.missing.help` | {n} of {rows} rows have no {column}. By default we skip just those cells. |
+| `flag.outliers` | {n} unusual values |
+| `flag.outliers.help` | These are far from the rest of {column}: {examples}. Keep them if they could happen again. |
+| `flag.mixed` | {n} values aren't numbers |
+| `flag.mixed.help` | We used the {count} values that are numbers. Others: {examples}. |
+| `flag.duplicates` | {n} rows appear twice |
+| `flag.percentScale` | Read as percent |
+| `flag.percentScale.help` | {column} looks like 0–100, so we read 45 as 45%. |
+| `flag.constant` | Same value in every row |
+| `fix.fillMedian` | Fill with typical value |
+| `fix.dropRows` | Remove those rows |
+| `fix.cap` | Cap them |
+| `fix.exclude` | Leave them out |
+| `fix.keep` | Keep |
+| `fix.removeDuplicates` | Remove duplicates |
+| `fix.plainNumbers` | They're plain numbers |
+| `fix.dontUse` | Don't use |
+| `fix.showValues` | Show them |
+| `fix.done.fill` | Filled {n} blanks with {value}. |
+| `fix.done.dropRows` | Removed {n} rows. |
+| `fix.done.cap` | Capped {n} values at {limit}. |
+| `fix.done.exclude` | Left out {n} unusual values. |
+| `fix.done.duplicates` | Removed {n} duplicate rows. |
+| `toast.fixApplied` | {fixDone} Your file is unchanged. |
+| `toast.fixesApplied` | Applied {n} recommended fixes. Your file is unchanged. |
+
+### 3.3 Tell us about this data
+
+| id | String |
+|---|---|
+| `context.label` | Tell us about this data |
+| `context.optional` | Optional |
+| `context.hint` | Anything a colleague would need to know: what a row is, units, what's unusual, what moves together. |
+| `context.placeholder.default` | e.g. Each row is a month of sales in euros. March 2023 had a one-off bulk order. |
+| `context.placeholder.pipeline` | e.g. Each row is a deal in our Q3 pipeline. Amounts are in USD. Deals in the same industry tend to close together. |
+| `context.placeholder.projects` | e.g. Each row is a task. Days are working days. Our estimates usually run about 20% optimistic. |
+| `context.placeholder.financials` | e.g. Each row is a month. Amounts are in USD. December is always our busiest month, and revenue has grown steadily. |
+| `context.placeholder.inventory` | e.g. Each row is a day. Demand spikes on public holidays. Lead times got longer after we changed supplier in March. |
+| `context.placeholder.matchup` | e.g. Each row is one game. Early-season games matter less. The starting quarterback was injured for weeks 4–6. |
+| `context.counter` | {used} of 1,000 characters |
+| `context.tooLong` | That's {over} characters over the limit. Shorten it a little — we'll keep what you've written. |
+| `context.chips.label` | Quick add: |
+| `context.chips.more` | More |
+| `context.chips.fewer` | Fewer |
+| `context.chip.rowIsPeriod` | Each row is a period |
+| `context.chip.rowIsItem` | Each row is a deal / task / item |
+| `context.chip.oneOffSpike` | Contains a one-off spike |
+| `context.chip.growsOverTime` | Values grow over time |
+| `context.chip.seasonal` | Seasonal business |
+| `context.chip.cantBeNegative` | Can't go below zero |
+| `context.chip.moveTogether` | Things move together |
+| `context.chip.optimistic` | Estimates run optimistic |
+| `context.chip.recentMatters` | Recent data matters most |
+| `context.chipText.rowIsPeriod` | Each row is one {period}. |
+| `context.chipText.rowIsItem` | Each row is one {rowNoun}. |
+| `context.chipText.oneOffSpike` | There's a one-off spike that won't repeat. |
+| `context.chipText.growsOverTime` | Values tend to grow over time. |
+| `context.chipText.seasonal` | The business is seasonal. |
+| `context.chipText.cantBeNegative` | These values can't be negative. |
+| `context.chipText.moveTogether` | Some of these tend to move together. |
+| `context.chipText.optimistic` | Our estimates tend to be optimistic. |
+| `context.chipText.recentMatters` | Recent periods matter more than old ones. |
+| `context.ask.rowNoun` | Each row is one… |
+| `context.ask.rowNoun.options` | Deal · Task · Project · Item · Other… |
+| `context.ask.period` | Each row covers one… |
+| `context.ask.period.options` | Day · Week · Month · Quarter · Year |
+| `context.understood.heading` | We'll use this: |
+| `context.understood.remove` | Remove "{text}" |
+| `context.understood.removed` | Removed. We won't use "{text}". |
+| `context.understood.rowNoun` | Each row is a {rowNoun}. |
+| `context.understood.period` | Each row is one {period}, in order of {column}. |
+| `context.understood.currency` | Amounts are in {currencyName} ({symbol}). |
+| `context.understood.spike` | Look for one-off spikes and suggest leaving them out. |
+| `context.understood.growth` | Check for growth over time. |
+| `context.understood.seasonal` | Look for a pattern that repeats every {cycle}. |
+| `context.understood.nonNegative` | Never go below zero. |
+| `context.understood.together` | Keep {things} linked so they move together. |
+| `context.understood.togetherGroup` | {rowNoun}s in the same {column} move together. |
+| `context.understood.optimistic` | Start from slightly less optimistic estimates (you can change this). |
+| `context.understood.recent` | Give recent {period}s more weight. |
+| `context.howUsed.toggle` | How is this used? |
+| `context.howUsed` | Your notes help us pick the right kind of model and sensible defaults — what a row means, whether values grow, what moves together. We show what we picked up under "We'll use this", and you can remove anything we got wrong. The built-in model builder reads your notes in your browser. If you turn on Claude, your notes are sent with your question. |
+| `context.privacy` | Your notes stay in this browser unless you turn on Claude in the next step. |
+| `context.privacyNoClaude` | Your notes stay in this browser. |
+
+### 3.4 Data preparation
+
+| id | String |
+|---|---|
+| `prep.heading` | Data preparation |
+| `prep.summary` | Blanks: {missing} · Unusual values: {outliers}{timePart}{trendPart}{seasonPart} |
+| `prep.summary.time` | · Time: {granularity} (from {column}) |
+| `prep.summary.trend` | · Growth: {trend} |
+| `prep.summary.season` | · Seasonal: {seasonality} |
+| `prep.reset` | Reset preparation |
+| `prep.resetDone` | Preparation reset to the defaults. |
+| `prep.missing.label` | Blank cells |
+| `prep.missing.omit` | Skip just the blank cells |
+| `prep.missing.median` | Fill with the typical value |
+| `prep.missing.dropRows` | Remove the whole row |
+| `prep.missing.help` | Skipping uses every value you have. Removing whole rows keeps rows consistent across columns. |
+| `prep.missing.short.omit` | skipped |
+| `prep.missing.short.median` | filled |
+| `prep.missing.short.dropRows` | rows removed |
+| `prep.outliers.label` | Unusual values |
+| `prep.outliers.keep` | Keep them |
+| `prep.outliers.cap` | Cap them at a sensible limit |
+| `prep.outliers.exclude` | Leave them out |
+| `prep.outliers.help` | Capping keeps the row but pulls extreme values in. Leave them out only if they really won't happen again. |
+| `prep.outliers.short.keep` | kept |
+| `prep.outliers.short.cap` | capped |
+| `prep.outliers.short.exclude` | left out |
+| `prep.time.label` | Time column |
+| `prep.time.none` | None — rows aren't in time order |
+| `prep.time.help` | Tells us the order of your rows, so we can spot growth and seasons. |
+| `prep.time.unreadable` | We couldn't read {column} as dates, so we'll use the row order instead. |
+| `prep.granularity.label` | Each row covers |
+| `prep.granularity.auto` | Auto ({detected}) |
+| `prep.granularity.options` | Day · Week · Month · Quarter · Year |
+| `prep.granularity.help` | Detected from the gaps between your dates. |
+| `prep.trend.label` | Values grow over time |
+| `prep.trend.auto` | Auto |
+| `prep.trend.none` | No growth |
+| `prep.trend.linear` | By a steady amount |
+| `prep.trend.percent` | By a steady percentage |
+| `prep.trend.help` | Auto checks your history and only adds growth if it's clearly there. |
+| `prep.trend.detected` | We see growth of about {rate} per {period}. |
+| `prep.trend.notDetected` | We don't see clear growth in your history. |
+| `prep.season.label` | Seasonal pattern |
+| `prep.season.auto` | Auto |
+| `prep.season.off` | Off |
+| `prep.season.on` | On |
+| `prep.season.help` | A pattern that repeats every {cycle}. We need at least two full cycles of history to spot one. |
+| `prep.season.detected` | Busiest: {peak} (about {peakPct} above average). Quietest: {trough}. |
+| `prep.season.notEnough` | You have {n} {period}s of history — not enough to confirm a yearly pattern. |
+
 ## 4. Step 2 · Question
 
 | id | String |
@@ -112,8 +308,10 @@ Every user-facing string, keyed by id. Frontend: put these in one strings module
 | `question.suggestions.range` | What's a realistic range for total {outputColumn}? |
 | `question.suggestions.horizon` | What will {outputColumn} add up to over the next 12 {periodWord}s? |
 | `claude.toggle` | Use Claude for smarter proposals |
-| `claude.toggleHelp` | Sends your column names, summary numbers (like min, average and max) and up to 20 rows to Claude to suggest a better model. The rest of your data and the simulation stay in your browser. |
-| `claude.toggleOn` | On — Claude will see column summaries and up to 20 rows. |
+| `claude.toggleHelp` | Sends your question, your notes about the data, your column names and settings, summary numbers (like min, average and max) and up to {rowLimit} rows to Claude to suggest a better model. The rest of your data and the simulation stay in your browser. |
+| `claude.toggleOn` | On — Claude will see your notes, column summaries and up to {rowLimit} rows. |
+
+`{rowLimit}` comes from the server config. **Open issue:** `QuestionPanel.tsx` currently says 500 rows; this file previously said 20. The disclosure must state the real number — architect to confirm.
 
 ## 5. Step 3 · Proposed model
 
@@ -147,6 +345,107 @@ Every user-facing string, keyed by id. Frontend: put these in one strings module
 | `proposal.proposeAgain` | Propose again |
 | `proposal.rephrase` | Rephrase question |
 | `proposal.accept` | Looks right — build controls |
+| `proposal.outdatedData` | You've changed your data settings since this was proposed. |
+| `proposal.notesUsed` | From your notes: {items} |
+
+### 5.1 Model quality
+
+| id | String |
+|---|---|
+| `quality.heading` | Model quality |
+| `quality.grade.A` | Solid |
+| `quality.grade.B` | Usable — check the notes below |
+| `quality.grade.C` | Shaky — read the checks before relying on it |
+| `quality.grade.pending` | Checking… |
+| `quality.grade.a11y` | Model quality {grade}: {label} |
+| `quality.help` | We grade the model on three things: how much history each input has, how well the shapes fit your data, and — for projections — how it did when we tested it on your recent past. |
+| `quality.reason.enoughData` | {n} {period}s of history for each input |
+| `quality.reason.littleData` | Only {n} values for {input} — the range may be too narrow |
+| `quality.reason.goodFit` | Shapes fit your data well |
+| `quality.reason.roughFit` | {input} fits only roughly |
+| `quality.reason.linked` | {a} and {b} move together — kept linked |
+| `quality.reason.trend` | Includes growth of about {rate} per {period} |
+| `quality.reason.seasonal` | Includes your seasonal pattern |
+| `quality.reason.estimates` | Built from your estimates, not history |
+| `quality.reason.validated` | Passed a test on your recent history |
+| `quality.reason.validationFailed` | Missed too often when tested on your recent history |
+
+### 5.2 Validation (projections)
+
+| id | String |
+|---|---|
+| `validation.running` | Testing on your recent history… |
+| `validation.result.asExpected` | Tested on your last {holdout} {period}s: the likely range (8 in 10) caught {hits} of {holdout} actual values. That's about what we'd expect. |
+| `validation.result.tooNarrow` | Tested on your last {holdout} {period}s: the likely range caught only {hits} of {holdout} actual values. The real range is probably wider. |
+| `validation.result.tooWide` | Tested on your last {holdout} {period}s: the likely range caught all {holdout}, and was much wider than needed. The real range is probably narrower. |
+| `validation.notEnough` | Not enough history to test this model (we need at least {min} {period}s). |
+| `validation.how` | We built the model without your last {holdout} {period}s, then checked how often the real values landed inside its likely range. |
+
+`{level}` is fixed at 80 % in v1 and always said as "8 in 10" in primary copy.
+
+### 5.3 Checks (model critic)
+
+| id | String |
+|---|---|
+| `checks.heading` | Checks |
+| `checks.severity.fix` | Worth fixing |
+| `checks.severity.info` | Good to know |
+| `checks.allPassed` | {n} checks passed |
+| `checks.showMore` | Show {n} more |
+| `checks.dismiss` | Dismiss this check |
+| `checks.dismissed` | Dismissed checks ({n}) |
+| `checks.restore` | Bring back |
+| `check.spike` | {column} has {n} one-off spikes ({examples}). They make the range much wider. |
+| `check.spike.fix` | Leave them out |
+| `check.spike.alt` | Keep them |
+| `check.littleData` | Only {n} values for {input}. With this little history, the range shown is probably too narrow. |
+| `check.littleData.fix` | Account for limited data |
+| `check.linked` | {a} and {b} move together in your history (when one is high, so is the other). |
+| `check.linked.fix` | Keep them linked |
+| `check.linked.alt` | Treat as independent |
+| `check.trendFound` | {column} grows by about {rate} per {period}, but the model ignores growth. |
+| `check.trendFound.fix` | Include growth |
+| `check.trendNotFound` | Your notes say values grow, but we don't see clear growth in {column}. |
+| `check.trendNotFound.fix` | Follow the data |
+| `check.trendNotFound.alt` | Include growth anyway |
+| `check.seasonFound` | {column} has a repeating pattern: {peak} runs about {peakPct} above average. |
+| `check.seasonFound.fix` | Use the pattern |
+| `check.seasonFound.alt` | Ignore it |
+| `check.seasonShort` | Your notes say the business is seasonal, but {n} {period}s isn't enough to measure the pattern reliably. |
+| `check.seasonShort.fix` | Use a gentle pattern |
+| `check.seasonShort.alt` | Turn seasons off |
+| `check.roughFit` | No standard shape fits {input} well — it has {feature}. |
+| `check.roughFit.fix` | Replay your history instead |
+| `check.duplicates` | {n} rows appear twice. If they're the same {rowNoun}, they're counted twice. |
+| `check.duplicates.fix` | Remove duplicates |
+| `check.negative` | Some simulated {input} values go below zero, which your notes say can't happen. |
+| `check.negative.fix` | Never below zero |
+| `check.groupMissing` | Your notes say {rowNoun}s move together, but no column groups them. |
+| `check.groupMissing.fix` | Choose a group column |
+| `check.optimistic` | Your notes say estimates run optimistic. We've lowered win chances to ×{multiplier}. |
+| `check.optimistic.alt` | Use them as recorded |
+| `check.validation` | When tested on your recent history, the likely range missed {misses} of {holdout} actual values. |
+| `check.validation.fix` | Widen the range |
+
+### 5.4 How we fit each input
+
+| id | String |
+|---|---|
+| `fits.heading` | How we fit each input |
+| `fits.summary.allGood` | {n} inputs · all fit well |
+| `fits.summary.some` | {n} inputs · {k} fit only roughly |
+| `fits.quality.good` | Good fit |
+| `fits.quality.fair` | Fair fit |
+| `fits.quality.rough` | Rough fit |
+| `fits.why.skewed` | Best of {k} shapes for your {n} {period}s: mostly modest values with a few large ones. |
+| `fits.why.bell` | Best of {k} shapes for your {n} values: they cluster evenly around {typical}. |
+| `fits.why.history` | No standard shape fits well, so we replay your {n} past values as they are. |
+| `fits.why.fromEstimates` | From your low, likely and high estimates — no history to fit. |
+| `fits.why.fixed` | You set this as fixed, so it doesn't vary. |
+| `fits.why.limited` | Fitted from only {n} values, so we've widened it to allow for what we haven't seen. |
+| `fits.alsoConsidered` | Also considered |
+| `fits.useShape` | Use this shape |
+| `fits.chart.a11y` | *(not used — sparklines are decorative; meaning is in the fit word and the "why" sentence)* |
 
 Model text (`spec.title`, `spec.explanation`, `spec.assumptions`) is generated by the proposer. Rules for the ai-model-proposer: title ≤ 60 characters, "Name — what happens in one clause"; explanation ≤ 80 words, names columns exactly, says what one simulated future does and how many are run, no jargon; each assumption ≤ 12 words and maps to a control on the next screen. Reference example (weighted pipeline):
 
@@ -191,6 +490,20 @@ Model text (`spec.title`, `spec.explanation`, `spec.assumptions`) is generated b
 | `param.truncateAtZero` | Never below zero | toggle on/off | Use for things that can't be negative, like sales or units. |
 
 `{Amount}`, `{amount}`, `{rowNoun}`, `{periodWord}` come from the spec: amount column label, label column's noun (default "item"; "deal" for pipelines, "task" for estimates), `periodLabel` (default "period").
+
+### 6.1a How inputs behave (Controls group 5)
+
+| id | Label | Value format / `aria-valuetext` | Help text |
+|---|---|---|---|
+| `behave.heading` | How inputs behave | — | — |
+| `behave.summary` | — | "Linked: {corr} · Limited data: {paramUnc} · Growth: {trend} · Seasonal: {season}" (omit parts that don't apply) | — |
+| `behave.corr` | Inputs move together | options: "Auto (from your data)" / "Independent" / "Linked" | Linked inputs rise and fall together, which widens the range. Auto measures this from your history. |
+| `behave.corr.strength` | How strongly | `Moderately` / "moderately linked, 0.5" (Slightly ≤ 0.3 · Moderately ≤ 0.6 · Strongly > 0.6) | Stronger links mean good and bad outcomes bunch together. |
+| `behave.corr.auto.readout` | — | "Auto — {strengthWord} ({a} and {b})" | — |
+| `behave.group` | Group that moves together | select of category columns · "None" | {rowNoun}s in the same group tend to win or lose together, like deals in one industry. |
+| `behave.paramUnc` | Account for limited data | toggle on/off | With only {n} values, even the average is uncertain. On widens the range to reflect that. Recommended under 30 values. |
+| `behave.trend` | Growth over time | options as `prep.trend.*`, plus readout "about {rate} per {period}" | Same setting as in Data preparation. |
+| `behave.season` | Seasonal pattern | options as `prep.season.*` | Same setting as in Data preparation. |
 
 ### 6.2 Distribution types (picker options and tooltips)
 

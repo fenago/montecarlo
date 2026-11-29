@@ -12,6 +12,7 @@ Owner: meta-agent · Last updated: 2026-11-29 · Generated from `.claude/skills/
 | `column-profiling` | data-engineer | Profile each column (type, stats, role hints) so a model can be proposed from field structure. Use after ingestion and before proposing. |
 | `create-agent` | meta-agent | Create a new Claude Code subagent file in .claude/agents with correct frontmatter, least-privilege tools and preloaded skills. Use when the team needs a new specialist. |
 | `create-skill` | meta-agent | Create a new skill folder with SKILL.md (frontmatter + instructions + optional scripts/references). Use when an agent needs reusable know-how. |
+| `data-context-capture` | ux-designer | Elicit and structure what a user knows about their data (free-form notes, quick-pick chips, column roles, preparation settings) and map those hints to modelling choices without blocking the default path. Use when designing or changing the Data step, the notes box, chips, column settings, or how hints feed the proposer and model critic. |
 | `data-ingestion` | data-engineer | Parse CSV, Excel and JSON files in the browser into a clean Dataset with numeric cleaning. Use when reading user uploads or samples. |
 | `data-visualization` | frontend-engineer, ui-designer | Specify and build charts for simulation results — histogram, percentile tiles, tornado sensitivity, convergence. Use for any chart. |
 | `delegate-task` | orchestrator | Write a self-contained brief for a specialist subagent. Use every time the orchestrator hands work to another agent. |
