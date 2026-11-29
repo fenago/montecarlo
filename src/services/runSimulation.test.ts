@@ -17,11 +17,24 @@ const spec = (over: Partial<ModelSpec> = {}): ModelSpec => ({
   title: "t",
   explanation: "e",
   assumptions: [],
-  model: { kind: "rows", amountColumn: "amount", probabilityColumn: "p", threePointShape: "pert", probabilityMultiplier: 1 },
+  model: {
+    kind: "rows",
+    amountColumn: "amount",
+    probabilityColumn: "p",
+    threePointShape: "pert",
+    probabilityMultiplier: 1,
+    dependence: { method: "independent", source: "default" },
+    boundsMeaning: "p5-p95",
+    estimateBias: 1,
+    amountNoise: { cv: 0, discount: 0, source: "assumed" },
+  },
   output: { label: "Total", unit: "currency" },
   trials: 2000,
   seed: 3,
   parameters: [],
+  prep: { missing: "auto", outliers: "keep", duplicates: "keep" },
+  context: { asOf: "2026-01-01", hints: [] },
+  autoTrials: false,
   ...over,
 });
 
@@ -54,7 +67,7 @@ describe("runSimulation (no-Worker fallback)", () => {
   it("a model error becomes a RunError with a readable message", async () => {
     const bad = spec({
       template: "single-metric",
-      model: { kind: "variables", inputs: [{ id: "x", label: "X", dist: { type: "constant", value: 1 }, range: { min: 0, max: 2 } }], expression: "x + nope", horizon: 1, aggregate: "sum" },
+      model: { kind: "variables", inputs: [{ id: "x", label: "X", dist: { type: "constant", value: 1 }, range: { min: 0, max: 2 } }], expression: "x + nope", horizon: 1, aggregate: "sum", dependence: { method: "independent", source: "default" }, paramUncertainty: "off" },
     });
     const err = await runSimulation(bad, raw, () => {}).promise.catch((e) => e);
     expect(err).toBeInstanceOf(RunError);

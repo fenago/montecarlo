@@ -1271,7 +1271,7 @@ function buildMatchupModel(
         id: "a_points",
         label: `${c.teamA} points`,
         column: c.pointsFor,
-        dist: { type: "normal", mean: round((A.pf.mean + B.pa.mean) / 2), sd: round(sdOf(A.pf, B.pa)), truncateAtZero: true },
+        dist: { type: "normal", mean: round((A.pf.mean + B.pa.mean) / 2), sd: round(sdOf(A.pf, B.pa)), truncate: { lower: 0 } },
         unit: "number",
         range,
       },
@@ -1279,7 +1279,7 @@ function buildMatchupModel(
         id: "b_points",
         label: `${c.teamB} points`,
         column: c.pointsFor,
-        dist: { type: "normal", mean: round((B.pf.mean + A.pa.mean) / 2), sd: round(sdOf(B.pf, A.pa)), truncateAtZero: true },
+        dist: { type: "normal", mean: round((B.pf.mean + A.pa.mean) / 2), sd: round(sdOf(B.pf, A.pa)), truncate: { lower: 0 } },
         unit: "number",
         range,
       },
@@ -1288,7 +1288,8 @@ function buildMatchupModel(
     expression: "a_points - b_points + home_edge",
     horizon: 1,
     aggregate: "sum",
-    sampling: "independent",
+    dependence: { method: "independent", source: "default" },
+    paramUncertainty: "off",
   };
 }
 
@@ -1401,7 +1402,10 @@ function buildWith(b: Build, choice: ProposalChoice): BuiltProposal {
     trials: DEFAULT_TRIALS,
     seed: DEFAULT_SEED,
     parameters: [],
-    ...(prep ? { prep, context: { asOf: /^\d{4}-\d{2}-\d{2}/.test(b.asOf) ? b.asOf.slice(0, 10) : today(), hints: applied }, autoTrials: V2_DEFAULTS.autoTrials } : {}),
+    // Matchup paths keep v1 behaviour: the same prep, context and trial count migrateSpec would fill for them.
+    prep: prep ?? { ...defaultPrep(), duplicates: "keep" },
+    context: { asOf: /^\d{4}-\d{2}-\d{2}/.test(b.asOf) ? b.asOf.slice(0, 10) : today(), hints: prep ? applied : [] },
+    autoTrials: prep ? V2_DEFAULTS.autoTrials : false,
   };
   spec.parameters = defaultParameters(spec);
   const checks = v1 ? [] : critique({ spec, ...critiqueData(b, spec), fits, question: b.question });

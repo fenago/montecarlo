@@ -1,5 +1,6 @@
 import type { Dataset } from "../engine/types";
-import { orientContext, readCfbMeta } from "../engine/sports/specs";
+import { BACKTEST_DETAILS, orientContext, readCfbMeta } from "../engine/sports/specs";
+import { CFB_CONTEXT_MORE } from "../engine/sports/predict";
 import { Note } from "./components";
 
 const ratingText = (v: number) => `${Math.abs(v).toFixed(1)} points ${v < 0 ? "worse" : "better"} than an average team`;
@@ -38,6 +39,15 @@ export function CfbContext({ dataset, aName, headingId }: { dataset: Dataset; aN
             ))}
           </dl>
         </>
+      )}
+      {meta && (
+        <details className="disclosure">
+          <summary className="disclosure__summary">More details</summary>
+          <div className="disclosure__body stack stack--sm">
+          <p className="card__text">{BACKTEST_DETAILS}</p>
+          <p className="card__text">{CFB_CONTEXT_MORE}</p>
+          </div>
+        </details>
       )}
       {notes.map((n) => (
         <Note key={n} tone="warning">

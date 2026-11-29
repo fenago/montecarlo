@@ -389,8 +389,8 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
           )}
           {result.percentileCI && (
             <p>
-              Where the likely and the 1-in-20 values could really sit, allowing for simulation noise: most likely {out(result.percentileCI.p50[0])} to {out(result.percentileCI.p50[1])}; downside{" "}
-              {out(result.percentileCI.p5[0])} to {out(result.percentileCI.p5[1])}; upside {out(result.percentileCI.p95[0])} to {out(result.percentileCI.p95[1])}.
+              Allowing for simulation noise, the key numbers could sit here: most likely {out(result.percentileCI.p50[0])} to {out(result.percentileCI.p50[1])}; downside {out(result.percentileCI.p5[0])} to{" "}
+              {out(result.percentileCI.p5[1])}; upside {out(result.percentileCI.p95[0])} to {out(result.percentileCI.p95[1])}.
             </p>
           )}
           {result.convergence && (
@@ -398,11 +398,11 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
               {result.convergence.extended ? `We kept simulating, up to ${fullNumber(result.trials, 0)} futures, until the chance was steady. ` : ""}
               {result.convergence.converged
                 ? answerP !== undefined
-                  ? `The chance is steady to about ±1 percentage point.`
-                  : `The average is steady to about ±${fmtValue(1.96 * result.convergence.seMean, unit)}.`
+                  ? "The chance is steady: another run would rarely move it by more than 1 percentage point."
+                  : `The average is steady to within about ${fmtValue(1.96 * result.convergence.seMean, unit)}.`
                 : answerP !== undefined && result.convergence.trialsForOnePt
-                  ? `About ${fullNumber(result.convergence.trialsForOnePt, 0)} futures would make the chance steady to ±1 percentage point.`
-                  : "More futures would make the numbers steadier."}
+                  ? `The chance may still wobble. About ${fullNumber(result.convergence.trialsForOnePt, 0)} simulated futures would make it steady to within 1 percentage point.`
+                  : "These numbers may still wobble a little. More simulated futures would make them steadier."}
             </p>
           )}
           {result.dependenceNote && <p>{result.dependenceNote}</p>}
