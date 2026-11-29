@@ -8,7 +8,7 @@ import { validateSpec, type ProposalChoice } from "../spec";
 import type { Dataset } from "../types";
 import fixture from "../../../data/cfb/2025-games.json";
 import { normCdf } from "../distributions";
-import { predictPair } from "./predict";
+import { predictPair, TOTAL_RANGE_NOTE } from "./predict";
 import { fitRatings } from "./ratings";
 import { buildCfbMeta, cfbHomeEdge, cfbSpecInfo, orientContext, parseCfbQuestion, readCfbMeta, type CfbMatchupMeta } from "./specs";
 import type { SeasonGame, Site } from "./types";
@@ -209,6 +209,22 @@ describe("proposeModel with a CFB season fit", () => {
     const q = proposeModel("How many total points will Georgia and Alabama score?", dataset, profiles).spec;
     expect(Math.abs(q.target!.value - p.muTotal)).toBeLessThanOrEqual(0.5);
     expect(q.target!.value % 1).toBeCloseTo(0.5, 9);
+  });
+
+  it("total-points specs carry the totals-range caveat (C6); margin specs do not", () => {
+    const { dataset } = matchup(0);
+    const profiles = profileDataset(dataset);
+    for (const q of [
+      "Will Georgia and Alabama go under 45.5 total points?",
+      "Will Georgia and Alabama score over 50 total points?",
+      "How many total points will Georgia and Alabama score?",
+    ]) {
+      const s = proposeModel(q, dataset, profiles).spec;
+      expect(s.template).toBe("single-metric");
+      expect(s.assumptions.filter((a) => a === TOTAL_RANGE_NOTE)).toHaveLength(1);
+    }
+    const m = proposeModel("Will Georgia beat Alabama?", dataset, profiles).spec;
+    expect(m.assumptions).not.toContain(TOTAL_RANGE_NOTE);
   });
 
   it("a Claude-style choice goes through the same builder; wrong team names are rejected", () => {

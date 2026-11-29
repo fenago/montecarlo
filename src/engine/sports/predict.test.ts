@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normCdf } from "../distributions";
-import { CFB_LIMITATIONS, describePrediction, lineProbabilities, predictGame, predictPair, spreadProbabilities, totalProbabilities } from "./predict";
+import { CFB_LIMITATIONS, TOTAL_RANGE_NOTE, describePrediction, lineProbabilities, predictGame, predictPair, spreadProbabilities, totalProbabilities } from "./predict";
 import { fitRatings } from "./ratings";
 import { syntheticLeague } from "./synthetic";
 import type { PairContext } from "./types";
@@ -80,5 +80,12 @@ describe("describePrediction", () => {
     expect(s.some((x) => /uncertain/.test(x))).toBe(true);
     const all = CFB_LIMITATIONS.join(" ");
     for (const w of [/injur/i, /quarterback/i, /weather/i, /motivation/i, /coaching/i, /transfer/i, /FCS/]) expect(all).toMatch(w);
+  });
+});
+
+describe("TOTAL_RANGE_NOTE (C6)", () => {
+  it("states the 2025 totals-range coverage in plain words, without symbols", () => {
+    for (const w of [/2025/, /64%/, /68%/, /bowl games: 54%/, /a little too narrow/]) expect(TOTAL_RANGE_NOTE).toMatch(w);
+    expect(TOTAL_RANGE_NOTE).not.toMatch(/σ|sigma|±|standard deviation/i);
   });
 });

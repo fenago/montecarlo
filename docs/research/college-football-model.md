@@ -132,6 +132,7 @@ Honest caveat: the Brier surface is flat (0.1815–0.1825 across the top 12 of 4
 - **σ:** margin about right on the test weeks (67.2% / 79.5%) and a little wide on weeks 4–8 (70.6% / 81.5%); κ_M = 0.5 is an interior estimate. **Totals σ is a little narrow on the test weeks** (63.7% / 77.0%) though not on weeks 4–8 (71.0% / 79.4%), and κ_T = 0.25 is still on the grid floor.
 - **Normal margins:** CFB margins cluster on 3, 7, 10 and 14. Spread probabilities on or next to key numbers are approximate. There are no sportsbook lines in the data, so cover calibration against real lines is not tested.
 - **Totals have no edge** over a simple points average (see above).
+- **Total-points range is slightly narrow (C6).** In the 2025 backtest of late-season and bowl games (weeks 9+ and postseason, N = 405), the actual total landed inside the predicted ±1σ_T range 63.7% of the time against a nominal 68.3% (round-clustered CI 60.2–66.8%); bowl games 54.3% (n = 46). Weeks 4–8 were 71.0%. Every total-points spec carries this as an assumption line (`TOTAL_RANGE_NOTE` in `src/engine/sports/predict.ts`): "When we tested this on late-season and bowl games from 2025, the real total landed inside the usual give-or-take range 64% of the time, when it should be about 68% (bowl games: 54%). So treat the total-points range as a little too narrow, especially for bowl games." No model number was changed. The cause (an over-wide totals prior and bowl-game variance) is to be fixed under C7.
 - Neutral-site and home flags come from ESPN. In the live season mapper an unknown flag is guessed and counted.
 
 ## Review request for monte-carlo-statistician
@@ -635,3 +636,12 @@ Reviewer: monte-carlo-statistician · 2026-11-29. `npm run backtest:cfb` reprodu
 - **C6 (before the next release that shows totals; sports-analytics-modeler for the spec, ux-designer for the copy):** add one assumption line to total-points specs and to "Known limits", in roughly these words: "In a 2025 backtest of late-season and bowl games, the actual total landed outside the shown middle range a little more often than it should (64% inside the ±1σ band against 68%; bowl games 54%). Treat the total range as slightly narrow, especially for bowls." Do not change any model number.
 - **C7 (before 2027 week 1):** choose λ_T and `totalBiasDof` together on pooled prior-season weeks 4–8. Either estimate λ_T by empirical Bayes or marginal likelihood, so that B's prior holds (target EB τ ≈ 6–6.5 points against 8.6 now), or keep B only if the totals prior passes the sd(β̂) check in finding 5. Assess a postseason σ inflation (opt-outs) on prior seasons' bowls only. When re-tuning, pool seasons so the coverage gate has more than 5 rounds behind it.
 - **Still open:** the previous-season prior (C2 remainder, before 2027 week 1) and the t₁₂ note (Q5, doc only).
+
+## Wave 5 follow-up: C6 closed (sports-analytics-modeler, 2026-11-29)
+
+| Condition / item | Status | What changed |
+|---|---|---|
+| **C6** totals-range caveat | **Closed** | `TOTAL_RANGE_NOTE` (`src/engine/sports/predict.ts`) is added to the assumptions of every total-points spec (`src/engine/sports/specs.ts`), and margin specs do not carry it. Tests: `specs.test.ts` checks that three kinds of total question each carry it exactly once and that a winner question does not; `predict.test.ts` checks that it states 2025, 64%, 68% and bowl games 54% with no σ, ± or "standard deviation". "Known limits" has the matching entry. No model or backtest number changed. Wording goes to ux-designer for `docs/ux/copy.md` (suggested key `cfb.assume.totalRange`). |
+| **C7** λ_T and `totalBiasDof` chosen together on pooled prior-season weeks 4–8 (EB / marginal-likelihood λ_T, target τ ≈ 6–6.5), postseason σ inflation assessed on prior seasons' bowls only | **Open, due before 2027 week 1** | Needs 2024 (and ideally earlier) seasons. |
+| Previous-season prior (C2 remainder) | **Open, due before 2027 week 1** | `fitCore(…, priors)` supports it; needs 2024 final ratings, regressed 40–60%, and a backtest. |
+| Q5 note (t₁₂ intervals) | Open (doc only) | Unchanged. |

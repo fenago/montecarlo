@@ -79,6 +79,14 @@ export const CFB_LIMITATIONS = [
   "All non-FBS (FCS) opponents share one rating.",
 ];
 
+/**
+ * Totals-range caveat (statistician condition C6, wave 5). Backtest of 2025 weeks 9+ and bowls: 63.7% of actual
+ * totals inside the predicted ±1σ_T range against a nominal 68.3%; postseason 54.3% (n = 46). Keep in sync with
+ * docs/research/college-football-model.md "Known limits". No model number changes with it. Wording: ux-designer.
+ */
+export const TOTAL_RANGE_NOTE =
+  "When we tested this on late-season and bowl games from 2025, the real total landed inside the usual give-or-take range 64% of the time, when it should be about 68% (bowl games: 54%). So treat the total-points range as a little too narrow, especially for bowl games.";
+
 /** More-details expansion of the "Weather, motivation…" limitation (copy.md `cfb.assume.context.more`). */
 export const CFB_CONTEXT_MORE = "For example rivalries, bowl games, or having nothing left to play for.";
 

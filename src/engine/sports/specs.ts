@@ -8,7 +8,7 @@
 import type { ProposalChoice } from "../spec";
 import type { Dataset, ModelSpec, VariablesModel } from "../types";
 import { formatAsOfDate } from "./format";
-import { CFB_LIMITATIONS, predictPair } from "./predict";
+import { CFB_LIMITATIONS, predictPair, TOTAL_RANGE_NOTE } from "./predict";
 import { pairContext } from "./ratings";
 import type { GamePrediction, PairContext, RatingsFit, Site } from "./types";
 
@@ -250,6 +250,7 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
       assumptions: [
         ...commonAssumptions(meta, ctx, p),
         "Home field changes who wins, not how many points are scored, so venue doesn't move the total.",
+        TOTAL_RANGE_NOTE,
         ...(Number.isInteger(cut) ? [`A total of exactly ${cut} (a push) isn't counted separately.`] : []),
       ],
       expression: "expected_total + noise_total",
