@@ -12,6 +12,7 @@ import {
   clusteredBootstrap,
   coverage,
   foldFavourite,
+  gaussianLogScore,
   logLoss,
   mae,
   mean,
@@ -245,6 +246,8 @@ export interface TuneResult {
   logLoss: number;
   mae: number;
   totalMae: number;
+  logScore: number;
+  logScoreTotal: number;
   n: number;
 }
 
@@ -254,20 +257,29 @@ export interface TuneGrid {
   cap: number[];
   lambdaTotal: number[];
   lambdaHfa?: number[];
+  ratingVarScale?: number[];
+  totalVarScale?: number[];
 }
 
 export const DEFAULT_GRID: TuneGrid = {
-  lambda: [1, 2, 3, 5, 8, 12],
+  lambda: [0.25, 0.5, 1, 2, 3, 5],
   halfLifeWeeks: [4, 8, 16, Infinity],
   cap: [21, 28, 35, Infinity],
-  lambdaTotal: [2, 3, 5, 8, 12, 20],
+  lambdaTotal: [2, 3, 5, 8, 12],
+  lambdaHfa: [10, 30, 100, 300, 1000],
+  ratingVarScale: [0.25, 0.5, 0.75, 1],
+  totalVarScale: [0.25, 0.5, 0.75, 1],
 };
 
+/** Brier differences smaller than this on ~290 tuning games are noise: treat as ties, break by margin MAE. */
+export const BRIER_TIE_BAND = 0.001;
+
 /**
- * Grid search scored on the tuning segment (weeks 4–8) only. The margin hyperparameters (λ, half-life, cap)
- * are chosen by Brier; λ_total is then chosen by total-points MAE with the margin choice fixed.
+ * Grid search scored on the tuning segment (weeks 4–8) only. The margin hyperparameters (λ, half-life, cap,
+ * λ_H) are chosen by Brier, with configs within BRIER_TIE_BAND of the best treated as ties and broken by
+ * margin MAE; λ_total is then chosen by total-points MAE with the margin choice fixed.
  */
-export function tune(games: readonly SeasonGame[], grid: TuneGrid = DEFAULT_GRID, base: RatingOptions = DEFAULT_RATING_OPTIONS): { best: RatingOptions; margin: TuneResult[]; total: TuneResult[] } {
+export function tune(games: readonly SeasonGame[], grid: TuneGrid = DEFAULT_GRID, base: RatingOptions = DEFAULT_RATING_OPTIONS): { best: RatingOptions; margin: TuneResult[]; total: TuneResult[]; spread: TuneResult[] } {
   const clean = cleanGames(games).games;
   const fbs = fbsTeamIds(clean);
   // only rounds up to the end of the tuning segment are needed
@@ -294,6 +306,16 @@ export function tune(games: readonly SeasonGame[], grid: TuneGrid = DEFAULT_GRID
         rows.map((r) => r.muT),
         rows.map((r) => r.t),
       ),
+      logScore: gaussianLogScore(
+        rows.map((r) => r.mu),
+        rows.map((r) => r.sd),
+        rows.map((r) => r.m),
+      ),
+      logScoreTotal: gaussianLogScore(
+        rows.map((r) => r.muT),
+        rows.map((r) => r.sdT),
+        rows.map((r) => r.t),
+      ),
     };
   };
   const margin: TuneResult[] = [];
@@ -302,10 +324,18 @@ export function tune(games: readonly SeasonGame[], grid: TuneGrid = DEFAULT_GRID
       for (const cap of grid.cap)
         for (const lambdaHfa of grid.lambdaHfa ?? [base.lambdaHfa]) margin.push(evalRows({ ...base, lambda, halfLifeWeeks, cap, lambdaHfa }));
   margin.sort((a, b) => a.brier - b.brier || a.mae - b.mae);
-  const bestMargin = margin[0].options;
+  const band = margin.filter((r) => r.brier <= margin[0].brier + BRIER_TIE_BAND);
+  const bestMargin = [...band].sort((a, b) => a.mae - b.mae)[0].options;
   const total: TuneResult[] = grid.lambdaTotal.map((lambdaTotal) => evalRows({ ...bestMargin, lambdaTotal }));
   total.sort((a, b) => a.totalMae - b.totalMae);
-  return { best: total[0].options, margin, total };
+  // σ calibration last: rating-variance scales by Gaussian log score (they barely move the means)
+  const spread: TuneResult[] = [];
+  for (const ratingVarScale of grid.ratingVarScale ?? [base.ratingVarScale])
+    for (const totalVarScale of grid.totalVarScale ?? [base.totalVarScale])
+      spread.push(evalRows({ ...total[0].options, ratingVarScale, totalVarScale }));
+  const bestM = [...spread].sort((a, b) => a.logScore - b.logScore)[0].options.ratingVarScale;
+  const bestT = [...spread].sort((a, b) => a.logScoreTotal - b.logScoreTotal)[0].options.totalVarScale;
+  return { best: { ...total[0].options, ratingVarScale: bestM, totalVarScale: bestT }, margin, total, spread };
 }
 
 function runBacktestLite(games: readonly SeasonGame[], o: RatingOptions, fbs: Set<string>) {
@@ -315,8 +345,10 @@ function runBacktestLite(games: readonly SeasonGame[], o: RatingOptions, fbs: Se
     p: p.pHome,
     y: p.actualMargin > 0 ? 1 : 0,
     mu: p.muMargin,
+    sd: p.sigmaMargin,
     m: p.actualMargin,
     muT: p.muTotal,
+    sdT: p.sigmaTotal,
     t: p.actualTotal,
   }));
 }

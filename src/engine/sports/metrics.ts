@@ -33,6 +33,11 @@ export function mean(x: readonly number[]): number {
   return x.length ? x.reduce((a, b) => a + b, 0) / x.length : NaN;
 }
 
+/** Mean negative Gaussian log density (lower is better): proper score for (μ, σ) forecasts. */
+export function gaussianLogScore(mu: readonly number[], sigma: readonly number[], actual: readonly number[]): number {
+  return mean(mu.map((m, i) => 0.5 * Math.log(2 * Math.PI * sigma[i] ** 2) + ((actual[i] - m) / sigma[i]) ** 2 / 2));
+}
+
 /** Wilson score interval for k successes in n trials. */
 export function wilson(k: number, n: number, z = 1.959963984540054): [number, number] {
   if (n === 0) return [0, 1];

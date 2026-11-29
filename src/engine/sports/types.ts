@@ -30,6 +30,8 @@ export interface RatingOptions {
   lambda: number;
   /** Ridge penalty on the "scoring environment" ratings used for totals. */
   lambdaTotal: number;
+  /** Ridge penalty on the pooled FCS pseudo-team (kept light: ~25 FCS games a week identify it quickly). */
+  lambdaFcs: number;
   /** Penalty pulling home-field advantage towards `hfaPrior` (games-equivalent). */
   lambdaHfa: number;
   /** Prior home-field advantage in points. */
@@ -38,12 +40,18 @@ export interface RatingOptions {
   cap: number;
   /** Recency half-life in weeks (Infinity = no decay). */
   halfLifeWeeks: number;
-  /** Prior residual SD of a game margin, points (used before enough out-of-sample games exist). */
+  /** Prior residual SD of a game margin, points (blended with in-sample residuals; dominates in week 1). */
   sigmaMarginPrior: number;
   /** Prior residual SD of a game total, points. */
   sigmaTotalPrior: number;
   /** Weight of the σ priors, in games. */
   sigmaPriorGames: number;
+  /**
+   * Multiplier on the rating-uncertainty variance σ²A⁻¹ (margin / total). The weighted-ridge posterior treats
+   * down-weighted old games as noisy and overstates uncertainty; κ is tuned by log score on weeks 4–8.
+   */
+  ratingVarScale: number;
+  totalVarScale: number;
   /** Prior league-average points per team per game (only used with no data). */
   pointsPrior: number;
 }
@@ -87,17 +95,15 @@ export interface RatingsFit {
   hfaRaw: number;
   sigmaRating: number; // residual SD on the fitted (capped) scale — scales Cov(β) = s²A⁻¹
   margin: Precision; // (nTeams + 1) system, HFA last
-  sigmaMargin: number; // game-day residual SD in points, from out-of-sample residuals
+  sigmaMargin: number; // game-day residual SD in points (in-sample, dof-corrected, prior-blended)
   // totals model
   intercept: number; // predicted total for two average teams
   scoringRaw: number[]; // per-team total tendency t_i
   sigmaScoring: number;
   total: Precision; // (nTeams + 1) system, intercept last
   sigmaTotal: number;
-  /** Correlation between out-of-sample margin and total residuals. */
+  /** Correlation between margin and total residuals (in-sample). */
   rhoMarginTotal: number;
-  /** Out-of-sample residual history used for σ (games, by default all rounds before the cutoff). */
-  sigmaHistoryGames: number;
 }
 
 /** Serializable pair context: everything to predict A vs B at any site without the full fit. */
