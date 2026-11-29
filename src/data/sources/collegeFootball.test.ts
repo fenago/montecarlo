@@ -89,19 +89,60 @@ describe("buildMatchupDataset", () => {
 
 describe("loadMatchup", () => {
   afterEach(() => vi.unstubAllGlobals());
-  it("fetches both teams from /api/cfb", async () => {
+  const seasonGames = [
+    { id: "1", season: 2025, seasonType: 2, week: 1, date: "2025-08-30T19:30Z", neutral: false, homeId: "52", home: "Florida State Seminoles", homeScore: 31, awayId: "333", away: "Alabama Crimson Tide", awayScore: 17, homeConf: "1", awayConf: "8" },
+    { id: "2", season: 2025, seasonType: 2, week: 1, date: "2025-08-30T19:30Z", neutral: false, homeId: "239", home: "Baylor Bears", homeScore: 24, awayId: "2", away: "Auburn Tigers", awayScore: 38, homeConf: "4", awayConf: "8" },
+    { id: "3", season: 2025, seasonType: 2, week: 2, date: "2025-09-06T16:00Z", neutral: false, homeId: "333", home: "Alabama Crimson Tide", homeScore: 73, awayId: "2433", away: "UL Monroe Warhawks", awayScore: 0, homeConf: "8", awayConf: "37" },
+    { id: "4", season: 2025, seasonType: 2, week: 3, date: "2025-09-13T16:00Z", neutral: false, homeId: "2", home: "Auburn Tigers", homeScore: 31, awayId: "52", away: "Florida State Seminoles", awayScore: 15, homeConf: "8", awayConf: "1" },
+  ];
+  const seasonBody = { season: 2025, games: seasonGames, fbsTeamIds: ["52", "333", "239", "2", "2433"], fetchedAt: "2025-09-14T00:00:00Z", complete: true, missing: [] };
+
+  it("fetches the whole season, fits ratings and attaches cfb-matchup meta", async () => {
+    const fetchMock = vi.fn(async (url: string) => new Response(JSON.stringify(url.includes("action=season") ? seasonBody : { error: "x" }), { status: url.includes("action=season") ? 200 : 500 }));
+    vi.stubGlobal("fetch", fetchMock);
+    const ds = await loadMatchup("333", "2", 2025, { site: 1 });
+    expect(fetchMock).toHaveBeenCalledWith("/api/cfb?action=season&season=2025", expect.anything());
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(ds.rows).toHaveLength(4); // 2 Alabama + 2 Auburn games
+    expect(ds.rows[0]).toMatchObject({ team: "Alabama Crimson Tide", opponent: "Florida State Seminoles", home_away: "away", points_for: 17 });
+    const meta = ds.meta as { kind: string; source: string; site: number; teams: { a: { name: string } }; context: { a: { games: number } }; table: unknown[] };
+    expect(meta).toMatchObject({ kind: "cfb-matchup", source: "espn-live", site: 1, teams: { a: { name: "Alabama Crimson Tide" } } });
+    expect(meta.context.a.games).toBe(2);
+    expect(meta.table).toHaveLength(5);
+  });
+
+  it("warns when ESPN returned a partial season", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ ...seasonBody, complete: false, missing: ["20251001-20251007"] }), { status: 200 })));
+    const ds = await loadMatchup("333", "2", 2025);
+    expect(ds.warnings.some((w) => /didn't return every week/.test(w))).toBe(true);
+  });
+
+  it("falls back to the saved 2025 season when the live feed fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Couldn't reach ESPN." }), { status: 502 })));
+    const ds = await loadMatchup("333", "61", 2025);
+    expect((ds.meta as { source: string }).source).toBe("fixture");
+    expect(ds.warnings.some((w) => /saved 2025 results \(data as of \d{4}-\d{2}-\d{2}\)/.test(w))).toBe(true);
+    expect(ds.rows.length).toBeGreaterThan(20);
+  });
+
+  it("falls back to per-team schedules (no opponent adjustment) when no season is available", async () => {
     const fetchMock = vi.fn(async (url: string) => {
+      if (url.includes("action=season")) return new Response(JSON.stringify({ error: "down" }), { status: 502 });
       const body = url.includes("team=333") ? alabama : auburn;
       return new Response(JSON.stringify(body), { status: 200 });
     });
     vi.stubGlobal("fetch", fetchMock);
-    const ds = await loadMatchup("333", "2", 2025);
-    expect(fetchMock).toHaveBeenCalledWith("/api/cfb?action=games&team=333&season=2025", expect.anything());
+    const ds = await loadMatchup("333", "2", 2024);
+    expect(fetchMock).toHaveBeenCalledWith("/api/cfb?action=games&team=333&season=2024", expect.anything());
     expect(ds.rows).toHaveLength(10);
+    expect(ds.meta).toBeUndefined();
+    expect(ds.warnings.some((w) => /without adjusting for opponents/.test(w))).toBe(true);
+    expect(profileDataset(ds).length).toBe(6);
   });
-  it("surfaces the function's error message", async () => {
+
+  it("surfaces the function's error message when everything fails", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Couldn't reach ESPN." }), { status: 502 })));
-    await expect(loadMatchup("333", "2", 2025)).rejects.toThrow(/Couldn't reach ESPN/);
+    await expect(loadMatchup("333", "2", 2024)).rejects.toThrow(/Couldn't reach ESPN/);
   });
   it("rejects identical teams", async () => {
     await expect(loadMatchup("333", "333", 2025)).rejects.toThrow(/different/);

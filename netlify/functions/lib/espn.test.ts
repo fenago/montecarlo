@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mapEvent, mapSchedule, mapTeams, scoreValue, validateGamesParams } from "./espn";
+import { mapEvent, mapSchedule, mapScoreboardEvents, mapTeams, mergeSeason, scoreValue, seasonWindows, validateGamesParams, validateSeasonParam } from "./espn";
 
 const competitor = (id: string, name: string, homeAway: string, score: unknown, winner?: boolean) => ({
   homeAway,
@@ -143,5 +143,68 @@ describe("validateGamesParams", () => {
     expect(validateGamesParams("333", "2101")).toMatch(/season/);
     expect(validateGamesParams("333", "20x5")).toMatch(/season/);
     expect(validateGamesParams("333", null)).toMatch(/season/);
+  });
+});
+
+describe("mapScoreboardEvents (season feed)", () => {
+  const headerEvent = (over: Record<string, unknown> = {}) => ({
+    id: "401752",
+    date: "2025-11-01T20:00Z",
+    seasonType: 2,
+    week: 10,
+    status: "post",
+    fullStatus: { type: { completed: true, state: "post" } },
+    neutralSite: false,
+    competitors: [
+      { id: "61", displayName: "Georgia Bulldogs", homeAway: "home", score: "24", group: { id: "8" } },
+      { id: "57", displayName: "Florida Gators", homeAway: "away", score: "20" },
+    ],
+    ...over,
+  });
+  const header = (events: unknown[]) => ({ sports: [{ leagues: [{ events }] }] });
+
+  it("reads the light header payload (competitors on the event)", () => {
+    const r = mapScoreboardEvents(header([headerEvent()]), 2025);
+    expect(r.rejected).toBe(0);
+    expect(r.games).toEqual([
+      { id: "401752", season: 2025, seasonType: 2, week: 10, date: "2025-11-01T20:00Z", neutral: false, homeId: "61", home: "Georgia Bulldogs", homeScore: 24, awayId: "57", away: "Florida Gators", awayScore: 20, homeConf: "8", awayConf: null },
+    ]);
+  });
+
+  it("reads the regular scoreboard payload (competitions[0])", () => {
+    const ev = { ...event(), seasonType: { type: 3 }, week: { number: 1 } };
+    const r = mapScoreboardEvents({ events: [ev] }, 2025);
+    expect(r.games[0]).toMatchObject({ id: "401", seasonType: 3, week: 1, homeId: "52", homeScore: 31, awayId: "333", awayScore: 17, neutral: false });
+  });
+
+  it("skips unfinished and preseason games, rejects malformed ones, guesses neutral for bowls", () => {
+    const r = mapScoreboardEvents(
+      header([
+        headerEvent({ id: "1", fullStatus: { type: { completed: false } }, status: "in" }),
+        headerEvent({ id: "2", seasonType: 1 }),
+        headerEvent({ id: "3", competitors: [{ id: "61", homeAway: "home", score: "x" }, { id: "57", homeAway: "away", score: "3" }] }),
+        headerEvent({ id: "4", competitors: [{ id: "61", homeAway: "home", score: "7" }] }),
+        headerEvent({ id: "5", seasonType: 3, neutralSite: undefined }),
+      ]),
+      2025,
+    );
+    expect(r.games.map((g) => g.id)).toEqual(["5"]);
+    expect(r.games[0].neutral).toBe(true);
+    expect(r.rejected).toBe(2);
+    expect(r.neutralGuessed).toBe(1);
+    expect(mapScoreboardEvents(null, 2025).games).toEqual([]);
+  });
+
+  it("seasonWindows cover 20 Aug – 31 Jan in 7-day steps; mergeSeason de-duplicates, filters and sorts", () => {
+    const w = seasonWindows(2025);
+    expect(w[0]).toEqual({ label: "20250820-20250826", from: "20250820", to: "20250826" });
+    expect(w[w.length - 1].to).toBe("20260131");
+    expect(w.length).toBe(24);
+    const a = mapScoreboardEvents(header([headerEvent({ id: "9", date: "2025-11-08T20:00Z" }), headerEvent()]), 2025).games;
+    const old = mapScoreboardEvents(header([headerEvent({ id: "8", date: "2024-11-08T20:00Z" })]), 2025).games;
+    expect(mergeSeason([a, a, old], 2025).map((g) => g.id)).toEqual(["401752", "9"]);
+    expect(validateSeasonParam("2025")).toBeNull();
+    expect(validateSeasonParam("25")).toMatch(/season/);
+    expect(validateSeasonParam(null)).toMatch(/season/);
   });
 });

@@ -1,0 +1,163 @@
+import { describe, expect, it } from "vitest";
+import { profileDataset } from "../../data/profile";
+import { buildMatchupDataset, teamGamesFromSeason } from "../../data/sources/collegeFootball";
+import { buildSpecFromChoice, proposeModel } from "../propose";
+import { simulate } from "../simulate";
+import { validateSpec, type ProposalChoice } from "../spec";
+import type { Dataset } from "../types";
+import fixture from "../../../data/cfb/2025-games.json";
+import { predictPair } from "./predict";
+import { fitRatings } from "./ratings";
+import { buildCfbMeta, cfbHomeEdge, cfbSpecInfo, orientContext, parseCfbQuestion, readCfbMeta, type CfbMatchupMeta } from "./specs";
+import type { SeasonGame, Site } from "./types";
+
+const games = (fixture as { games: SeasonGame[] }).games;
+const UGA = "61";
+const BAMA = "333";
+const fit = fitRatings(games);
+
+function matchup(site: Site | null = null): { dataset: Dataset; meta: CfbMatchupMeta } {
+  const a = teamGamesFromSeason(games, UGA)!;
+  const b = teamGamesFromSeason(games, BAMA)!;
+  const meta = buildCfbMeta(fit, { id: UGA, name: a.team.name }, { id: BAMA, name: b.team.name }, { season: 2025, source: "fixture", asOf: "2026-11-29", site });
+  return { dataset: { ...buildMatchupDataset(a, b), meta: meta as unknown as Record<string, unknown> }, meta };
+}
+
+describe("parseCfbQuestion", () => {
+  it("separates totals from margins (\"over\" alone is not a total)", () => {
+    expect(parseCfbQuestion("What's the chance Georgia beats Alabama?")).toEqual({ market: "margin" });
+    expect(parseCfbQuestion("Will Georgia win over Alabama?").market).toBe("margin");
+    expect(parseCfbQuestion("Will Georgia beat Alabama by over 7?").market).toBe("margin");
+    expect(parseCfbQuestion("Georgia +7: do they cover?")).toEqual({ market: "margin", spreadTarget: -7 });
+    expect(parseCfbQuestion("Will the total go over 52.5?")).toMatchObject({ market: "total", totalLine: 52.5, totalDirection: "above" });
+    expect(parseCfbQuestion("Georgia vs Alabama under 48 points")).toMatchObject({ market: "total", totalLine: 48, totalDirection: "below" });
+    expect(parseCfbQuestion("How many total points will be scored?")).toEqual({ market: "total", totalDirection: "above" });
+  });
+});
+
+describe("meta", () => {
+  it("readCfbMeta accepts the loader's meta and rejects anything else", () => {
+    const { dataset } = matchup();
+    expect(readCfbMeta(dataset)?.teams.a.id).toBe(UGA);
+    expect(readCfbMeta({ meta: { kind: "other" } })).toBeNull();
+    expect(readCfbMeta({ meta: { kind: "cfb-matchup", teams: {} } })).toBeNull();
+    expect(readCfbMeta({})).toBeNull();
+  });
+
+  it("orientContext swaps teams, mirrors the site and keeps the prediction consistent", () => {
+    const { meta } = matchup(1);
+    const fwd = orientContext(meta, meta.teams.a.name);
+    const rev = orientContext(meta, meta.teams.b.name);
+    expect(rev.swapped).toBe(true);
+    expect(rev.site).toBe(-1);
+    const p = predictPair(fwd.ctx, fwd.site);
+    const q = predictPair(rev.ctx, rev.site);
+    expect(p.muMargin).toBeCloseTo(-q.muMargin, 9);
+    expect(p.sigmaMargin).toBeCloseTo(q.sigmaMargin, 9);
+    expect(cfbHomeEdge(meta, meta.teams.a.name, 1)).toBeCloseTo(fit.hfa, 2);
+    expect(meta.table[0].rank).toBe(1);
+    expect(meta.table.length).toBe(fit.fbsTeamIds.length);
+  });
+});
+
+describe("proposeModel with a CFB season fit", () => {
+  it("builds a valid margin spec: rating_edge + home_edge + noise, MC agrees with the closed form", () => {
+    const { dataset, meta } = matchup(0);
+    const profiles = profileDataset(dataset);
+    const prop = proposeModel("What's the chance Alabama Crimson Tide beats Georgia Bulldogs?", dataset, profiles);
+    const v = validateSpec(prop.spec, profiles);
+    expect(v.ok).toBe(true);
+    const s = prop.spec;
+    expect(s.template).toBe("matchup");
+    expect(s.output.label).toBe("Alabama Crimson Tide win margin");
+    expect(s.target).toEqual({ value: 0, direction: "above", label: "Win" });
+    const m = s.model;
+    if (m.kind !== "variables") throw new Error("variables");
+    expect(m.expression).toBe("rating_edge + home_edge + noise");
+    expect(m.inputs.map((i) => i.id)).toEqual(["rating_edge", "home_edge", "noise"]);
+    expect(s.parameters.map((p) => p.id)).toEqual(["trials", "target", "homeEdge", "noiseSd"]);
+    expect(s.assumptions.join(" ")).toMatch(/Injuries, quarterback changes/);
+    expect(cfbSpecInfo(s)).toEqual({ market: "margin", a: "Alabama Crimson Tide", b: "Georgia Bulldogs" });
+    const { ctx, site } = orientContext(meta, "Alabama Crimson Tide");
+    const p = predictPair(ctx, site);
+    const r = simulate({ ...s, trials: 100_000 }, dataset);
+    const se = Math.sqrt((p.pWinA * (1 - p.pWinA)) / 100_000);
+    expect(Math.abs(r.probability! - p.pWinA)).toBeLessThan(3 * se + 1e-3); // +rounding of spec parameters
+    expect(Math.abs(r.stats.sd - p.sigmaMargin)).toBeLessThan(0.3);
+  });
+
+  it("reads spreads and venue: 'by more than 7' at home", () => {
+    const { dataset } = matchup(1);
+    const profiles = profileDataset(dataset);
+    const s = proposeModel("Will Georgia beat Alabama by more than 7?", dataset, profiles).spec;
+    expect(s.target).toMatchObject({ value: 7, direction: "above" });
+    if (s.model.kind !== "variables") throw new Error("variables");
+    expect(s.model.inputs[1].dist).toEqual({ type: "constant", value: Math.round(fit.hfa * 100) / 100 });
+    const plus = proposeModel("Georgia +3.5 vs Alabama", dataset, profiles).spec;
+    expect(plus.target?.value).toBe(-3.5);
+  });
+
+  it("builds a total-points spec for over/under questions", () => {
+    const { dataset, meta } = matchup(0);
+    const profiles = profileDataset(dataset);
+    const prop = proposeModel("Will Georgia and Alabama go under 45.5 total points?", dataset, profiles);
+    expect(validateSpec(prop.spec, profiles).ok).toBe(true);
+    const s = prop.spec;
+    expect(s.template).toBe("single-metric");
+    expect(s.target).toEqual({ value: 45.5, direction: "below", label: "Under 45.5" });
+    if (s.model.kind !== "variables") throw new Error("variables");
+    expect(s.model.expression).toBe("expected_total + noise_total");
+    expect(s.parameters.map((p) => p.id)).toEqual(["trials", "target", "noiseSd"]);
+    const p = predictPair(meta.context, 0);
+    const r = simulate({ ...s, trials: 50_000 }, dataset);
+    expect(Math.abs(r.stats.mean - p.muTotal)).toBeLessThan(0.5);
+    expect(Math.abs(r.stats.sd - p.sigmaTotal)).toBeLessThan(0.4);
+    // no number in the question → a half-point line near the expectation
+    const q = proposeModel("How many total points will Georgia and Alabama score?", dataset, profiles).spec;
+    expect(Math.abs(q.target!.value - p.muTotal)).toBeLessThanOrEqual(0.5);
+    expect(q.target!.value % 1).toBeCloseTo(0.5, 9);
+  });
+
+  it("a Claude-style choice goes through the same builder; wrong team names are rejected", () => {
+    const { dataset } = matchup(0);
+    const profiles = profileDataset(dataset);
+    const choice: ProposalChoice = {
+      template: "matchup",
+      title: "Georgia vs Alabama",
+      explanation: "Ratings-based game simulation.",
+      assumptions: [],
+      columns: { label: null, amount: null, probability: null, low: null, mode: null, high: null },
+      inputs: [],
+      expression: null,
+      horizon: null,
+      periodLabel: null,
+      aggregate: null,
+      output: { label: "Georgia win margin", unit: "number" },
+      target: { value: 0, direction: "above", label: null },
+      matchup: { teamColumn: "team", pointsFor: "points_for", pointsAgainst: "points_against", teamA: "Georgia Bulldogs", teamB: "Alabama Crimson Tide" },
+      confidence: "high",
+      alternatives: [],
+    };
+    const s = buildSpecFromChoice(choice, dataset, profiles);
+    expect(validateSpec(s, profiles).ok).toBe(true);
+    expect(s.model.kind === "variables" && s.model.expression).toBe("rating_edge + home_edge + noise");
+    expect(() => buildSpecFromChoice({ ...choice, matchup: { ...choice.matchup!, teamA: "Auburn Tigers" } }, dataset, profiles)).toThrow(/teams must be/);
+  });
+
+  it("explanations stay within 80 words for long team names", () => {
+    const [ida, idb] = fit.teams
+      .filter((t) => t.teamId !== "FCS")
+      .sort((x, y) => y.name.split(/\s+/).length - x.name.split(/\s+/).length || y.name.length - x.name.length)
+      .slice(0, 2)
+      .map((t) => t.teamId);
+    const a = teamGamesFromSeason(games, ida)!;
+    const b = teamGamesFromSeason(games, idb)!;
+    const meta = buildCfbMeta(fit, { id: ida, name: a.team.name }, { id: idb, name: b.team.name }, { season: 2025, source: "espn-live", asOf: "2026-01-20" });
+    const ds = { ...buildMatchupDataset(a, b), meta: meta as unknown as Record<string, unknown> };
+    const profiles = profileDataset(ds);
+    for (const q of ["Who wins?", "Will they cover +7?", "over 60.5 total points?"]) {
+      const v = validateSpec(proposeModel(q, ds, profiles).spec, profiles);
+      expect(v.ok ? [] : v.errors).toEqual([]);
+    }
+  });
+});
