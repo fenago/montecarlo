@@ -895,8 +895,8 @@ Model text from `src/engine/sports/specs.ts` and `predict.ts`; result text in `R
 | `cfb.assume.fcs` | All non-FBS (FCS) opponents share one rating. | predict.ts:79 — **reworded** ("pooled" dropped) |
 | `cfb.assume.early` | Early in the season ratings are uncertain ({n} games played), so the range of outcomes is wider. | specs.ts:157 |
 | `cfb.assume.early.one` | Early in the season ratings are uncertain (1 game played), so the range of outcomes is wider. | specs.ts:157 |
-| `cfb.assume.backtest` | We tested this on the 2025 season, week by week, using only games already played. It beat our old points-average model, and its 70–80% picks won about 72% of the time. | specs.ts:148 — **reworded**: "Brier 0.181 vs 0.198" moves to `cfb.details.backtest` |
-| `cfb.details.backtest` | Brier score {brier} vs {oldBrier} for the points-average model (lower is better; 0.25 is a coin flip). | specs.ts:148 (More details only) |
+| `cfb.assume.backtest` | We tested this on the 2025 season, week by week, using only games already played. It beat our old points-average model, and its 70–80% picks won about 79% of the time. | specs.ts `BACKTEST_NOTE` — **reworded**: "Brier 0.184 vs 0.198" moves to `cfb.details.backtest` |
+| `cfb.details.backtest` | Brier score {brier} vs {oldBrier} for the points-average model (lower is better; 0.25 is a coin flip). | specs.ts `BACKTEST_DETAILS` (More details only) |
 | `cfb.assume.venueTotal` | Home field changes who wins, not how many points are scored, so venue doesn't move the total. | specs.ts:189 |
 | `cfb.assume.push` | A margin of exactly {n} (a push) isn't counted separately. | specs.ts:206 — **reworded** from "…the simulation treats the margin as continuous, so pushes aren't counted separately." |
 | `cfb.target.win` · `.lose` | Win · Lose | specs.ts:217, 221 |
