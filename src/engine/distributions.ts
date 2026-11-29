@@ -10,9 +10,8 @@ import type { Rng } from "./rng";
  *  - lognormal is parameterised by its arithmetic mean/sd; mean <= 0 falls back to a normal.
  *  - `truncate` is a proper (re-normalised) truncation for normal, lognormal, gamma and studentT, done by inverse CDF.
  *    For empirical draws: unsmoothed → resample only the values inside the bounds; smoothed → reflect at the bounds.
- *  - v2-shim: the deprecated v1 `normal.truncateAtZero` keeps its v1 meaning (a clamp max(0, x), a point mass at 0)
- *    until simulate calls migrateSpec in wave 2; migrateSpec turns it into `truncate: { lower: 0 }`. When both are
- *    present `truncate` wins.
+ *  - The deprecated v1 `normal.truncateAtZero` is not read here: callers pass migrated distributions, and
+ *    migrateSpec turns it into `truncate: { lower: 0 }` (contract §4).
  *  - Empirical families read the column through an `EmpiricalSource` that returns the column's values sorted ascending.
  */
 
@@ -666,8 +665,7 @@ export function sampleDistribution(d: DistributionV2, rng: Rng, empirical?: Empi
       return d.value;
     case "normal": {
       if (hasBounds(d.truncate)) return sampleTruncatedNormal(d.mean, d.sd, d.truncate, rng);
-      const x = d.sd > 0 ? d.mean + d.sd * rng.normal() : d.mean;
-      return d.truncateAtZero && x < 0 ? 0 : x; // v2-shim: v1 clamp semantics
+      return d.sd > 0 ? d.mean + d.sd * rng.normal() : d.mean;
     }
     case "lognormal": {
       if (!(d.mean > 0)) {
@@ -762,7 +760,6 @@ export function cdf(d: DistributionV2, x: number, empirical?: EmpiricalSource): 
         const [a, b] = stdBounds(d.mean, d.sd, d.truncate);
         return truncStdNormCdf(a, b, (x - d.mean) / d.sd);
       }
-      if (d.truncateAtZero && x < 0) return 0; // v2-shim: clamp has an atom at 0
       return normCdf((x - d.mean) / d.sd);
     }
     case "lognormal": {
@@ -841,8 +838,7 @@ export function quantile(d: DistributionV2, u: number, empirical?: EmpiricalSour
         const [a, b] = stdBounds(d.mean, d.sd, d.truncate);
         return d.mean + d.sd * truncStdNormQuantile(a, b, u);
       }
-      const x = d.mean + d.sd * normQuantile(u);
-      return d.truncateAtZero && x < 0 ? 0 : x; // v2-shim
+      return d.mean + d.sd * normQuantile(u);
     }
     case "lognormal": {
       if (!(d.mean > 0)) return quantile({ type: "normal", mean: d.mean, sd: d.sd, truncate: d.truncate }, u);
@@ -947,10 +943,7 @@ export function distributionMean(d: DistributionV2): number | null {
         const [a, b] = stdBounds(d.mean, d.sd, d.truncate);
         return d.mean + d.sd * truncStdNormMean(a, b);
       }
-      if (!d.truncateAtZero) return d.mean;
-      // v2-shim: E[max(0, X)] = μΦ(μ/σ) + σφ(μ/σ)
-      const z = d.mean / d.sd;
-      return d.mean * normCdf(z) + d.sd * normPdf(z);
+      return d.mean;
     }
     case "lognormal": {
       if (!(d.mean > 0)) return distributionMean({ type: "normal", mean: d.mean, sd: d.sd, truncate: d.truncate });

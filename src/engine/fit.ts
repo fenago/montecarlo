@@ -79,41 +79,6 @@ function fmt(x: number): string {
   return String(Number(x.toPrecision(3)));
 }
 
-export function fitDistribution(values: number[], column?: string): { dist: Distribution; reason: string } {
-  const xs = values.filter((v) => Number.isFinite(v));
-  const name = column ? `'${column}'` : "the values";
-  if (xs.length === 0) return { dist: { type: "constant", value: 0 }, reason: `No numeric values in ${name}, so we used 0.` };
-  const m = moments(xs);
-  if (m.min === m.max)
-    return { dist: { type: "constant", value: m.min }, reason: `Every value in ${name} is ${fmt(m.min)}, so it is treated as fixed.` };
-
-  if (m.n < 8)
-    return {
-      dist: { type: "triangular", min: m.min, mode: m.median, max: m.max },
-      reason: `Only ${m.n} values in ${name}, so we used a simple triangular range (${fmt(m.min)} to ${fmt(m.max)}, most likely ${fmt(m.median)}).`,
-    };
-
-  const nonNegative = m.min >= 0;
-  if (nonNegative && m.skew > 0.75 && m.mean > 0)
-    return {
-      dist: { type: "lognormal", mean: m.mean, sd: m.sd },
-      reason: `${cap(name)} is never negative and right-skewed (a few large values), so we used a lognormal with mean ${fmt(m.mean)} and spread ${fmt(m.sd)}.`,
-    };
-
-  if (column && m.n >= 30 && (Math.abs(m.skew) > 1.5 || bimodalityCoefficient(m) > 0.6))
-    return {
-      dist: { type: "empirical", column },
-      reason: `${cap(name)} has an irregular shape, so we resample the ${m.n} historical values directly instead of forcing a curve.`,
-    };
-
-  return {
-    dist: nonNegative ? { type: "normal", mean: m.mean, sd: m.sd, truncateAtZero: true } : { type: "normal", mean: m.mean, sd: m.sd },
-    reason: `${cap(name)} is roughly symmetric, so we used a normal curve with mean ${fmt(m.mean)} and spread ${fmt(m.sd)}${
-      nonNegative ? " (negative draws are set to 0)" : ""
-    }.`,
-  };
-}
-
 function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }

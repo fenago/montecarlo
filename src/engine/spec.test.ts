@@ -232,6 +232,17 @@ describe("defaultParameters", () => {
     expect(defaultParameters(v1).map((p) => p.bind)).toContain("model.amountCv");
   });
 
+  it("v2-only specs validate and get knobs without amountCv, sampling or truncateAtZero", () => {
+    const rows = pipeline();
+    expect(rows.model).not.toHaveProperty("amountCv");
+    expect(errorsOf(rows)).toEqual([]);
+    const noNoise = { ...rows, model: { ...rows.model, amountNoise: undefined } };
+    expect(defaultParameters(noNoise as typeof rows).map((p) => p.bind)).not.toContain("model.amountCv");
+    const vars = financials();
+    expect(vars.model).not.toHaveProperty("sampling");
+    expect(errorsOf(vars, monthlyFinancials.profiles)).toEqual([]);
+  });
+
   it("compound knobs no longer throw", () => {
     const m = inventory().model as CompoundModel;
     expect(() => defaultParameters({ ...inventory(), model: { ...m, orderQuantity: 500 } })).not.toThrow();

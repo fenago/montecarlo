@@ -45,7 +45,7 @@ import { compileExpression } from "./expression";
 import { createParamSampler, sampleIndexByWeight, type TrialParams } from "./fit";
 import { analyzeSeries, drawTrendCoefficients, parseTimeValue, periodsPerYear, seriesLevel, type SeriesFit } from "./timeseries";
 import { cholesky, nearestCorrelation, spearmanToPearson } from "./dependence";
-import { migrateSpec, V2_DEFAULTS } from "./migrate";
+import { defaultPrep, migrateSpec, V2_DEFAULTS } from "./migrate";
 import { inWindow } from "../data/dates";
 
 export const MIN_TRIALS = 100;
@@ -127,7 +127,7 @@ function zQuantile(d: Distribution, empirical?: EmpiricalSource, points = 1025):
   if (d.type === "constant") {
     const v = d.value;
     f = () => v;
-  } else if (d.type === "normal" && d.sd > 0 && !hasBounds(d.truncate) && !d.truncateAtZero) {
+  } else if (d.type === "normal" && d.sd > 0 && !hasBounds(d.truncate)) {
     const { mean, sd } = d;
     f = (z) => mean + sd * z;
   } else if (d.type === "lognormal" && d.mean > 0 && d.sd > 0 && !hasBounds(d.truncate)) {
@@ -771,6 +771,10 @@ export function expectedRowsTotal(m: RowsModel | CanonicalRowsModel, ds: Dataset
     seed: 1,
     parameters: [],
     context: { asOf: "2000-01-01", hints: [] },
+    // Full v2 shape (prep/context/autoTrials are becoming required, contract §4). The rows here are already prepared
+    // by the caller; prep only feeds migrateSpec, which keeps v1 behaviour for duplicates.
+    prep: { ...defaultPrep(), duplicates: "keep" },
+    autoTrials: false,
   }).model as CanonicalRowsModel;
   return setupRows(canon, ds).rows.reduce((s, r) => s + r.expected, 0);
 }
@@ -1544,8 +1548,7 @@ export function simulate(spec: ModelSpec | CanonicalSpec, dataset: Dataset, onPr
       independent: stressPoint(engine, V2_DEFAULTS.stressRho.independent, seed + 7919, target),
       strong: stressPoint(engine, V2_DEFAULTS.stressRho.strong, seed + 7919, target),
     };
-    // `verdict` rides along at runtime (the contract's `stress` type doesn't list it yet; UI: stressVerdict(stress)).
-    stress = Object.assign(band, { verdict: stressVerdict(band).verdict });
+    stress = { ...band, verdict: stressVerdict(band).verdict };
   }
 
   const clipped: Record<string, number> = { ...(engine.fixedClips ?? {}) };

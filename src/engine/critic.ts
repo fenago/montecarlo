@@ -1177,7 +1177,6 @@ const fmtInt = (n: number) => Math.round(n).toLocaleString("en-US");
 
 function truncLower(d: Distribution): number | undefined {
   if ("truncate" in d && d.truncate?.lower !== undefined) return d.truncate.lower;
-  if (d.type === "normal" && d.truncateAtZero) return 0;
   if (d.type === "lognormal" || d.type === "gamma" || (d.type === "studentT" && d.logScale)) return 0;
   return undefined;
 }

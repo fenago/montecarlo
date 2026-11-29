@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { buildProposalFromChoice, buildSpecFromChoice, defaultRange, niceCeil, parseQuestion, proposeModel, ProposalBuildError } from "./propose";
 import { ProposalSchema, validateSpec, wordCount, type ProposalChoice } from "./spec";
 import { cfbMatchup, inventoryDemand, makeDataset, monthlyFinancials, projectEstimates, salesPipeline, stats } from "./propose.fixtures";
-import { defaultPrep, defaultTimePrefs, V2_DEFAULTS } from "./migrate";
+import { defaultPrep, defaultTimePrefs, migrateSpec, V2_DEFAULTS } from "./migrate";
 import { chipHint, interpretNotes } from "./hints";
 import type { CompoundModel, DataContext, HintEntry, Proposal, RowsModel, VariablesModel } from "./types";
 
@@ -505,10 +505,12 @@ describe("matchup (unchanged)", () => {
     expect(p.spec.target).toEqual({ value: 0, direction: "above", label: "Win" });
     expect(p.confidence).toBe("high");
     const m = p.spec.model as VariablesModel;
-    expect(m).toMatchObject({ expression: "a_points - b_points + home_edge", horizon: 1, aggregate: "sum", sampling: "independent" });
+    expect(m).toMatchObject({ expression: "a_points - b_points + home_edge", horizon: 1, aggregate: "sum", dependence: { method: "independent", source: "default" }, paramUncertainty: "off" });
+    expect(m).not.toHaveProperty("sampling");
     expect(m.inputs.map((i) => i.id)).toEqual(["a_points", "b_points", "home_edge"]);
     // A = Alabama: PF mean 195/7, Georgia PA mean 116/7 → (195+116)/14
-    expect(m.inputs[0].dist).toMatchObject({ type: "normal", truncateAtZero: true });
+    expect(m.inputs[0].dist).toMatchObject({ type: "normal", truncate: { lower: 0 } });
+    expect(m.inputs[0].dist).not.toHaveProperty("truncateAtZero");
     expect((m.inputs[0].dist as { mean: number }).mean).toBeCloseTo((195 + 116) / 14, 2);
     expect((m.inputs[1].dist as { mean: number }).mean).toBeCloseTo((238 + 122) / 14, 2);
     expect(m.inputs[0].label).toBe("Alabama Crimson Tide points");
@@ -517,8 +519,8 @@ describe("matchup (unchanged)", () => {
     const edge = p.spec.parameters.find((x) => x.id === "homeEdge")!;
     expect(edge).toMatchObject({ bind: "model.inputs.2.dist.value", min: -10, max: 10, step: 0.5, format: "number" });
     expect(p.spec.parameters.map((x) => x.bind)).toEqual(["trials", "target.value", "model.inputs.2.dist.value"]);
-    expect(p.spec).not.toHaveProperty("autoTrials");
-    expect(p.spec).not.toHaveProperty("prep");
+    expect(p.spec).toMatchObject({ autoTrials: false, prep: { duplicates: "keep" }, context: { hints: [] } });
+    expect(migrateSpec(p.spec, { asOf: p.spec.context!.asOf })).toEqual(p.spec);
   });
 
   it("team A = first named; falls back to row order; reads 'by more than 7'", () => {
@@ -547,9 +549,11 @@ describe("matchup (unchanged)", () => {
   it("validateSpec rejects bootstrapRows for a matchup", () => {
     const { dataset, profiles } = cfbMatchup();
     const s = proposeModel("x", dataset, profiles).spec;
-    const bad = { ...s, model: { ...s.model, sampling: "bootstrapRows" } };
+    const bad = { ...s, model: { ...s.model, dependence: { method: "bootstrapRows", source: "user" } } };
     expect(validateSpec(bad, profiles).ok).toBe(false);
-    const bad2 = { ...s, model: { ...s.model, sampling: undefined, dependence: { method: "copula", source: "user" } } };
+    const bad2 = { ...s, model: { ...s.model, dependence: { method: "copula", source: "user" } } };
     expect(validateSpec(bad2, profiles).ok).toBe(false);
+    const legacy = { ...s, model: { ...s.model, dependence: undefined, sampling: "bootstrapRows" } }; // v1 saved spec
+    expect(validateSpec(legacy, profiles).ok).toBe(false);
   });
 });

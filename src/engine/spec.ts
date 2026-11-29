@@ -809,6 +809,7 @@ export function validateSpec(
     m.inputs.forEach((inp, i) => checkInput(inp, `model.inputs.${i}`, ids));
     errors.push(...checkExpression(m.expression, [...ids]).map((e) => `model.expression: ${e}`));
     if (m.horizon < 1 || m.horizon > 1000) errors.push("model.horizon: must be between 1 and 1000.");
+    // v2 reads dependence; v1 sampling (accepted for unmigrated saved specs) is the fallback.
     const method = m.dependence?.method ?? m.sampling ?? "independent";
     if (s.template === "matchup" && method !== "independent")
       errors.push("model.dependence: a matchup draws each team's score on its own, so it must be independent.");
@@ -949,7 +950,8 @@ export function defaultParameters(spec: ModelSpec): ParameterDef[] {
           step: 0.01,
           format: "percent",
         });
-      else
+      else if (m.amountCv !== undefined)
+        // v1 legacy: an unmigrated saved spec still carries amountCv; a v2 spec without amountNoise gets no knob.
         push({
           id: "amountCv",
           label: "Deal-size variability",

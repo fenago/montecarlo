@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createRng } from "./rng";
-import { andersonDarling, createParamSampler, fitDistribution, fitInput, niceCeil, sampleIndexByWeight, suggestRange } from "./fit";
+import { andersonDarling, createParamSampler, fitInput, niceCeil, sampleIndexByWeight, suggestRange } from "./fit";
 import { cdf, normCdf, normQuantile, quantile, sampleDistribution } from "./distributions";
 import type { DistributionV2 } from "./types";
 
@@ -9,47 +9,6 @@ const gen = (n: number, f: (r: ReturnType<typeof createRng>) => number, seed = 3
   const r = createRng(seed);
   return Array.from({ length: n }, () => f(r));
 };
-
-describe("fitDistribution", () => {
-  it("uses a constant when data is empty or flat", () => {
-    expect(fitDistribution([]).dist).toEqual({ type: "constant", value: 0 });
-    expect(fitDistribution([5, 5, 5]).dist).toEqual({ type: "constant", value: 5 });
-  });
-
-  it("uses triangular(min, median, max) for n < 8", () => {
-    expect(fitDistribution([1, 4, 2, 10, 3]).dist).toEqual({ type: "triangular", min: 1, mode: 3, max: 10 });
-  });
-
-  it("uses lognormal for positive right-skewed data", () => {
-    const xs = gen(200, (r) => Math.exp(1 + 0.8 * r.normal()));
-    const f = fitDistribution(xs, "revenue");
-    expect(f.dist.type).toBe("lognormal");
-    expect(f.reason).toMatch(/revenue/);
-  });
-
-  it("uses empirical for irregular (bimodal) data with n >= 30", () => {
-    const xs = gen(200, (r) => (r.next() < 0.5 ? -10 : 10) + 0.5 * r.normal());
-    expect(fitDistribution(xs, "x").dist).toEqual({ type: "empirical", column: "x" });
-    expect(fitDistribution(xs).dist.type).toBe("normal"); // no column → cannot bootstrap
-  });
-
-  it("uses a normal (truncated at 0 if non-negative) for symmetric data", () => {
-    const xs = gen(200, (r) => 100 + 10 * r.normal());
-    const f = fitDistribution(xs);
-    expect(f.dist.type).toBe("normal");
-    if (f.dist.type === "normal") {
-      expect(f.dist.mean).toBeCloseTo(100, -1);
-      expect(f.dist.truncateAtZero).toBe(true);
-    }
-    const ys = gen(200, (r) => 10 * r.normal());
-    const g = fitDistribution(ys);
-    expect(g.dist.type === "normal" && g.dist.truncateAtZero).toBeFalsy();
-  });
-
-  it("ignores non-finite values", () => {
-    expect(fitDistribution([NaN, 2, Infinity, 2]).dist).toEqual({ type: "constant", value: 2 });
-  });
-});
 
 describe("suggestRange / niceCeil", () => {
   it("rounds up to nice numbers", () => {

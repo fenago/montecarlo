@@ -75,7 +75,6 @@ function rowsModel(over: Partial<RowsModel> = {}): RowsModel {
     probabilityColumn: "win_probability",
     threePointShape: "pert",
     probabilityMultiplier: 1,
-    amountCv: 0.1,
     dependence: { method: "factor", strength: 0.15, source: "default" },
     boundsMeaning: "p5-p95",
     estimateBias: 1,
@@ -354,13 +353,17 @@ function v1Pipeline(): ModelSpec {
     title: "Weighted pipeline",
     explanation: "Each deal closes or it doesn't.",
     assumptions: ["Each deal wins or loses independently of the others."],
-    model: { kind: "rows", labelColumn: "deal", amountColumn: "amount", probabilityColumn: "win_probability", threePointShape: "pert", amountCv: 0.1, probabilityMultiplier: 1 },
+    model: { kind: "rows", labelColumn: "deal", amountColumn: "amount", probabilityColumn: "win_probability", threePointShape: "pert", probabilityMultiplier: 1,
+      // v2 form of the v1 audit spec (what migrateSpec makes of amountCv 0.1 with no dependence)
+      dependence: { method: "independent", source: "default" }, boundsMeaning: "absolute", estimateBias: 1, amountNoise: { cv: 0.1, discount: 0, source: "assumed" } },
     output: { label: "Total won amount", unit: "currency" },
     target: { value: 400000, direction: "above" },
     trials: 10000,
     seed: 42,
     parameters: [],
+    prep: { ...defaultPrep(), duplicates: "keep" },
     context: { asOf: AS_OF, hints: [] },
+    autoTrials: false,
   };
 }
 
@@ -383,13 +386,16 @@ function v1Financials(): ModelSpec {
       horizon: 12,
       periodLabel: "month",
       aggregate: "sum",
-      sampling: "bootstrapRows",
+      dependence: { method: "bootstrapRows", source: "default" },
+      paramUncertainty: "off",
     },
     output: { label: "Total profit over 12 months", unit: "currency" },
     trials: 10000,
     seed: 42,
     parameters: [],
+    prep: { ...defaultPrep(), duplicates: "keep" },
     context: { asOf: AS_OF, hints: [] },
+    autoTrials: false,
   };
 }
 
@@ -468,6 +474,7 @@ function resultOf(samples: number[], over: Partial<SimulationResult> = {}): Simu
     histogram: { edges: [0, 1], counts: [samples.length] },
     sensitivity: [],
     durationMs: 1,
+    convergence: { seMean: 0.01, seP: 0.001, converged: true, extended: false },
     ...over,
   };
 }
