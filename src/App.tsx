@@ -5,6 +5,7 @@ import { loadSample, SAMPLES } from "./data/samples";
 import { loadMatchup, matchupQuestion } from "./data/sources/collegeFootball";
 import type { CfbTeam } from "./data/sources/collegeFootball";
 import { CRITIC_CHECKS } from "./engine/critic";
+import { CHIPS } from "./engine/hints";
 import { setAtPath } from "./engine/spec";
 import { cfbHomeEdge, readCfbMeta } from "./engine/sports/specs";
 import type { Site } from "./engine/sports/types";
@@ -42,16 +43,13 @@ const PLACEHOLDER: Record<string, string> = {
   default: "e.g. Each row is a month of sales in euros. March 2023 had a one-off bulk order.",
 };
 
-const NOUN_ASK: ChipAsk = {
-  chip: "rowIsItem",
-  question: "Each row is one…",
-  options: ["Deal", "Task", "Project", "Item"].map((v) => ({ value: v.toLowerCase(), label: v })),
-};
-const PERIOD_ASK: ChipAsk = {
-  chip: "rowIsPeriod",
-  question: "Each row covers one…",
-  options: ["Day", "Week", "Month", "Quarter", "Year"].map((v) => ({ value: v.toLowerCase(), label: v })),
-};
+const chipAsk = (chip: "rowIsItem" | "rowIsPeriod", question: string): ChipAsk => ({
+  chip,
+  question,
+  options: CHIPS.find((c) => c.id === chip)?.options ?? [],
+});
+const NOUN_ASK: ChipAsk = chipAsk("rowIsItem", "Each row is one…");
+const PERIOD_ASK: ChipAsk = chipAsk("rowIsPeriod", "Each row covers one…");
 
 const SITE: Record<Venue, Site> = { "a-home": 1, neutral: 0, "b-home": -1 };
 

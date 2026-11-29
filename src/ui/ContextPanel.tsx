@@ -24,7 +24,7 @@ const MORE: ContextChipId[] = ["cantBeNegative", "moveTogether", "optimistic", "
 export interface ChipAsk {
   chip: "rowIsItem" | "rowIsPeriod";
   question: string;
-  options: { value: string; label: string }[];
+  options: { value: string; label: string; other?: true }[];
 }
 
 export interface ContextPanelProps {
@@ -55,6 +55,8 @@ export function ContextPanel(p: ContextPanelProps) {
   const chipRefs = useRef<Partial<Record<ContextChipId, HTMLButtonElement | null>>>({});
   const askRef = useRef<HTMLDivElement>(null);
   const pendingFocus = useRef<number | "heading" | null>(null);
+  const [otherOpen, setOtherOpen] = useState(false);
+  const [otherText, setOtherText] = useState("");
 
   const live = p.hints.filter((h) => !h.dismissed);
   const active = new Set(live.map((h) => h.chip).filter(Boolean) as ContextChipId[]);
@@ -78,6 +80,8 @@ export function ContextPanel(p: ContextPanelProps) {
   }, [live.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
+    setOtherOpen(false);
+    setOtherText("");
     if (p.ask) askRef.current?.querySelector<HTMLInputElement>("input:checked, input")?.focus();
   }, [p.ask]);
 
@@ -169,7 +173,29 @@ export function ContextPanel(p: ContextPanelProps) {
             }
           }}
         >
-          <RadioList label={p.ask.question} options={p.ask.options} value="" onChange={(v) => p.onAsk?.(p.ask!.chip, v)} />
+          <RadioList
+            label={p.ask.question}
+            options={p.ask.options}
+            value={otherOpen ? p.ask.options.find((o) => o.other)?.value ?? "" : ""}
+            onChange={(v) => {
+              if (p.ask!.options.find((o) => o.value === v)?.other) setOtherOpen(true);
+              else p.onAsk?.(p.ask!.chip, v);
+            }}
+          />
+          {otherOpen && (
+            <form
+              className="row row--sm row--wrap"
+              onSubmit={(e) => {
+                e.preventDefault();
+                const other = p.ask!.options.find((o) => o.other)?.value ?? "other";
+                p.onAsk?.(p.ask!.chip, otherText.trim() || other);
+              }}
+            >
+              <label className="visually-hidden" htmlFor={`${id}-other`}>Your word for one row</label>
+              <input id={`${id}-other`} className="input" type="text" maxLength={40} placeholder="e.g. order" value={otherText} onChange={(e) => setOtherText(e.target.value)} autoFocus />
+              <button type="submit" className="btn btn--secondary btn--sm">Use this</button>
+            </form>
+          )}
           <span className="field__hint">{p.ask.question} Press Escape to cancel.</span>
         </div>
       )}

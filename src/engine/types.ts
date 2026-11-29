@@ -279,7 +279,7 @@ export interface Dependence {
  * Each row is an uncertain item. Per trial (v2):
  *   window filter (rows with dateColumn ≤ end; slip removes a row with prob. slip)
  *   base   = threePoint(low', mode, high') × estimateBias  (low'/high' widened per boundsMeaning)
- *            or amount × noise (lognormal multiplier, median 1 − discount, CV = amountNoise.cv)
+ *            or amount × noise (lognormal multiplier, mean 1 − discount, CV = amountNoise.cv)
  *   occurs = latent Φ(z_i) < clamp(p × probabilityMultiplier), z_i correlated by dependence (factor)
  *   output = Σ rows (base × occurs)
  */
@@ -530,6 +530,8 @@ export interface ValidationReport {
   };
   holdoutSkipped?: string; // why no holdout ran (UX validation.notEnough)
   calibration?: { brier?: number; bias?: number; rangeCoverage?: number }; // rows models with outcome/actual history
+  /** Extra plain-words lines behind the grade (e.g. per-origin holdout notes); the UI may show them under "Details". */
+  details?: string[];
 }
 
 export interface CriticFinding {
@@ -605,7 +607,8 @@ export interface SimulationResult {
     safetyStockNormal: number; // z_α σ_X (textbook comparison)
   };
   /** Correlation stress band: independent (ρ = 0) and strongly linked (ρ = 0.5), 2,000 trials each. */
-  stress?: { independent: StressPoint; strong: StressPoint };
+  /** verdict: how much the band moves the answer (statistician's threshold); the UI words it, never recomputes it. */
+  stress?: { independent: StressPoint; strong: StressPoint; verdict?: "small" | "large" };
   clipped?: Record<string, number>; // input id → share of draws that hit a bound
   dependenceNote?: string; // "inputs move together, so credit is shared"
 }

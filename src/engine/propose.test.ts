@@ -150,7 +150,7 @@ describe("proposeModel v2", () => {
       dependence: { method: "factor", strength: 0.3, source: "default" },
     });
     expect(p.spec.model).not.toHaveProperty("amountColumn");
-    expect(p.spec.assumptions.some((a) => /only 1 in 20 tasks beats these/.test(a))).toBe(true);
+    expect(p.spec.assumptions.some((a) => /about 1 in 20 lands below the low, and 1 in 20 above the high/.test(a))).toBe(true);
     expect(p.spec.assumptions.some((a) => /Tasks tend to run over together a little/.test(a))).toBe(true);
     expect(p.spec.parameters.map((x) => x.bind)).toEqual([
       "trials",

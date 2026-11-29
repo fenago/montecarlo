@@ -1,6 +1,8 @@
-import { prepare } from "../data/prepare";
+import { prepare, prepareForSpec } from "../data/prepare";
 import { applyColumnSettings, profileDataset } from "../data/profile";
+import { migrateSpec } from "../engine/migrate";
 import { buildProposalFromChoice, proposeModel } from "../engine/propose";
+import type { SpecPrep } from "../engine/propose";
 import { validateSpec } from "../engine/spec";
 import type { ProposalChoice } from "../engine/spec";
 import { readCfbMeta } from "../engine/sports/specs";
@@ -58,9 +60,19 @@ export function prepareForProposal(dataset: Dataset, profiles: ColumnProfile[], 
   return { dataset: prepared, profiles: applyColumnSettings(profileDataset(prepared), context.columns), prep: report };
 }
 
+/** Re-prepares the raw upload for a candidate spec so proposal-time checks see dollar figures. */
+export function specPrepFor(raw: Dataset, context?: DataContext): SpecPrep | undefined {
+  if (!context || readCfbMeta(raw)) return undefined;
+  return (spec) => {
+    const { dataset, report } = prepareForSpec(raw, migrateSpec(spec));
+    return { dataset, report, profiles: applyColumnSettings(profileDataset(dataset), context.columns) };
+  };
+}
+
 export async function proposeModelSmart(question: string, dataset: Dataset, profiles: ColumnProfile[], opts: ProposeOptions): Promise<Proposal> {
   const ready = prepareForProposal(dataset, profiles, opts.context);
-  const local = () => proposeModel(question, ready.dataset, ready.profiles, opts.context, ready.prep);
+  const specPrep = specPrepFor(dataset, opts.context);
+  const local = () => proposeModel(question, ready.dataset, ready.profiles, opts.context, ready.prep, specPrep);
   // College-football matchups use the rating model, which only the built-in proposer knows; Claude never sees them.
   if (!opts.useClaude || readCfbMeta(dataset)) return local();
   try {
@@ -89,6 +101,7 @@ export async function proposeModelSmart(question: string, dataset: Dataset, prof
         question,
         ...(opts.context ? { context: opts.context } : {}),
         ...(ready.prep ? { prep: ready.prep } : {}),
+        ...(specPrep ? { specPrep } : {}),
       });
       proposal = { ...sent, spec: built.spec, fits: built.fits, checks: built.checks, notesUsed: built.notesUsed, prep: built.prep, hints: built.hints };
     }

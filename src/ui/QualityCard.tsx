@@ -1,27 +1,22 @@
 import { useEffect, useRef, useState } from "react";
 import type { ValidationReport } from "../engine/types";
 import { Icon } from "./components";
-import { splitStats } from "./format";
+import { holdoutVerdict } from "../engine/validate";
 
 /** "Model quality" card (copy.md §5.1–5.2, data-context.md §4.1, a11y A56). Never blocks Accept. */
 
 const LABEL = { A: "Solid", B: "Usable — check the notes below", C: "Rough guide — read the checks before you rely on it" } as const;
 const TONE = { A: "success", B: "warning", C: "danger" } as const;
 
+export type QualityReport = ValidationReport & { details?: string[] };
+
 export function validationLine(v: ValidationReport): string | null {
   const h = v.holdout;
   if (!h) return v.holdoutSkipped ?? null;
-  const per = `${h.periodLabel}s`;
-  const lead = `Tested on your last ${h.hVal} ${per}: the likely range (8 in 10)`;
-  // One verdict for the sentence and the reasons: the reasons call coverage under 70% "fewer than expected".
-  const verdict = h.verdict === "asExpected" && h.coverage80 < 0.7 ? "slightlyNarrow" : h.verdict;
-  if (verdict === "tooNarrow") return `${lead} caught only ${h.hits80} of ${h.hVal} actual values. The real range is probably wider.`;
-  if (verdict === "slightlyNarrow") return `${lead} caught ${h.hits80} of ${h.hVal} actual values, a bit fewer than hoped. The real range may be wider.`;
-  if (verdict === "tooWide") return `${lead} caught all ${h.hVal}, and was much wider than needed. The real range is probably narrower.`;
-  return `${lead} caught ${h.hits80} of ${h.hVal} actual values. That's about what we'd expect.`;
+  return holdoutVerdict(h).line;
 }
 
-export function QualityCard({ report, pending, failed }: { report?: ValidationReport; pending?: boolean; failed?: boolean }) {
+export function QualityCard({ report, pending, failed }: { report?: QualityReport; pending?: boolean; failed?: boolean }) {
   const grade = report?.grade;
   const [announce, setAnnounce] = useState("");
   const prev = useRef<string | undefined>(undefined);
@@ -33,7 +28,7 @@ export function QualityCard({ report, pending, failed }: { report?: ValidationRe
   const showGrade = !pending && grade;
   const line = report ? validationLine(report) : null;
   const shown = report ? report.reasons.slice(0, 3) : [];
-  const stats = splitStats(shown.map((r) => r.text));
+  const details = report?.details ?? [];
   return (
     <section className="card card--glass quality" aria-labelledby="quality-h">
       <div className="row row--between row--wrap">
@@ -61,7 +56,7 @@ export function QualityCard({ report, pending, failed }: { report?: ValidationRe
                 <Icon name={r.ok ? "check" : "alert"} />
               </span>
               <span className="visually-hidden">{r.ok ? "Good: " : "Attention: "}</span>
-              <span>{stats.plain[i]}</span>
+              <span>{r.text}</span>
             </li>
           ))}
         </ul>
@@ -79,7 +74,7 @@ export function QualityCard({ report, pending, failed }: { report?: ValidationRe
           <p className="text-secondary">
             We grade the model on three things: how much history each input has, how well the shapes fit your data, and — for projections — how it did when we tested it on your recent past.
           </p>
-          {stats.details.length > 0 && <p className="text-secondary">The numbers behind these notes: {stats.details.join("; ")}.</p>}
+          {details.length > 0 && <p className="text-secondary">The numbers behind these notes: {details.join("; ")}.</p>}
           {report?.holdout && (
             <p className="text-secondary">We built the model without your last {report.holdout.hVal} {report.holdout.periodLabel}s, then checked how often the real values landed inside its likely range.</p>
           )}

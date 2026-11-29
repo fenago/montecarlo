@@ -1,3 +1,4 @@
+import { stressVerdict } from "../engine/simulate";
 import { useState } from "react";
 import type { CSSProperties } from "react";
 import { cfbSpecInfo } from "../engine/sports/specs";
@@ -427,12 +428,7 @@ function StressBand({ stress, base, fmt, headingId }: StressProps) {
     { label: "Strongly linked", pt: stress.strong },
   ];
   const hasP = rows.every((r) => r.pt.p !== undefined);
-  const lo = Math.min(...rows.map((r) => r.pt.p ?? 0));
-  const hi = Math.max(...rows.map((r) => r.pt.p ?? 0));
-  const width = (r: { p5: number; p95: number }) => r.p95 - r.p5;
-  const wMin = Math.min(...rows.map((r) => width(r.pt)));
-  const wMax = Math.max(...rows.map((r) => width(r.pt)));
-  const large = (hasP && hi - lo >= 0.05) || (wMin > 0 && wMax / wMin - 1 >= 0.2) || (wMin === 0 && wMax > 0);
+  const large = stressVerdict(stress).verdict === "large";
   return (
     <section className="card card--glass stack stack--sm" aria-labelledby={headingId} data-testid="stress-band">
       <h3 className="card__title" id={headingId}>If things move together more, or less</h3>

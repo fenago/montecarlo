@@ -79,7 +79,7 @@ describe("audit regressions", () => {
     expect(p.spec.template).toBe("weighted-pipeline");
     expect(p.spec.model).toMatchObject({ probabilityColumn: "win_probability" });
     expect(p.checks?.map((c) => c.id)).toContain("C-06");
-    expect(p.spec.assumptions.some((a) => /read as a fraction/.test(a))).toBe(true);
+    expect(p.spec.assumptions.some((a) => /read them that way \(70 as 70%\)|read it that way \(70 as 70%\)/.test(a))).toBe(true);
   });
 
   it("WP-3: duplicated rows are reported (C-09) instead of silently double-counted", () => {

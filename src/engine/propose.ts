@@ -851,7 +851,7 @@ function buildRows(b: Build, choice: ProposalChoice, assumptions: string[], fits
     assumptions.push(
       bm.value === "absolute"
         ? `${low!.name} and ${high!.name} are treated as hard limits that can't be beaten.`
-        : `We read ${low!.name} and ${high!.name} as "only 1 in ${bm.value === "p5-p95" ? 20 : 10} ${nouns} beats these", not hard limits, because estimates usually run too narrow. Switch to hard limits if they truly can't be exceeded.`,
+        : `We read ${low!.name} and ${high!.name} as: about 1 in ${bm.value === "p5-p95" ? 20 : 10} lands below the low, and 1 in ${bm.value === "p5-p95" ? 20 : 10} above the high, not hard limits, because estimates usually run too narrow. Switch to hard limits if they truly can't be exceeded.`,
     );
     const bias = hintsOf(b, "bias").find((h) => h.column === undefined || [low!.name, mode!.name, high!.name].includes(h.column));
     if (bias) {
@@ -1301,7 +1301,7 @@ function prepAssumptions(prep: PrepReport, columns: Set<string>): string[] {
     for (const x of xs) if (x.column && columns.has(x.column) && pred(x)) m.set(x.column, (m.get(x.column) ?? 0) + 1);
     return m;
   };
-  for (const [c, k] of by(prep.changed, (e) => e.reason === "rescaled")) out.push(`${plural(k, `${c} value`)} written as a percentage ${k === 1 ? "was" : "were"} read as a fraction (e.g. 70 → 0.70).`);
+  for (const [c, k] of by(prep.changed, (e) => e.reason === "rescaled")) out.push(`${plural(k, `${c} value`)} looked like ${k === 1 ? "a percentage" : "percentages"}, so we read ${k === 1 ? "it" : "them"} that way (70 as 70%).`);
   for (const [c, k] of by(prep.excluded, (e) => e.reason === "missing")) out.push(`${plural(k, "row")} with no ${c} ${k === 1 ? "was" : "were"} left out.`);
   for (const [c, k] of by(prep.changed, (e) => /^imputed/.test(e.reason))) out.push(`${plural(k, `blank ${c}`)} ${k === 1 ? "was" : "were"} filled with the typical value.`);
   for (const [c, k] of by(prep.changed, (e) => e.reason === "interpolated")) out.push(`${plural(k, `missing ${c} value`)} ${k === 1 ? "was" : "were"} filled in from the neighbouring periods.`);

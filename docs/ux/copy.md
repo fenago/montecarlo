@@ -382,7 +382,7 @@ Shown as `context.understood.notApplied`. Each says what we couldn't do; the use
 | `claude.toggleHelp` | Sends your question, your notes about the data, your column names and settings, summary numbers (like min, average and max) and up to {rowLimit} rows to Claude to suggest a better model. The rest of your data and the simulation stay in your browser. |
 | `claude.toggleOn` | On — Claude will see your notes, column summaries and up to {rowLimit} rows. |
 
-`{rowLimit}` comes from the server config. **Open issue:** `QuestionPanel.tsx` currently says 500 rows; this file previously said 20. The disclosure must state the real number — architect to confirm.
+`{rowLimit}` = **20** (`MAX_PROMPT_ROWS` in `netlify/functions/propose-model.mts`; the prompt test asserts `sample_rows count="20"`). **Resolved:** `QuestionPanel.tsx` now says "up to 20 rows" in both strings, which matches what Claude sees. Note for the record: the browser may send up to 500 rows (`MAX_ROWS`) to our own server function for summary numbers and fits; only 20 reach Claude, and nothing is stored. The wording "sends … up to 20 rows to Claude" is accurate. If `MAX_PROMPT_ROWS` ever changes, these two strings must change with it.
 
 ## 5. Step 3 · Proposed model
 
@@ -455,6 +455,7 @@ Shown as `context.understood.notApplied`. Each says what we couldn't do; the use
 | `quality.reason.fairFit` | The shape for {input} is only a fair match to your data. |
 | `quality.reason.passed` | Tested on your last {n} {period}s: the likely range caught {hits}, and it beat "same as last {period}". |
 | `quality.reason.calibrated` | Your recorded chances matched past outcomes well. |
+| `quality.reason.notCalibrated` | Your recorded chances were no better than a coin flip at predicting what actually happened. *(Brier ≥ 0.25, validate.ts:452; keep "no better than a coin flip" — validate.test.ts:221 matches it)* |
 | `quality.reason.shapesFit` | The shapes match your data well ({inputs}). |
 | `quality.reason.unconfirmed` | Nothing in your history could confirm the model yet. |
 
@@ -819,7 +820,18 @@ Model text (`spec.title`, `spec.explanation`, `spec.assumptions`) is generated b
 | `results.drivers.shared` | {things} move together, so they share credit for the result. *(replaces `dependenceNote`, simulate.ts:760, 1073 — **reworded**: drops "correlation 0.42" from primary copy)* |
 | `results.drivers.sharedFactor` | Market conditions (shared) *(driver bar label, simulate.ts:58)* |
 
+| `results.details.percentileCIAll` | Allowing for simulation noise, the key numbers could sit here: most likely {p50lo} to {p50hi}; downside {p5lo} to {p5hi}; upside {p95lo} to {p95hi}. *(Results.tsx:391 — **reworded**: leads with the reason, drops "the likely and the 1-in-20 values")* |
+| `results.convergence.extended` | We kept simulating, up to {trials} futures, until the chance was steady. *(prefix, shown when `convergence.extended`; Results.tsx:397)* |
+| `results.convergence.steadyChance` | The chance is steady: another run would rarely move it by more than 1 percentage point. *(converged, with a target; Results.tsx:400 — **reworded** from "steady to about ±1 percentage point")* |
+| `results.convergence.steadyAverage` | The average is steady to within about {halfWidth}. *(converged, no target; {halfWidth} = 1.96 × seMean in the output's unit; Results.tsx:401 — **reworded**: "within about" for "±")* |
+| `results.convergence.needMore` | The chance may still wobble. About {trialsForOnePt} simulated futures would make it steady to within 1 percentage point. *(not converged, with a target; Results.tsx:403 — **reworded**: names the problem first)* |
+| `results.convergence.needMoreGeneric` | These numbers may still wobble a little. More simulated futures would make them steadier. *(not converged, no target or no estimate; Results.tsx:404)* |
+| `controls.autoTrials.label` | Keep simulating until the chance is steady *(switch; Controls.tsx:282)* |
+| `controls.autoTrials.help` | Adds simulated futures, up to {maxTrials}, until the chance of reaching your target is stable to about 1 percentage point. *(Controls.tsx:283)* |
+
 `results.precision` is superseded by `results.probability.ci` when `probabilityCI` is present; keep it only as the fallback.
+
+**Consistency:** the `autoTrials` `ParameterDef` label in `src/engine/spec.ts:1257` reads "Add trials until the answer is steady" — it must use `controls.autoTrials.label` ("trials" is not user vocabulary). The convergence line sits in "More details", so it may use "percentage point"; the headline never does.
 
 ### 8.1 Stock planning (lead-time demand, from `serviceMetrics`)
 
