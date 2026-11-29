@@ -36,41 +36,37 @@ export function normPdf(z: number): number {
 }
 
 /**
- * Standard normal CDF, Hart (1968) double-precision rational approximation as given by West (2005),
- * "Better approximations to cumulative normal functions". Absolute error < 1e-14 everywhere; accurate in the lower tail
- * (relative), so use Φ(−z) for upper-tail probabilities.
+ * Standard normal CDF. |z| < 3: Hart (1968) rational approximation as given by West (2005), "Better approximations
+ * to cumulative normal functions" (absolute error ~1e-15, so relative < 1e-11 there). |z| ≥ 3: Laplace's continued
+ * fraction Φ(−x) = φ(x) / (x + 1/(x + 2/(x + 3/(x + …)))) evaluated backwards over 120 terms (full double precision,
+ * checked against mpmath). Relative precision holds in the lower tail; use Φ(−z) for upper-tail probabilities.
  */
 export function normCdf(z: number): number {
   if (Number.isNaN(z)) return NaN;
   const x = Math.abs(z);
   let c: number;
-  if (x > 37) c = 0;
-  else {
+  if (x > 38.5) c = 0;
+  else if (x >= 3) {
+    let t = x;
+    for (let k = 120; k >= 1; k--) t = x + k / t;
+    c = normPdf(x) / t;
+  } else {
     const e = Math.exp(-0.5 * x * x);
-    if (x < 7.07106781186547) {
-      let b = 3.52624965998911e-2 * x + 0.700383064443688;
-      b = b * x + 6.37396220353165;
-      b = b * x + 33.912866078383;
-      b = b * x + 112.079291497871;
-      b = b * x + 221.213596169931;
-      b = b * x + 220.206867912376;
-      c = e * b;
-      b = 8.83883476483184e-2 * x + 1.75566716318264;
-      b = b * x + 16.064177579207;
-      b = b * x + 86.7807322029461;
-      b = b * x + 296.564248779674;
-      b = b * x + 637.333633378831;
-      b = b * x + 793.826512519948;
-      b = b * x + 440.413735824752;
-      c /= b;
-    } else {
-      let b = x + 0.65;
-      b = x + 4 / b;
-      b = x + 3 / b;
-      b = x + 2 / b;
-      b = x + 1 / b;
-      c = e / b / 2.506628274631;
-    }
+    let b = 3.52624965998911e-2 * x + 0.700383064443688;
+    b = b * x + 6.37396220353165;
+    b = b * x + 33.912866078383;
+    b = b * x + 112.079291497871;
+    b = b * x + 221.213596169931;
+    b = b * x + 220.206867912376;
+    c = e * b;
+    b = 8.83883476483184e-2 * x + 1.75566716318264;
+    b = b * x + 16.064177579207;
+    b = b * x + 86.7807322029461;
+    b = b * x + 296.564248779674;
+    b = b * x + 637.333633378831;
+    b = b * x + 793.826512519948;
+    b = b * x + 440.413735824752;
+    c /= b;
   }
   return z > 0 ? 1 - c : c;
 }
@@ -902,21 +898,26 @@ export function quantile(d: DistributionV2, u: number, empirical?: EmpiricalSour
 /**
  * A fast quantile function for repeated use (copula / factor draws). Closed-form families return the exact quantile;
  * families that need an iterative inverse (gamma, studentT, PERT, smoothed empirical) are tabulated on a 4,097-point
- * grid in u with linear interpolation (§5.2 allows either; the tails beyond the outer grid points use the exact inverse).
+ * grid in the normal score z = Φ⁻¹(u) over [−5, 5] with linear interpolation (§5.2 allows a table; a z-grid keeps the
+ * tails accurate). Beyond |z| > 5 (u < 2.9e-7) the exact inverse is used.
  */
 export function quantileFunction(d: DistributionV2, empirical?: EmpiricalSource, points = 4097): (u: number) => number {
   const iterative =
     d.type === "gamma" || d.type === "studentT" || d.type === "pert" || (d.type === "empirical" && !!d.smooth && !d.discrete);
   if (!iterative) return (u) => quantile(d, u, empirical);
+  const Z = 5;
   const m = points - 1;
+  const step = (2 * Z) / m;
   const table = new Float64Array(points);
-  for (let i = 1; i < m; i++) table[i] = quantile(d, i / m, empirical);
-  table[0] = quantile(d, 0, empirical);
-  table[m] = quantile(d, 1, empirical);
+  for (let i = 0; i < points; i++) {
+    const z = -Z + i * step;
+    table[i] = quantile(d, z < 0 ? normCdf(z) : 1 - normCdf(-z), empirical);
+  }
   return (u) => {
-    if (!(u > 1 / m) || !(u < 1 - 1 / m)) return quantile(d, u, empirical);
-    const pos = u * m;
-    const i = Math.floor(pos);
+    const z = normQuantile(u);
+    if (!(z > -Z && z < Z)) return quantile(d, u, empirical);
+    const pos = (z + Z) / step;
+    const i = Math.min(m - 1, Math.floor(pos));
     return table[i] + (table[i + 1] - table[i]) * (pos - i);
   };
 }

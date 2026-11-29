@@ -131,14 +131,16 @@ describe("samplers (50k draws)", () => {
 // ---------------------------------------------------------------------------------------------------------------------
 
 describe("normCdf / normQuantile accuracy", () => {
-  it("normCdf matches reference values (relative 1e-12 in the lower tail)", () => {
+  it("normCdf matches reference values (mpmath; relative 1e-12 in the lower tail)", () => {
     const ref: [number, number][] = [
       [0, 0.5],
       [1, 0.8413447460685429],
       [-1.96, 0.024997895148220435],
       [-3, 0.0013498980316300946],
       [-5, 2.866515718791939e-7],
+      [-2.5, 0.00620966532577613],
       [-10, 7.619853024160527e-24],
+      [-30, 4.90671392714819e-198],
     ];
     for (const [z, p] of ref) expect(Math.abs(normCdf(z) - p) / p).toBeLessThan(1e-12);
   });
@@ -157,10 +159,10 @@ describe("normCdf / normQuantile accuracy", () => {
   });
 
   it("studentTQuantile matches reference t tables", () => {
-    expect(studentTQuantile(0.975, 4)).toBeCloseTo(2.7764451051977987, 9);
-    expect(studentTQuantile(0.95, 2)).toBeCloseTo(2.919985580355516, 9);
-    expect(studentTQuantile(0.05, 9)).toBeCloseTo(-1.8331129326536335, 9);
-    expect(studentTQuantile(0.6, 30)).toBeCloseTo(0.2556134763443255, 9);
+    expect(studentTQuantile(0.975, 4)).toBeCloseTo(2.7764451051977934, 9);
+    expect(studentTQuantile(0.95, 2)).toBeCloseTo(2.9199855803537242, 9);
+    expect(studentTQuantile(0.05, 9)).toBeCloseTo(-1.8331129326562376, 9);
+    expect(studentTQuantile(0.6, 30)).toBeCloseTo(0.2556053649519128, 9);
   });
 });
 
