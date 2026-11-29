@@ -89,6 +89,8 @@ function findNumbers(q: string): NumberMatch[] {
     const word = m[4];
     const percent = word === "%" || word === "percent";
     const strong = Boolean(m[1]) || raw.includes(",") || mult !== 1;
+    // Ignore labels like "week 12" / "game 3".
+    if (!strong && /\b(week|wk|game|round|season)\s?$/.test(q.slice(Math.max(0, (m.index ?? 0) - 8), (m.index ?? 0) + (m[0].length - m[0].trimStart().length)))) continue;
     // Ignore bare years like 2026.
     if (!strong && !percent && /^(19|20)\d\d$/.test(raw) && !(word && PERIOD_WORDS[word])) continue;
     const index = (m.index ?? 0) + (m[0].length - m[0].trimStart().length);
@@ -357,13 +359,154 @@ function inputDistribution(
   return defaultDistribution(stats, p.name);
 }
 
+// ---------- Matchup (two teams, game-by-game scores) ----------
+
+const POINTS_TOKENS = new Set(["points", "point", "pts", "score", "scored", "scores"]);
+const AGAINST_TOKENS = new Set(["against", "allowed", "opp", "opponent", "conceded"]);
+/** Typical single-team scoring sd in college football; small samples are blended towards it. */
+const TYPICAL_POINTS_SD = 14;
+const MIN_GAMES_FOR_SD = 4;
+
+function rawTokens(name: string): string[] {
+  return name.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+}
+
+export function detectMatchupColumns(
+  profiles: ColumnProfile[],
+): { team: ColumnProfile; pointsFor: ColumnProfile; pointsAgainst: ColumnProfile } | undefined {
+  const isPoints = (p: ColumnProfile) => p.numeric !== undefined && rawTokens(p.name).some((t) => POINTS_TOKENS.has(t));
+  const pointsAgainst = profiles.find((p) => isPoints(p) && rawTokens(p.name).some((t) => AGAINST_TOKENS.has(t)));
+  const pointsFor =
+    profiles.find((p) => isPoints(p) && p !== pointsAgainst && rawTokens(p.name).includes("for")) ??
+    profiles.find((p) => isPoints(p) && p !== pointsAgainst && !rawTokens(p.name).some((t) => AGAINST_TOKENS.has(t)));
+  const teams = profiles.filter((p) => ["category", "id", "text"].includes(p.type) && p.distinct === 2);
+  const team = teams.find((p) => rawTokens(p.name).includes("team")) ?? teams[0];
+  if (!team || !pointsFor || !pointsAgainst) return undefined;
+  return { team, pointsFor, pointsAgainst };
+}
+
+function distinctInOrder(rows: Record<string, CellValue>[], column: string): string[] {
+  const out: string[] = [];
+  for (const r of rows) {
+    const v = r[column];
+    if (v === null || v === undefined || v === "") continue;
+    const s = String(v);
+    if (!out.includes(s)) out.push(s);
+  }
+  return out;
+}
+
+/** Where a team is named in the question: full name first, then its last word ("Alabama" for "Alabama Crimson Tide"). */
+function nameIndex(question: string, team: string): number {
+  const q = question.toLowerCase();
+  const full = q.indexOf(team.toLowerCase());
+  if (full >= 0) return full;
+  const words = team.toLowerCase().split(/\s+/).filter((w) => w.length >= 3);
+  for (const w of [words[0], words[words.length - 1]]) {
+    if (!w) continue;
+    const m = new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`).exec(q);
+    if (m) return m.index;
+  }
+  return -1;
+}
+
+/** Order the two teams: the one named first in the question is A; if neither is named, row order. */
+export function orderTeams(question: string, teams: string[]): [string, string] {
+  const [x, y] = teams;
+  const ix = nameIndex(question, x);
+  const iy = nameIndex(question, y);
+  if (iy >= 0 && (ix < 0 || iy < ix)) return [y, x];
+  return [x, y];
+}
+
+function meanSd(values: number[]): { mean: number; sd: number; n: number } {
+  const n = values.length;
+  if (n === 0) return { mean: 0, sd: TYPICAL_POINTS_SD, n };
+  const mean = values.reduce((a, b) => a + b, 0) / n;
+  const sd = n > 1 ? Math.sqrt(values.reduce((a, v) => a + (v - mean) ** 2, 0) / (n - 1)) : 0;
+  return { mean, sd, n };
+}
+
+function teamStats(rows: Record<string, CellValue>[], c: { teamColumn: string; pointsFor: string; pointsAgainst: string }, team: string) {
+  const mine = rows.filter((r) => String(r[c.teamColumn] ?? "") === team);
+  const pf = meanSd(mine.map((r) => toNum(r[c.pointsFor])).filter((v): v is number => v !== null));
+  const pa = meanSd(mine.map((r) => toNum(r[c.pointsAgainst])).filter((v): v is number => v !== null));
+  return { games: mine.length, pf, pa };
+}
+
+/** Blend a small-sample sd towards a typical value (n < 4 games). */
+function shrunkSd(sd: number, n: number): number {
+  if (n >= MIN_GAMES_FOR_SD) return sd;
+  return (n * sd + (MIN_GAMES_FOR_SD - n) * TYPICAL_POINTS_SD) / MIN_GAMES_FOR_SD;
+}
+
+export function matchupGames(dataset: Dataset, c: NonNullable<ProposalChoice["matchup"]>): { a: number; b: number } {
+  return { a: teamStats(dataset.rows, c, c.teamA).games, b: teamStats(dataset.rows, c, c.teamB).games };
+}
+
+function buildMatchupModel(
+  c: NonNullable<ProposalChoice["matchup"]>,
+  dataset: Dataset,
+  profiles: ColumnProfile[],
+  assumptions: string[],
+): VariablesModel {
+  profileOf(profiles, c.teamColumn, "matchup.teamColumn", false);
+  const pfP = profileOf(profiles, c.pointsFor, "matchup.pointsFor")!;
+  const paP = profileOf(profiles, c.pointsAgainst, "matchup.pointsAgainst")!;
+  if (!pfP || !paP) throw new ProposalBuildError("matchup needs points-for and points-against columns.");
+  if (c.teamA === c.teamB) throw new ProposalBuildError("matchup needs two different teams.");
+  const A = teamStats(dataset.rows, c, c.teamA);
+  const B = teamStats(dataset.rows, c, c.teamB);
+  if (A.games === 0) throw new ProposalBuildError(`matchup: no games found for "${c.teamA}" in ${c.teamColumn}.`);
+  if (B.games === 0) throw new ProposalBuildError(`matchup: no games found for "${c.teamB}" in ${c.teamColumn}.`);
+  const sdOf = (pf: { sd: number; n: number }, pa: { sd: number; n: number }) =>
+    Math.sqrt((shrunkSd(pf.sd, pf.n) ** 2 + shrunkSd(pa.sd, pa.n) ** 2) / 2);
+  const maxObserved = Math.max(pfP.numeric!.max, paP.numeric!.max, 1);
+  const range = { min: 0, max: niceCeil(maxObserved * 1.2) };
+  for (const [team, s] of [
+    [c.teamA, A],
+    [c.teamB, B],
+  ] as const)
+    if (s.games < MIN_GAMES_FOR_SD)
+      assumptions.push(`${team} has only ${s.games} game${s.games === 1 ? "" : "s"}, so we blended its score swings towards a typical ${TYPICAL_POINTS_SD} points.`);
+  return {
+    kind: "variables",
+    inputs: [
+      {
+        id: "a_points",
+        label: `${c.teamA} points`,
+        column: c.pointsFor,
+        dist: { type: "normal", mean: round((A.pf.mean + B.pa.mean) / 2), sd: round(sdOf(A.pf, B.pa)), truncateAtZero: true },
+        unit: "number",
+        range,
+      },
+      {
+        id: "b_points",
+        label: `${c.teamB} points`,
+        column: c.pointsFor,
+        dist: { type: "normal", mean: round((B.pf.mean + A.pa.mean) / 2), sd: round(sdOf(B.pf, A.pa)), truncateAtZero: true },
+        unit: "number",
+        range,
+      },
+      { id: "home_edge", label: `Home-field edge for ${c.teamA}`, dist: { type: "constant", value: 0 }, unit: "number", range: { min: -10, max: 10 } },
+    ],
+    expression: "a_points - b_points + home_edge",
+    horizon: 1,
+    aggregate: "sum",
+    sampling: "independent",
+  };
+}
+
 /** Turn a choice (heuristic or Claude) into a full, runnable ModelSpec. Throws ProposalBuildError on bad columns. */
 export function buildSpecFromChoice(choice: ProposalChoice, dataset: Dataset, profiles: ColumnProfile[]): ModelSpec {
   const assumptions = [...choice.assumptions];
   let model: ModelSpec["model"];
   const rowsTemplates: TemplateId[] = ["weighted-pipeline", "three-point-rollup", "uncertain-amount-rollup"];
 
-  if (rowsTemplates.includes(choice.template)) {
+  if (choice.template === "matchup") {
+    if (!choice.matchup) throw new ProposalBuildError("matchup needs the team, points-for and points-against columns.");
+    model = buildMatchupModel(choice.matchup, dataset, profiles, assumptions);
+  } else if (rowsTemplates.includes(choice.template)) {
     const c = choice.columns;
     const label = profileOf(profiles, c.label, "columns.label", false);
     const amount = profileOf(profiles, c.amount, "columns.amount");
@@ -508,6 +651,40 @@ function heuristicChoice(question: string, dataset: Dataset, profiles: ColumnPro
   const durations = withRole("duration");
   const periods = profiles.filter((p) => p.roles.includes("period"));
 
+  // 0. Matchup — two teams with game-by-game scores beats every other template.
+  const mc = detectMatchupColumns(profiles);
+  if (mc) {
+    const teams = distinctInOrder(dataset.rows, mc.team.name);
+    if (teams.length === 2) {
+      const [A, B] = orderTeams(question, teams);
+      const cols = { teamColumn: mc.team.name, pointsFor: mc.pointsFor.name, pointsAgainst: mc.pointsAgainst.name, teamA: A, teamB: B };
+      const games = matchupGames(dataset, cols);
+      const fewest = Math.min(games.a, games.b);
+      const margin = q.target ?? 0;
+      return {
+        template: "matchup",
+        title: `Game simulation — ${A} vs ${B}`,
+        explanation: `Each simulated game draws ${A}'s score from how many points ${A} usually scores (${mc.pointsFor.name}) blended with how many ${B} usually gives up (${mc.pointsAgainst.name}), and the same the other way round. A positive margin means ${A} wins. We play the game ${trialsText} times to see how often ${A} comes out ahead.`,
+        assumptions: [
+          "Each team's score follows a bell curve around its typical result.",
+          "Both teams' past games represent how this matchup will go.",
+          "There is no overtime: a game counts as a win only when the margin is above zero.",
+        ],
+        columns: blankColumns(),
+        inputs: [],
+        expression: "a_points - b_points + home_edge",
+        horizon: 1,
+        periodLabel: null,
+        aggregate: "sum",
+        output: { label: `${A} win margin`, unit: "number" },
+        target: { value: margin, direction: "above", label: margin === 0 ? "Win" : `Win by more than ${margin}` },
+        matchup: cols,
+        confidence: fewest >= 6 ? "high" : fewest >= 3 ? "medium" : "low",
+        alternatives: [`Flip the question to see ${B}'s chances, or set a home-field edge.`],
+      };
+    }
+  }
+
   // 1. Weighted pipeline
   if (probs.length && amounts.length) {
     const prob = preferMentioned(probs, q.mentioned)!;
@@ -532,6 +709,7 @@ function heuristicChoice(question: string, dataset: Dataset, profiles: ColumnPro
       aggregate: null,
       output: { label: `Total won ${humanize(amount.name)}`, unit },
       target,
+      matchup: null,
       confidence: "high",
       alternatives: ["Uncertain-amount roll-up: ignore win chances and just add up every amount with some noise."],
     };
@@ -562,6 +740,7 @@ function heuristicChoice(question: string, dataset: Dataset, profiles: ColumnPro
       aggregate: null,
       output: { label: isDuration ? "Total project duration" : `Total ${humanize(mode.name)}`, unit },
       target,
+      matchup: null,
       confidence: "high",
       alternatives: ["Use a triangular shape instead of PERT if extreme outcomes deserve more weight."],
     };
@@ -598,6 +777,7 @@ function heuristicChoice(question: string, dataset: Dataset, profiles: ColumnPro
       aggregate: "sum",
       output: { label: "Demand during lead time", unit: "units" },
       target,
+      matchup: null,
       confidence: q.target !== undefined ? "high" : "medium",
       alternatives: ["Period projection: total demand over the next N days instead of one lead time."],
     };
@@ -659,6 +839,7 @@ function heuristicChoice(question: string, dataset: Dataset, profiles: ColumnPro
       aggregate: "sum",
       output: { label: `Total ${humanize(col.name)} over ${pl}`, unit: unitFor(col) },
       target: targetFrom(q, "above"),
+      matchup: null,
       confidence: scored.length ? "high" : "medium",
       alternatives:
         revenue && cost ? [`Profit: ${revenue.name} minus ${cost.name} over the same horizon.`] : ["Single metric: the spread of one period instead of a total."],
@@ -686,6 +867,7 @@ function heuristicChoice(question: string, dataset: Dataset, profiles: ColumnPro
       aggregate: null,
       output: { label: `Total ${humanize(amount.name)}`, unit },
       target: targetFrom(q, "above"),
+      matchup: null,
       confidence: "medium",
       alternatives: ["Single metric: the spread of one typical value instead of the total."],
     };
@@ -708,6 +890,7 @@ function heuristicChoice(question: string, dataset: Dataset, profiles: ColumnPro
     aggregate: "sum",
     output: { label: humanize(col.name), unit: unitFor(col) },
     target: targetFrom(q, "above"),
+    matchup: null,
     confidence: "low",
     alternatives: ["Add a date column to project over time, or a probability column for a weighted pipeline."],
   };

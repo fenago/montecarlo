@@ -60,7 +60,7 @@
   --radius-lg: 18px;       /* topbar, control cards, table wrap */
   --radius-card: 20px;     /* cards, file card, dropzone */
   --radius-tile: 22px;     /* metric tiles, result cards */
-  --radius-panel: 28px;    /* panels */
+  --radius-panel: 28px;    /* panels, controls sidebar */
   --radius-pill: 999px;
 
   /* ---- Sizing ---------------------------------------------------------- */
@@ -157,8 +157,8 @@
   --color-skeleton-shine: rgba(255, 255, 255, 0.65);
 
   /* ---- Surfaces / glass ------------------------------------------------ */
-  --glass-bg-e1: rgba(255, 255, 255, 0.50);  /* panels */
-  --glass-bg-topbar: rgba(255, 255, 255, 0.55);
+  --glass-bg-e1: rgba(255, 255, 255, 0.50);  /* panels, controls sidebar */
+  --glass-bg-raised: rgba(255, 255, 255, 0.55); /* topbar, chart card */
   --glass-bg-e2: rgba(255, 255, 255, 0.62);  /* proposal, metric tiles */
   --glass-bg-e3: rgba(255, 255, 255, 0.80);  /* toasts, popovers */
   --glass-border-e1: rgba(255, 255, 255, 0.70);
@@ -264,7 +264,7 @@
     --color-skeleton-shine: rgba(255, 255, 255, 0.14);
 
     --glass-bg-e1: rgba(28, 30, 38, 0.55);
-    --glass-bg-topbar: rgba(28, 30, 38, 0.58);
+    --glass-bg-raised: rgba(28, 30, 38, 0.58);
     --glass-bg-e2: rgba(34, 36, 46, 0.62);
     --glass-bg-e3: rgba(40, 42, 54, 0.80);
     --glass-border-e1: rgba(255, 255, 255, 0.08);
@@ -296,7 +296,7 @@
 @media (prefers-reduced-transparency: reduce) {
   :root {
     --glass-bg-e1: rgba(255, 255, 255, 0.92);
-    --glass-bg-topbar: rgba(255, 255, 255, 0.92);
+    --glass-bg-raised: rgba(255, 255, 255, 0.92);
     --glass-bg-e2: rgba(255, 255, 255, 0.95);
     --glass-bg-e3: #FFFFFF;
     --glass-filter: none;
@@ -313,7 +313,7 @@
 @media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
   :root {
     --glass-bg-e1: #1C1E26;
-    --glass-bg-topbar: #1C1E26;
+    --glass-bg-raised: #1C1E26;
     --glass-bg-e2: #22242E;
     --glass-bg-e3: #282A36;
     --surface-inset: #262833;
@@ -328,7 +328,7 @@
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root {
     --glass-bg-e1: rgba(255, 255, 255, 0.92);
-    --glass-bg-topbar: rgba(255, 255, 255, 0.92);
+    --glass-bg-raised: rgba(255, 255, 255, 0.92);
     --glass-bg-e2: rgba(255, 255, 255, 0.95);
     --glass-bg-e3: #FFFFFF;
     --glass-filter: none;
@@ -338,7 +338,7 @@
   @media (prefers-color-scheme: dark) {
     :root {
       --glass-bg-e1: #1C1E26;
-      --glass-bg-topbar: #1C1E26;
+      --glass-bg-raised: #1C1E26;
       --glass-bg-e2: #22242E;
       --glass-bg-e3: #282A36;
     }

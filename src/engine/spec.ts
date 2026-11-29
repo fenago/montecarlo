@@ -17,6 +17,7 @@ export const TemplateIdSchema = z.enum([
   "uncertain-amount-rollup",
   "period-projection",
   "lead-time-demand",
+  "matchup",
   "single-metric",
 ]);
 
@@ -164,6 +165,16 @@ export const ProposalChoiceSchema = z.object({
   output: z.object({ label: z.string(), unit: UnitSchema }),
   target: z
     .object({ value: z.number(), direction: z.enum(["above", "below"]), label: z.string().nullable() })
+    .nullable(),
+  /** Only for template "matchup": which columns hold team / points scored / points allowed, and the two teams. */
+  matchup: z
+    .object({
+      teamColumn: z.string(),
+      pointsFor: z.string(),
+      pointsAgainst: z.string(),
+      teamA: z.string(),
+      teamB: z.string(),
+    })
     .nullable(),
   confidence: z.enum(["high", "medium", "low"]),
   alternatives: z.array(z.string()),
@@ -341,6 +352,8 @@ export function validateSpec(
     });
     errors.push(...checkExpression(m.expression, [...ids]).map((e) => `model.expression: ${e}`));
     if (m.horizon < 1 || m.horizon > 1000) errors.push("model.horizon: must be between 1 and 1000.");
+    if (s.template === "matchup" && m.sampling !== "independent")
+      errors.push("model.sampling: a matchup draws each team's score on its own, so sampling must be independent.");
     if (m.sampling === "bootstrapRows" && !m.inputs.some((i) => i.column !== undefined))
       errors.push("model.sampling: bootstrapRows needs at least one input with a column.");
   }
@@ -384,7 +397,7 @@ export function defaultParameters(spec: ModelSpec): ParameterDef[] {
   if (spec.target) {
     params.push({
       id: "target",
-      label: spec.target.label ?? "Target",
+      label: spec.template === "matchup" ? "Winning margin to beat" : (spec.target.label ?? "Target"),
       help:
         spec.target.direction === "above"
           ? "We report the chance the result ends up above this number."
@@ -455,7 +468,22 @@ export function defaultParameters(spec: ModelSpec): ParameterDef[] {
         format: "integer",
       });
     }
-    if (m.inputs.some((i) => i.column !== undefined)) {
+    const edge = m.inputs.findIndex((i) => i.id === "home_edge" && i.dist.type === "constant");
+    if (spec.template === "matchup" && edge >= 0) {
+      params.push({
+        id: "homeEdge",
+        label: "Home-field edge",
+        help: `Extra points for ${m.inputs[0]?.label.replace(/ points$/, "") ?? "the first team"} for playing at home. Use a negative number if they're away.`,
+        group: "Model",
+        kind: "slider",
+        bind: `model.inputs.${edge}.dist.value`,
+        min: -10,
+        max: 10,
+        step: 0.5,
+        format: "number",
+      });
+    }
+    if (spec.template !== "matchup" && m.inputs.some((i) => i.column !== undefined)) {
       params.push({
         id: "sampling",
         label: "Sampling",
