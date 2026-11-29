@@ -247,7 +247,7 @@ function dimText(x: Dim): string {
   const pos = Object.entries(x.d).filter(([, p]) => p > 0).map(([k]) => UNIT_WORDS[k] ?? k);
   const neg = Object.entries(x.d).filter(([, p]) => p < 0).map(([k]) => (UNIT_WORDS[k] ?? k).replace(/s$/, ""));
   if (pos.length === 0 && neg.length === 0) return "a plain number";
-  return `${pos.join("·") || "1"}${neg.length ? ` per ${neg.join(" per ")}` : ""}`;
+  return `${pos.join(" × ") || "1"}${neg.length ? ` per ${neg.join(" per ")}` : ""}`;
 }
 
 function dimEq(a: Record<string, number>, b: Record<string, number>): boolean {
@@ -629,7 +629,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     if (share > 0.3) {
       add("C-03", c, "critical", `${k} of ${prep.rowsIn} rows (${fmtPct(share)}) have no ${c}, so its shape is mostly guesswork. Fill the blanks in your file if you can.`, { inputs: [c], ...(imputed.length ? {} : { fixes: [fillFix] }) });
     } else if (model.kind === "rows" && excluded.length > 0) {
-      const worth = impact > 0 ? ` (worth ${fmtValue(impact, spec.output.unit, sym)} in expected value)` : "";
+      const worth = impact > 0 ? ` (worth about ${fmtValue(impact, spec.output.unit, sym)} to the result, on average)` : "";
       add("C-03", c, "warn", `${plural(excluded.length, "row")} ${excluded.length === 1 ? "is" : "are"} missing ${c} (${rowsRef(excluded.map((e) => e.row))}); we left ${excluded.length === 1 ? "it" : "them"} out${worth}. Fill ${excluded.length === 1 ? "it" : "them"} with the typical value to keep ${excluded.length === 1 ? "it" : "them"} in.`, { inputs: [c], fixes: [fillFix] });
     } else if (share > 0.05) {
       add("C-03", c, "warn", `${k} of ${prep.rowsIn} values of ${c} are blank (${fmtPct(share)}). ${imputed.length ? "We filled them with the typical value." : "We left them out of its shape."} Check that blanks don't mean something, like zero.`, { inputs: [c], ...(imputed.length ? {} : { fixes: [fillFix] }) });
@@ -647,7 +647,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     const p95 = prof.get(o.column)?.numeric?.p95;
     if (p95 !== undefined && p95 > 0 && o.value > 10 * p95) {
       typoRows.add(`${o.column}:${o.row}`);
-      add("C-05", `${o.column}:${o.row}`, "warn", `${fmtValue(o.value, unitOf(o.column), sym)} in ${o.column} (${rowRef(o.row)}) is over 10× the typical value: an extra zero, or a different unit? Fix it in your file, or leave it out.`, {
+      add("C-05", `${o.column}:${o.row}`, "warn", `${fmtValue(o.value, unitOf(o.column), sym)} in ${o.column} (${rowRef(o.row)}) is over 10 times the typical value. Is there an extra zero, or a different unit? Fix it in your file, or leave it out.`, {
         inputs: [o.column],
         fixes: [excludeRowsFix(o.column, [o.row], "Leave it out")],
       });
@@ -667,7 +667,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
       c,
       "warn",
       `${c} has ${os.length === 1 ? "an unusual value" : `${os.length} unusual values`} (${examples}) that ${os.length === 1 ? "moves" : "move"} the result by about ${fmtPct(effect)}. Keep ${os.length === 1 ? "it" : "them"} if ${os.length === 1 ? "it" : "they"} could happen again; otherwise leave ${os.length === 1 ? "it" : "them"} out.`,
-      { inputs: [c], fixes: [excludeRowsFix(c, os.map((o) => o.row)), { label: "Cap them", patch: patch(`prep.columns.${c}.outliers`, "cap") }] },
+      { inputs: [c], fixes: [excludeRowsFix(c, os.map((o) => o.row), os.length === 1 ? "Leave it out" : "Leave them out"), { label: os.length === 1 ? "Cap it" : "Cap them", patch: patch(`prep.columns.${c}.outliers`, "cap") }] },
     );
   }
   function outlierEffect(c: string, os: PrepReport["outliers"]): number | null {
@@ -727,7 +727,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
       const n = prof.get(c)?.count ?? dataset.rows.length;
       if (es.length / Math.max(1, n) >= 0.5) continue; // a whole-column percent scale is the Data-step flag, not a check
       const e0 = es[0];
-      add("C-06", c, "warn", `Some ${c} values look like percentages (${es.length === 1 ? rowRef(e0.row) : rowsRef(es.map((e) => e.row))}: ${e0.from}), so we read them as ${fmtNumber(e0.to)}. Check ${es.length === 1 ? "that value" : "those values"} in your file.`, { inputs: [c] });
+      add("C-06", c, "warn", `Some ${c} values look like percentages (${es.length === 1 ? rowRef(e0.row) : rowsRef(es.map((e) => e.row))}), so we read ${e0.from} as ${fmtPct(e0.to)}. Check ${es.length === 1 ? "that value" : "those values"} in your file.`, { inputs: [c] });
     }
   }
 
@@ -766,7 +766,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     if (!neg.length) continue;
     add("C-08", c, "warn", `${c} has negative values (${rowsRef(neg)})${boundHint ? ", which your notes say can't happen" : ""}. Is that right? If not, fix them in your file or leave them out.`, {
       inputs: [c],
-      ...(rawIndex ? { fixes: [excludeRowsFix(c, neg)] } : {}),
+      ...(rawIndex ? { fixes: [excludeRowsFix(c, neg, neg.length === 1 ? "Leave it out" : "Leave them out")] } : {}),
     });
   }
 
@@ -780,8 +780,8 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     if (kept.length) {
       const warn = model.kind === "rows";
       add("C-09", "kept", warn ? "warn" : "info", warn
-        ? `${plural(kept.length, "row")} appear twice (${rowsRef(kept.map((d) => d.row))}). If they're the same ${noun}, they're counted twice.`
-        : `${plural(kept.length, "row")} repeat an earlier row exactly (${rowsRef(kept.map((d) => d.row))}). We kept them, since identical values can be real.`,
+        ? `${plural(kept.length, "row")} ${kept.length === 1 ? "appears" : "appear"} twice (${rowsRef(kept.map((d) => d.row))}). ${kept.length === 1 ? "If it's" : "If they're"} the same ${noun}, ${kept.length === 1 ? "it's" : "they're"} counted twice.`
+        : `${plural(kept.length, "row")} ${kept.length === 1 ? "repeats" : "repeat"} an earlier row exactly (${rowsRef(kept.map((d) => d.row))}). We kept ${kept.length === 1 ? "it" : "them"}, since identical values can be real.`,
       warn ? { fixes: [{ label: "Remove duplicates", patch: patch("prep.duplicates", "drop") }] } : {});
     }
     const keys = prep.duplicates.filter((d) => !d.exact);
@@ -809,7 +809,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
       if (mixture) {
         const s = probIds.reduce((acc, i) => acc + (distMean(i.dist, numbersOf) ?? NaN), 0);
         if (Number.isFinite(s) && Math.abs(s - 1) > 0.01)
-          add("C-10", "", "critical", `The scenario chances (${listWords(probIds.map(inputName))}) add up to ${fmtPct(s)}, not 100%. Adjust them so they add up, or the result is over- or under-counted.`, { inputs: probIds.map((i) => i.id) });
+          add("C-10", "", "critical", `The scenario chances (${listWords(probIds.map(inputName))}) add up to ${fmtPct(s)}, not 100%. Adjust them so they add up, or the result will count too much or too little.`, { inputs: probIds.map((i) => i.id) });
       }
     }
   }
@@ -837,10 +837,10 @@ export function critique(input: CritiqueInput): CriticFinding[] {
       const single = model.expression.trim() === i.id && model.horizon === 1;
       const beyond = single && spec.target && (spec.target.value > max || spec.target.value < min);
       if (!beyond && !(model.horizon > 1)) continue;
-      const smooth = { label: "Smooth the history", patch: patch(`${i.path}.dist.smooth`, true) };
+      const smooth = { label: "Allow slightly bigger swings", patch: patch(`${i.path}.dist.smooth`, true) };
       add("C-12", i.id, "info", beyond
-        ? `Your target ${fmtValue(spec.target!.value, i.unit, sym)} is outside every ${i.dist.column} in your history, and replaying history never goes beyond ${fmtValue(spec.target!.value > max ? max : min, i.unit, sym)}. Smoothing the history lets it go a little further.`
-        : `Replaying history never produces a ${i.dist.column} above ${fmtValue(max, i.unit, sym)} or below ${fmtValue(min, i.unit, sym)} in any ${periodWord}. If bigger swings could happen, smooth the history.`,
+        ? `Your target ${fmtValue(spec.target!.value, i.unit, sym)} is outside every ${i.dist.column} in your history, and replaying history never goes beyond ${fmtValue(spec.target!.value > max ? max : min, i.unit, sym)}. We can let it reach a little past your history.`
+        : `Replaying history never gives a ${i.dist.column} above ${fmtValue(max, i.unit, sym)} or below ${fmtValue(min, i.unit, sym)} in any ${periodWord}. If bigger swings could happen, allow for them.`,
       { inputs: [i.id], fixes: [smooth] });
     }
   }
@@ -876,7 +876,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     if (m && n < 2 * m && (ts.seasonality === "on" || hint)) {
       const fromNotes = !!hint && ts.seasonality !== "on";
       const msg = fromNotes
-        ? `Your notes say the business is seasonal, but ${plural(n, grain)} isn't enough to measure the pattern reliably (we need ${2 * m}).`
+        ? `Your notes say the business is seasonal, but ${plural(n, grain)} isn't enough to measure the pattern reliably (we need ${2 * m}). Turn seasons off unless you're sure.`
         : `We need two full ${grain === "day" ? "weeks" : "years"} (${2 * m} ${grain}s) to learn a repeating pattern; you have ${n}. Turn seasons off unless you're sure.`;
       add("C-15", "", "warn", msg, { fixes: ts.seasonality !== "off" ? [{ label: "Turn seasons off", patch: patch("model.timeSeries.seasonality", "off") }] : [] });
     }
@@ -933,7 +933,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     if (m) {
       const pr = pairs.find((p) => (p.a.id === m[1] && p.b.id === m[3]) || (p.a.id === m[3] && p.b.id === m[1]));
       if (pr && pr.rho > 0.8)
-        add("C-18", "", "info", `${spec.output.label} is a ${m[2] === "-" ? "small difference" : "ratio"} of two closely linked numbers (${inputName(pr.a)} and ${inputName(pr.b)}), so small errors in either swing it a lot. Modelling it directly from a column of its own may be steadier.`, { inputs: [pr.a.id, pr.b.id] });
+        add("C-18", "", "info", `${spec.output.label} is a ${m[2] === "-" ? "small difference" : "ratio"} of two closely linked numbers (${inputName(pr.a)} and ${inputName(pr.b)}), so small errors in either swing it a lot. If your file has ${spec.output.label} as its own column, modelling that directly may be steadier.`, { inputs: [pr.a.id, pr.b.id] });
     }
     const indep = model.dependence.method === "independent" && model.dependence.source !== "user";
     const stated = spec.assumptions.find((a) => INDEPENDENT_RE.test(a));
@@ -941,10 +941,10 @@ export function critique(input: CritiqueInput): CriticFinding[] {
       if (!indep || !material(pr.rho, pr.n)) continue;
       const link = { label: "Keep them linked", patch: patch("model.dependence", { method: "copula", source: "user" } as unknown as JsonValue) };
       const apart = { label: "Treat as independent", patch: patch("model.dependence", { ...model.dependence, method: "independent", source: "user" } as unknown as JsonValue) };
-      const what = `${inputName(pr.a)} and ${inputName(pr.b)} move together in your history (when one is high, so is the other; ρ = ${round(pr.rho, 2)})`;
+      const what = `${inputName(pr.a)} and ${inputName(pr.b)} move together in your history (when one is high, the other usually is too)`;
       if (stated)
-        add("C-31", `independent:${pr.a.id}:${pr.b.id}`, "warn", `We said "${trimQuote(stated)}", but ${what}. Drawing them separately understates the spread.`, { inputs: [pr.a.id, pr.b.id], fixes: [link, apart] });
-      else add("C-20", `${pr.a.id}:${pr.b.id}`, "warn", `${cap1(what)}, but they are drawn separately. This understates the spread.`, { inputs: [pr.a.id, pr.b.id], fixes: [link, apart] });
+        add("C-31", `independent:${pr.a.id}:${pr.b.id}`, "warn", `We said "${trimQuote(stated)}", but ${inputName(pr.a)} and ${inputName(pr.b)} move together in your history. Treating them as separate makes the range look narrower than it is.`, { inputs: [pr.a.id, pr.b.id], fixes: [link, apart] });
+      else add("C-20", `${pr.a.id}:${pr.b.id}`, "warn", `${cap1(what)}, but they're drawn separately. That makes the range look narrower than it is.`, { inputs: [pr.a.id, pr.b.id], fixes: [link, apart] });
     }
   }
   if (model.kind === "rows") {
@@ -956,7 +956,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
       const linked: Dependence = { ...dep, method: "factor", strength: def, source: "user" };
       add("C-20", "rows", "warn", `Every ${noun} is treated as fully independent, so good and bad luck cancel out and the range looks narrower than it is. ${cap1(noun)}s in the same market or team usually move together a little.`, {
         fixes: [
-          { label: `Link them a little (${def})`, patch: patch("model.dependence", linked as unknown as JsonValue) },
+          { label: "Link them a little", patch: patch("model.dependence", linked as unknown as JsonValue) },
           { label: "Keep them independent", patch: patch("model.dependence", { ...dep, method: "independent", strength: 0, source: "user" } as unknown as JsonValue) },
         ],
       });
@@ -972,7 +972,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
       const flowHinted = hints.some((h) => h.kind === "meaning" && h.value === "flow" && h.column === i.column);
       const stock = hinted || (!flowHinted && ts0.some((t) => STOCK_NAME.test(t)) && !ts0.some((t) => FLOW_NAME.test(t)));
       if (!stock) continue;
-      add("C-19", i.id, "warn", `${i.column} is a level, not a flow: adding it up over ${plural(model.horizon, periodWord)} counts the same amount again and again. Use the value at the end instead of the total?`, {
+      add("C-19", i.id, "warn", `${i.column} is a running balance, like cash or stock on hand, so adding it up over ${plural(model.horizon, periodWord)} counts the same amount again and again. Use the value at the end instead?`, {
         inputs: [i.id],
         fixes: [{ label: "Use the value at the end", patch: patch("model.aggregate", "last") }],
       });
@@ -986,7 +986,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     if (mx && mx.spearman.length >= 2) {
       const { maxChange } = nearestCorrelation(mx.spearman);
       if (maxChange > 0.05)
-        add("C-21", "", "info", `Your links between inputs weren't consistent with each other (for example, A with B and B with C don't allow that A with C), so we used the nearest valid set. The biggest change was ${round(maxChange, 2)}.`, { inputs: mx.ids });
+        add("C-21", "", "info", "Some of the links between inputs can't all be true at once, so we adjusted them as little as possible. Check them under \"How inputs behave\".", { inputs: mx.ids });
     }
   }
 
@@ -997,15 +997,15 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     const leadVals = cm.leadTime.column ? numbersOf(cm.leadTime.column) : [];
     const lMax = leadVals.length ? Math.max(...leadVals) : cm.leadTime.dist.type === "constant" ? cm.leadTime.dist.value : cm.leadTime.range.max;
     if (cm.dailyMethod === "block" && nD > 0 && lMax > nD / 4)
-      add("C-22", "", "warn", `Lead times (up to ${fmtNumber(lMax)} days) are long compared with your ${nD} days of demand history, so the same stretches of history repeat. Add more history, or use a fitted day-to-day pattern.`, {
-        fixes: [{ label: "Use a fitted day-to-day pattern", patch: patch("model.dailyMethod", "ar1") }],
+      add("C-22", "", "warn", `Lead times (up to ${fmtNumber(lMax)} days) are long compared with your ${nD} days of demand history, so the same stretches of history repeat. Add more history, or let us learn a day-to-day pattern from it.`, {
+        fixes: [{ label: "Learn a day-to-day pattern", patch: patch("model.dailyMethod", "ar1") }],
       });
     if (cm.leadTime.column && cm.demand.column && dataset.columns.includes(cm.demand.column) && leadVals.length >= 10) {
       const seq = seriesOf(cm.leadTime.column);
       let runs = 1;
       for (let k = 1; k < seq.length; k++) if (seq[k] !== seq[k - 1]) runs++;
       if (seq.length / runs >= 3)
-        add("C-23", cm.leadTime.column, "info", `${cm.leadTime.column} looks like one value per order repeated on every day until the next order. That counts long orders more often; one row per order would be more accurate.`, { inputs: [cm.leadTime.column] });
+        add("C-23", cm.leadTime.column, "info", `${cm.leadTime.column} looks like one value per order, repeated on every day until the next order. That counts long orders more often; one row per order would be more accurate.`, { inputs: [cm.leadTime.column] });
     }
   }
 
@@ -1020,15 +1020,15 @@ export function critique(input: CritiqueInput): CriticFinding[] {
           inputs: [dateCol],
           fixes: [{ label: `Count only ${w.phrase}`, patch: patch("model.window", { dateColumn: dateCol, end: w.end, ...(w.start ? { start: w.start } : {}) }) }],
         });
-      else add("C-24", "window", "warn", `You asked about ${w.phrase}, but there's no date column, so we counted every ${noun}. Add a close date to your file to count only that window.`);
+      else add("C-24", "window", "warn", `You asked about ${w.phrase}, but there's no date column, so we counted every ${noun}. Add a date column to your file to count only that window.`);
     } else if (!w && !model.window && dateCol && spec.template === "weighted-pipeline") {
-      add("C-24", "all", "info", `We're counting every ${noun} regardless of ${dateCol}. Ask about a window (like "this quarter") to count only those.`, { inputs: [dateCol] });
+      add("C-24", "all", "info", `We're counting every ${noun} regardless of ${dateCol}. Ask about a window, like \"this quarter\", to count only those.`, { inputs: [dateCol] });
     }
   }
 
   // ================= C-25 assumed spread =================
   if (model.kind === "rows" && spec.template === "uncertain-amount-rollup" && model.amountNoise.source === "assumed" && model.amountNoise.cv > 0) {
-    add("C-25", "", "warn", `The ±${fmtPct(model.amountNoise.cv)} swing on each ${model.amountColumn ?? "amount"} is our assumption, not learned from your data, so the range is a rough guide. Add a column of actual values to learn it, or adjust the variability to what you've seen.`, {
+    add("C-25", "", "warn", `The ±${fmtPct(model.amountNoise.cv)} swing on each ${model.amountColumn ?? "amount"} is our assumption, not learned from your data, so the range is a rough guide. Add a column of actual values, or set \"${cap1(model.amountColumn ?? "amount")} variability\" to what you've seen.`, {
       caps: "C",
       ...(model.amountColumn ? { inputs: [model.amountColumn] } : {}),
     });
@@ -1039,7 +1039,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     const dims: Record<string, { dim: Dim; label: string }> = {};
     for (const i of inputs) dims[i.id] = { dim: dimOf(i.unit, i.timeUnit), label: inputName(i) };
     const c = unitClash(model.expression, dims);
-    if (c) add("C-27", "expr", "critical", `${c.a} (${c.ua}) and ${c.b} (${c.ub}) can't be added or compared in the formula. Convert one of them, or change the formula.`);
+    if (c) add("C-27", "expr", "critical", `${c.a} is in ${c.ua} but ${c.b} is in ${c.ub}, so they can't be added or compared. Convert one of them, or change the formula.`);
   }
   if (spec.target && question) {
     const tu = targetUnit(question, spec.target.value);
@@ -1052,7 +1052,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
   if (model.kind === "variables" && question && grain) {
     const qg = questionGrain(question);
     if (qg && RANK[qg] < RANK[grain])
-      add("C-28", qg, "warn", `Your data is ${PERIOD_ADJ[grain]}, so we can't answer ${qg} by ${qg}; we used ${plural(model.horizon, grain)}.`);
+      add("C-28", qg, "warn", `Your data is ${PERIOD_ADJ[grain]}, so we can't answer ${qg} by ${qg}. We used ${plural(model.horizon, grain)} instead; load ${PERIOD_ADJ[qg]} data for a finer answer.`);
   }
 
   // ================= C-29 trend ignored, C-31 no-trend assumption =================
@@ -1071,8 +1071,8 @@ export function critique(input: CritiqueInput): CriticFinding[] {
       const dir = t.rate >= 0 ? "grows" : "falls";
       const rate = `${trendRate(i.column, { rate: Math.abs(t.rate), log: t.log })} per ${grain ?? periodWord}`;
       if (noTrendStated)
-        add("C-31", `trend:${i.column}`, "warn", `We said "${trimQuote(noTrendStated)}", but your data shows ${i.column} ${dir === "grows" ? "growing" : "falling"} by about ${rate}. Ignoring that will ${dir === "grows" ? "understate" : "overstate"} the future.`, { inputs: [i.id], ...(fix ? { fixes: [fix] } : {}) });
-      else add("C-29", i.column, "warn", `${i.column} ${dir} by about ${rate}, but the model ignores growth. That will ${dir === "grows" ? "understate" : "overstate"} the future.`, { inputs: [i.id], ...(fix ? { fixes: [fix] } : {}) });
+        add("C-31", `trend:${i.column}`, "warn", `We said "${trimQuote(noTrendStated)}", but your data shows ${i.column} ${dir === "grows" ? "growing" : "falling"} by about ${rate}. Ignoring that will make the forecast too ${dir === "grows" ? "low" : "high"}.`, { inputs: [i.id], ...(fix ? { fixes: [fix] } : {}) });
+      else add("C-29", i.column, "warn", `${i.column} ${dir} by about ${rate}, but the model ignores growth, so the forecast will likely come out too ${dir === "grows" ? "low" : "high"}.`, { inputs: [i.id], ...(fix ? { fixes: [fix] } : {}) });
     }
     if (growthHint && ts && !anyTrend && inputs.some((i) => i.column && usedIds.has(i.id) && trendOf(i.column) !== null)) {
       const col = inputs.find((i) => i.column && usedIds.has(i.id))!.column!;
@@ -1103,7 +1103,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     });
     if (hit.length) {
       const noun = rowNoun();
-      add("C-32", "", "info", `With the ${model.probabilityMultiplier}× probability adjustment, ${plural(hit.length, noun)} (${rowsRef(hit)}) would go above 100%, so we count ${hit.length === 1 ? "it" : "them"} as certain. A smaller adjustment keeps the differences between ${noun}s.`, {
+      add("C-32", "", "info", `With the ×${model.probabilityMultiplier} win-chance adjustment, ${plural(hit.length, noun)} (${rowsRef(hit)}) would go above 100%, so we count ${hit.length === 1 ? "it" : "them"} as certain. A smaller adjustment keeps the differences between ${noun}s.`, {
         inputs: [pc],
       });
     }
@@ -1123,7 +1123,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
         i?.column && i.dist.type !== "empirical"
           ? [{ label: "Replay your history instead", patch: [...patch(`${i.path}.dist`, { type: "empirical", column: i.column, ...(prof.get(i.column)?.discrete ? { discrete: true } : {}) }), ...patch(`${i.path}.fitMode`, "empirical")] }]
           : [];
-      add("C-16", id, "warn", `${fmtPct(share)} of simulated ${name} values ${where}, so the chosen curve may not suit it. Replaying your history, or a curve that can't go past the limit, may fit better.`, {
+      add("C-16", id, "warn", `${fmtPct(share)} of simulated ${name} values ${where}, so the chosen shape may not suit it. Replaying your history, or ${lower === 0 ? "a shape that can't go below zero" : "a shape that stays inside the limit"}, may fit better.`, {
         inputs: [id],
         fixes,
         needsResult: true,
@@ -1140,7 +1140,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
         const ou = spec.output.unit;
         const above = spec.target.direction === "above";
         const near = (v > hi) === above ? "0%" : "100%";
-        add("C-26", "", "warn", `Your target ${fmtValue(v, ou, sym)} is ${v > hi ? "above" : "below"} almost every simulated outcome (${fmtValue(lo, ou, sym)} to ${fmtValue(hi, ou, sym)} covers 99.8% of them), so the chance is near ${near} and depends on rare extremes. Check the target, or treat the answer as "very unlikely" rather than an exact figure.`, {
+        add("C-26", "", "warn", `Your target ${fmtValue(v, ou, sym)} is ${v > hi ? "above" : "below"} almost every simulated future (all but 1 in 500 fall between ${fmtValue(lo, ou, sym)} and ${fmtValue(hi, ou, sym)}), so the chance is near ${near} and rests on rare extremes. Check the target, or read the answer as "${near === "100%" ? "almost certain" : "very unlikely"}" rather than an exact figure.`, {
           needsResult: true,
         });
       }
@@ -1154,9 +1154,9 @@ export function critique(input: CritiqueInput): CriticFinding[] {
       const trials = Math.ceil(need / 1000) * 1000;
       const capped = trials >= V2_DEFAULTS.maxTrials && result.trials >= V2_DEFAULTS.maxTrials;
       add("C-30", "", "info", capped
-        ? `The chance of your target is accurate to about ±${fmtPct(half ?? 0.01)} even at ${fmtInt(result.trials)} trials. That's the most we run; read it as a close estimate.`
-        : `The chance of your target is accurate to about ±${fmtPct(half ?? 0.01)} after ${fmtInt(result.trials)} trials. Run ${fmtInt(trials)} trials for ±1 point accuracy.`, {
-        ...(capped ? {} : { fixes: [{ label: `Run ${fmtInt(trials)} trials`, patch: [...patch("trials", Math.min(V2_DEFAULTS.maxTrials, trials)), ...patch("autoTrials", true)] }] }),
+        ? `The chance of your target could still shift by about ±${fmtPct(half ?? 0.01)}, even with ${fmtInt(result.trials)} simulated futures. That's the most we run, so read it as a close estimate.`
+        : `The chance of your target could still shift by about ±${fmtPct(half ?? 0.01)} with ${fmtInt(result.trials)} simulated futures. Run ${fmtInt(trials)} for ±1 point.`, {
+        ...(capped ? {} : { fixes: [{ label: `Run ${fmtInt(trials)} futures`, patch: [...patch("trials", Math.min(V2_DEFAULTS.maxTrials, trials)), ...patch("autoTrials", true)] }] }),
         needsResult: true,
       });
     }

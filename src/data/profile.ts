@@ -2,10 +2,10 @@
  * Column profiling: inferred type, stats and role hints per column, so a model can be
  * proposed from field structure. Pure; no React, no DOM.
  */
-import type { CellValue, ColumnProfile, ColumnSetting, ColumnType, Dataset, NumericStats, RoleHint, Unit } from "../engine/types";
+import type { CellValue, Granularity, ColumnProfile, ColumnSetting, ColumnType, Dataset, NumericStats, RoleHint, Unit } from "../engine/types";
 import { dateOrdinal, detectGrain, parseDateParts } from "./dates";
 import { columnFormat, parseNumber } from "./parse";
-import { scanOutliers } from "./robust";
+import { fitSeries, scanOutliers } from "./robust";
 
 const THRESHOLD = 0.9;
 
@@ -115,7 +115,17 @@ export function numericValues(ds: Dataset, column: string): number[] {
   return out;
 }
 
-const isEmpty = (v: CellValue | undefined) => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+const PLACEHOLDER_RE = /^(na|n\/a|n\.a\.?|#n\/a|nan|null|nil|none|missing|unknown|-|--|—|–|\?)$/i;
+/** True for blanks, whitespace, NaN and common "no value" placeholders (NA, N/A, null, -, ...). Shared with prepare. */
+export const isMissing = (v: CellValue | undefined): boolean =>
+  v === null ||
+  v === undefined ||
+  (typeof v === "number" && !Number.isFinite(v)) ||
+  (typeof v === "string" && (v.trim() === "" || PLACEHOLDER_RE.test(v.trim())));
+const isEmpty = isMissing;
+
+/** Seasonal period by time grain; shared with prepare so profile and report use the same series fit. */
+export const SEASON: Partial<Record<Granularity, number>> = { month: 12, quarter: 4, day: 7 };
 
 // ---------- profile ----------
 
@@ -274,7 +284,39 @@ export function profileDataset(ds: Dataset): ColumnProfile[] {
     const first = profiles.find((p) => p.type === "id" || p.type === "text" || p.type === "category");
     if (first) first.roles.push("label");
   }
+  applySeriesOutliers(ds, profiles);
   return profiles;
+}
+
+/**
+ * For a dated series (a unique, complete date column, >= 8 points) outliers are judged on the residuals after
+ * trend and seasonality, exactly as `prepare` does, so growth is not an outlier and the counts agree.
+ */
+function applySeriesOutliers(ds: Dataset, profiles: ColumnProfile[]): void {
+  const t = profiles.find((p) => p.type === "date" && p.count === ds.rows.length && p.distinct === p.count && p.count >= 8);
+  if (!t) return;
+  const key = (v: CellValue | undefined): number => {
+    if (typeof v === "number") return v;
+    const d = parseDateParts(v);
+    if (d) return dateOrdinal(d);
+    const n = parseNumber(v);
+    return n ?? NaN;
+  };
+  const pts = ds.rows.map((r, i) => ({ i, k: key(r[t.name]) })).filter((x) => Number.isFinite(x.k));
+  if (pts.length < 3 || new Set(pts.map((x) => x.k)).size !== pts.length) return;
+  const order = pts.sort((a, b) => a.k - b.k).map((x) => x.i);
+  const period = t.granularity ? SEASON[t.granularity] : undefined;
+  for (const p of profiles) {
+    if (p.robustOutliers === undefined || p === t) continue;
+    const y = order.map((i) => {
+      const v = ds.rows[i][p.name];
+      if (isMissing(v)) return null;
+      const n = typeof v === "number" ? v : parseNumber(v);
+      return n !== null && Number.isFinite(n) ? n : null;
+    });
+    const { residuals } = fitSeries(y, period);
+    p.robustOutliers = scanOutliers(residuals.filter((r): r is number => r !== null)).flags.length;
+  }
 }
 
 /**

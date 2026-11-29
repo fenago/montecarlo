@@ -79,6 +79,6 @@ describe("describePrediction", () => {
     expect(s[1]).toMatch(/Georgia by 7\.0 points/);
     expect(s.some((x) => /uncertain/.test(x))).toBe(true);
     const all = CFB_LIMITATIONS.join(" ");
-    for (const w of [/injur/i, /quarterback/i, /weather/i, /motivation/i, /coaching/i, /transfer portal/i, /FCS/]) expect(all).toMatch(w);
+    for (const w of [/injur/i, /quarterback/i, /weather/i, /motivation/i, /coaching/i, /transfer/i, /FCS/]) expect(all).toMatch(w);
   });
 });

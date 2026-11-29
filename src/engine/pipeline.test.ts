@@ -423,8 +423,16 @@ describe("PP-2: editing a distribution changes the result", () => {
     expect(Math.abs(after.stats.mean - before.stats.mean - 12 * revMean)).toBeLessThan(0.02 * 12 * revMean);
   });
 
-  // Integration gap (frontend, src/ui/Controls.tsx): the distribution editor writes only `model.inputs.i.dist` and
-  // leaves `fitMode: "auto"`, so under bootstrapRows the edit is still ignored, and for a series input (the profit
-  // model's revenue) the editor has no effect at all. Contract: an edited dist is `fitMode: "manual"`.
-  it.todo("bootstrapRows: a dist edit made the way the UI makes it (fitMode left 'auto') changes the result");
+  // The UI's distribution editor writes `dist` and sets `fitMode: "manual"` (Controls.tsx), so bootstrapRows honours it.
+  it("bootstrapRows: a dist edit made the way the UI makes it (fitMode manual) changes the result", () => {
+    const replay = setAtPath(setAtPath(c.spec, "model.timeSeries", undefined), "model.dependence", { method: "bootstrapRows", source: "user" });
+    const before = run(replay, c.raw);
+    const edited = setAtPath(
+      setAtPath(replay, `model.inputs.${revIdx}.dist`, { type: "normal", mean: 2 * revMean, sd: 20_000 }),
+      `model.inputs.${revIdx}.fitMode`,
+      "manual",
+    );
+    const after = run(edited, c.raw);
+    expect(Math.abs(after.stats.mean - before.stats.mean - 12 * revMean)).toBeLessThan(0.02 * 12 * revMean);
+  });
 });

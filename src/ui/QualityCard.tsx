@@ -4,16 +4,20 @@ import { Icon } from "./components";
 
 /** "Model quality" card (copy.md §5.1–5.2, data-context.md §4.1, a11y A56). Never blocks Accept. */
 
-const LABEL = { A: "Solid", B: "Usable — check the notes below", C: "Shaky — read the checks before relying on it" } as const;
+const LABEL = { A: "Solid", B: "Usable — check the notes below", C: "Rough guide — read the checks before you rely on it" } as const;
 const TONE = { A: "success", B: "warning", C: "danger" } as const;
 
 export function validationLine(v: ValidationReport): string | null {
   const h = v.holdout;
   if (!h) return v.holdoutSkipped ?? null;
   const per = `${h.periodLabel}s`;
-  if (h.verdict === "tooNarrow") return `Tested on your last ${h.hVal} ${per}: the likely range caught only ${h.hits80} of ${h.hVal} actual values. The real range is probably wider.`;
-  if (h.verdict === "tooWide") return `Tested on your last ${h.hVal} ${per}: the likely range caught all ${h.hVal}, and was much wider than needed. The real range is probably narrower.`;
-  return `Tested on your last ${h.hVal} ${per}: the likely range (8 in 10) caught ${h.hits80} of ${h.hVal} actual values. That's about what we'd expect.`;
+  const lead = `Tested on your last ${h.hVal} ${per}: the likely range (8 in 10)`;
+  // One verdict for the sentence and the reasons: the reasons call coverage under 70% "fewer than expected".
+  const verdict = h.verdict === "asExpected" && h.coverage80 < 0.7 ? "slightlyNarrow" : h.verdict;
+  if (verdict === "tooNarrow") return `${lead} caught only ${h.hits80} of ${h.hVal} actual values. The real range is probably wider.`;
+  if (verdict === "slightlyNarrow") return `${lead} caught ${h.hits80} of ${h.hVal} actual values, a bit fewer than hoped. The real range may be wider.`;
+  if (verdict === "tooWide") return `${lead} caught all ${h.hVal}, and was much wider than needed. The real range is probably narrower.`;
+  return `${lead} caught ${h.hits80} of ${h.hVal} actual values. That's about what we'd expect.`;
 }
 
 export function QualityCard({ report, pending, failed }: { report?: ValidationReport; pending?: boolean; failed?: boolean }) {

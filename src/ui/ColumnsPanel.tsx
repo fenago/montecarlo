@@ -59,7 +59,7 @@ const UNITS: { value: Unit; label: (sym: string) => string }[] = [
   { value: "percent", label: () => "Percent" },
   { value: "days", label: () => "Days" },
   { value: "units", label: () => "Units" },
-  { value: "number", label: () => "Plain number" },
+  { value: "number", label: () => "Number" },
 ];
 
 export interface ColumnFlag {

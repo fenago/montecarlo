@@ -73,11 +73,14 @@ export function totalProbabilities(p: GamePrediction, line: number): { over: num
 
 /** What every user-facing CFB result must say is *not* modelled. */
 export const CFB_LIMITATIONS = [
-  "Injuries, quarterback changes and opt-outs aren't modelled: ratings only know the scores.",
-  "Weather, motivation (rivalries, bowl games, nothing to play for) and coaching changes aren't modelled.",
-  "Ratings use only this season's scores, pulled towards average at the start of the season; roster turnover and the transfer portal aren't captured.",
-  "All non-FBS (FCS) opponents share one pooled rating.",
+  "Injuries, quarterback changes and opt-outs aren't included: ratings only see the scores.",
+  "Weather, motivation and coaching changes aren't included.",
+  "Ratings use only this season's scores, starting near average, so roster turnover and transfers aren't captured.",
+  "All non-FBS (FCS) opponents share one rating.",
 ];
+
+/** More-details expansion of the "Weather, motivation…" limitation (copy.md `cfb.assume.context.more`). */
+export const CFB_CONTEXT_MORE = "For example rivalries, bowl games, or having nothing left to play for.";
 
 export function siteWords(site: Site, aName: string, bName: string): string {
   return site === 1 ? `${aName} at home` : site === -1 ? `${bName} at home` : "a neutral site";
@@ -91,9 +94,9 @@ export function describePrediction(p: GamePrediction, aName: string, bName: stri
   const fav = p.muMargin >= 0 ? aName : bName;
   const lines = [
     `${aName} wins about ${pct(p.pWinA)} of the time (${siteWords(p.site, aName, bName)}).`,
-    `Expected margin: ${fav} by ${pts(p.muMargin)} points, give or take ${p.sigmaMargin.toFixed(0)} (one standard deviation).`,
+    `Expected margin: ${fav} by ${pts(p.muMargin)} points, give or take about ${p.sigmaMargin.toFixed(0)} in a typical game.`,
     `8 games in 10 should land between ${marginPhrase(p.interval80[0], aName, bName)} and ${marginPhrase(p.interval80[1], aName, bName)}.`,
-    `Expected total: ${p.muTotal.toFixed(1)} points, give or take ${p.sigmaTotal.toFixed(0)}.`,
+    `Expected total: about ${p.muTotal.toFixed(0)} points, give or take ${p.sigmaTotal.toFixed(0)}.`,
   ];
   if (p.parts.ratingSd > 6) lines.push("The ratings are still uncertain (few games played), so the range is wide.");
   return lines;
@@ -101,5 +104,5 @@ export function describePrediction(p: GamePrediction, aName: string, bName: stri
 
 function marginPhrase(m: number, a: string, b: string): string {
   const n = Math.round(Math.abs(m));
-  return n === 0 ? "a tie-break in overtime" : m > 0 ? `${a} by ${n}` : `${b} by ${n}`;
+  return n === 0 ? "a game decided in overtime" : m > 0 ? `${a} by ${n}` : `${b} by ${n}`;
 }

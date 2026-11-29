@@ -121,7 +121,7 @@ describe("loadMatchup", () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ error: "Couldn't reach ESPN." }), { status: 502 })));
     const ds = await loadMatchup("333", "61", 2025);
     expect((ds.meta as { source: string }).source).toBe("fixture");
-    expect(ds.warnings.some((w) => /saved 2025 results \(data as of \d{4}-\d{2}-\d{2}\)/.test(w))).toBe(true);
+    expect(ds.warnings.some((w) => /saved 2025 results \(as of [A-Z][a-z]{2} \d{1,2}, \d{4}\)/.test(w))).toBe(true);
     expect(ds.rows.length).toBeGreaterThan(20);
   });
 

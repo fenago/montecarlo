@@ -25,7 +25,7 @@ import type {
 import { flowOrStock } from "../engine/timeseries";
 import { dateOrdinal, detectGrain, inWindow, isoKey, parseDateParts } from "./dates";
 import { inheritFormats, parseNumber } from "./parse";
-import { profileDataset } from "./profile";
+import { isMissing, profileDataset, SEASON } from "./profile";
 import { fitSeries, median, quantileSorted, robustZ, scanOutliers, tukeyFences } from "./robust";
 
 export { robustZ, tukeyFences };
@@ -58,14 +58,13 @@ export interface PrepareOptions {
 
 type Row = Record<string, CellValue>;
 
-const isBlank = (v: CellValue | undefined) => v === null || v === undefined || (typeof v === "string" && v.trim() === "");
+const isBlank = isMissing;
 const toNum = (v: CellValue | undefined): number | null => {
   if (isBlank(v)) return null;
   const n = typeof v === "number" ? v : parseNumber(v);
   return n !== null && Number.isFinite(n) ? n : null;
 };
 const NUMERIC_TYPES = new Set(["number", "currency", "percent", "probability"]);
-const SEASON: Partial<Record<Granularity, number>> = { month: 12, quarter: 4, day: 7 };
 
 // ---------- conditions (hints) ----------
 function normKey(v: unknown): { key: string; len: number } | null {

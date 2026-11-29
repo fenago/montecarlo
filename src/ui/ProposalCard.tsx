@@ -18,7 +18,7 @@ const CONF = {
 function withColumns(text: string, columns: string[]) {
   const names = columns.filter((c) => c.length >= 3).sort((a, b) => b.length - a.length);
   if (names.length === 0) return text;
-  const re = new RegExp(`(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})`, "g");
+  const re = new RegExp(`(?<![\\p{L}\\p{N}_])(${names.map((n) => n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")})(?![\\p{L}\\p{N}_])`, "gu");
   return text.split(re).map((part, i) => (names.includes(part) ? <b key={i}>{part}</b> : <Fragment key={i}>{part}</Fragment>));
 }
 

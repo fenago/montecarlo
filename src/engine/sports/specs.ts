@@ -7,6 +7,7 @@
  */
 import type { ProposalChoice } from "../spec";
 import type { Dataset, ModelSpec, VariablesModel } from "../types";
+import { formatAsOfDate } from "./format";
 import { CFB_LIMITATIONS, predictPair } from "./predict";
 import { pairContext } from "./ratings";
 import type { GamePrediction, PairContext, RatingsFit, Site } from "./types";
@@ -149,7 +150,7 @@ export const BACKTEST_NOTE =
 
 function commonAssumptions(meta: CfbMatchupMeta, ctx: PairContext, p: GamePrediction): string[] {
   const out = [
-    `Ratings come from all ${meta.gamesUsed} completed ${meta.season} games involving FBS teams (${meta.source === "fixture" ? `saved results as of ${meta.asOf.slice(0, 10)}` : `data as of ${meta.asOf.slice(0, 10)}`}), adjusted for opponent and venue.`,
+    `Ratings come from all ${meta.gamesUsed} completed ${meta.season} games involving FBS teams (${meta.source === "fixture" ? "saved results" : "live results"} as of ${formatAsOfDate(meta.asOf)}), adjusted for opponent and venue.`,
     ...CFB_LIMITATIONS,
   ];
   const fewest = Math.min(ctx.a.games, ctx.b.games);
@@ -185,7 +186,7 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
       ...base,
       template: "single-metric",
       title: `Total points — ${teamA} vs ${teamB}`,
-      explanation: `Each team's scoring and defence are rated from every ${meta.season} FBS game, adjusted for who they played. Two teams like these combine for about ${p.muTotal.toFixed(0)} points; each simulated game adds a game-day swing (about ${ctx.sigmaTotal.toFixed(0)} points) and the remaining rating uncertainty. We play it ${"10,000"} times to see how often the total goes ${dir === "above" ? "over" : "under"} ${line}.`,
+      explanation: `Each team's scoring and defense are rated from every ${meta.season} FBS game, adjusted for who they played. Teams like these combine for about ${p.muTotal.toFixed(0)} points. Each simulated game adds game-day luck (about ${ctx.sigmaTotal.toFixed(0)} points either way) and the uncertainty left in the ratings. We play it ${"10,000"} times to see how often the total goes ${dir === "above" ? "over" : "under"} ${line}.`,
       assumptions: [...commonAssumptions(meta, ctx, p), "Home field changes who wins, not how many points are scored, so venue doesn't move the total."],
       expression: "expected_total + noise_total",
       output: { label: `Total points (${teamA} + ${teamB})`, unit: "number" },
@@ -200,10 +201,10 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
     ...base,
     template: "matchup",
     title: `Game simulation — ${teamA} vs ${teamB}`,
-    explanation: `Ratings from every ${meta.season} FBS game, adjusted for opponent and venue, put ${teamA} ${Math.abs(rel).toFixed(1)} points ${rel >= 0 ? "better" : "worse"} than ${teamB} on a neutral field; home field is worth about ${ctx.hfa.toFixed(1)}. Each simulated game ${sideWords(site, teamA, teamB)} adds a game-day swing and the remaining rating uncertainty. A positive margin means ${teamA} wins (${pctWord(p.pWinA)} by the formula).`,
+    explanation: `Ratings from every ${meta.season} FBS game, adjusted for opponent and venue, put ${teamA} ${Math.abs(rel).toFixed(1)} points ${rel >= 0 ? "better" : "worse"} than ${teamB} on a neutral field. Home field is worth about ${ctx.hfa.toFixed(1)} points. Each simulated game ${sideWords(site, teamA, teamB)} adds game-day luck and the uncertainty left in the ratings. A positive margin means ${teamA} wins; the ratings alone give ${teamA} a ${pctWord(p.pWinA)} chance.`,
     assumptions: [
       ...commonAssumptions(meta, ctx, p),
-      ...(value !== 0 && Number.isInteger(value) ? [`A whole-number spread can push (land exactly on ${Math.abs(value)}); the simulation treats the margin as continuous, so pushes aren't counted separately.`] : []),
+      ...(value !== 0 && Number.isInteger(value) ? [`A margin of exactly ${Math.abs(value)} (a push) isn't counted separately.`] : []),
     ],
     expression: "rating_edge + home_edge + noise",
     output: { label: `${teamA} win margin`, unit: "number" },
@@ -216,7 +217,7 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
             ? "Lose"
             : value < 0
               ? `Lose by more than ${-value}`
-              : `Win by less than ${value} (or lose)`
+              : `Win by fewer than ${value} (or lose)`
           : value === 0
             ? "Win"
             : value > 0

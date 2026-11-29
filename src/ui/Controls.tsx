@@ -3,7 +3,7 @@ import { getAtPath, setAtPath } from "../engine/spec";
 import { cfbSpecInfo } from "../engine/sports/specs";
 import { MAX_TRIALS, MIN_TRIALS } from "../engine/simulate";
 import { V2_DEFAULTS } from "../engine/migrate";
-import type { BoundsMeaning, ColumnProfile, Dataset, Dependence, Distribution, ModelSpec, ParameterDef, ParamUncertainty, TimePrefs, VariableInput } from "../engine/types";
+import type { BoundsMeaning, ColumnProfile, Dataset, Dependence, Distribution, ModelSpec, ParameterDef, ParamUncertainty, TimePrefs, TimeSeriesSettings, VariableInput } from "../engine/types";
 import { BehavePanel } from "./BehavePanel";
 import type { CorrMode } from "./BehavePanel";
 import { Button, NumberBox, Segmented, Slider, Switch } from "./components";
@@ -94,6 +94,7 @@ export function Controls(p: Props) {
   const modelParams = params.filter((d) => !simParams.includes(d) && !behaveParams.includes(d));
   const bound = boundInputPaths(spec);
   const inputs = editableInputs(spec).filter((e) => !bound.has(e.path));
+  const seriesIds = new Set(spec.model.kind === "variables" ? (spec.model.timeSeries?.series ?? []) : []);
   const targetParam = spec.parameters.find((d) => d.id === "target");
   const periodWord = spec.model.kind === "variables" ? (spec.model.periodLabel ?? "period") : "period";
 
@@ -203,7 +204,7 @@ export function Controls(p: Props) {
               <NumberBox id={`${uid}-target`} label={targetParam?.label ?? "Target"} value={target.value} onCommit={(n) => set("target.value", n)} />
               <span className="control__hint">
                 {margin
-                  ? `Margin is ${margin.a} minus ${margin.b}. +7 means ${margin.a} wins by more than 7. −7 means ${margin.a} loses by fewer than 7, or wins. Betting spreads flip the sign: ${margin.a} −7 is +7 here, and ${margin.a} +7 is −7 here.`
+                  ? `Margin = ${margin.a}'s points minus ${margin.b}'s. +7 means ${margin.a} wins by more than 7. −7 means ${margin.a} loses by fewer than 7, or wins. Sportsbook lines use the opposite sign: \"${margin.a} −7\" there is +7 here.`
                   : "The number your question is about. We'll tell you the chance of reaching it."}
               </span>
             </div>
@@ -250,7 +251,17 @@ export function Controls(p: Props) {
         <div className="stack stack--md">
           <h3 className="eyebrow">Uncertain inputs</h3>
           {inputs.map((e, i) => (
-            <InputCard key={e.path} uid={`${uid}-in${i}`} input={e.input} profiles={p.profiles} onChange={(d) => set(e.path, d)} />
+            seriesIds.has(e.input.id) && spec.model.kind === "variables" && spec.model.timeSeries ? (
+              <SeriesCard key={e.path} input={e.input} ts={spec.model.timeSeries} />
+            ) : (
+              <InputCard
+                key={e.path}
+                uid={`${uid}-in${i}`}
+                input={e.input}
+                profiles={p.profiles}
+                onChange={(d) => p.onChange(setAtPath(setAtPath(spec, e.path, d), e.path.replace(/\.dist$/, ".fitMode"), "manual"))}
+              />
+            )
           ))}
         </div>
       )}
@@ -485,6 +496,23 @@ function LimitRow({ uid, label, hint, value, fallback, onChange }: { uid: string
       <Switch checked={on} onChange={(v) => onChange(v ? fallback : undefined)} label={label} />
       {on && <NumberBox id={`${uid}-n`} label={`${label}, value`} value={value} onCommit={onChange} />}
       <span className="control__hint">{hint}</span>
+    </div>
+  );
+}
+
+const TREND_WORDS: Record<string, string> = { auto: "a growth rate learned from your history", none: "no growth", linear: "a steady amount of growth each period", loglinear: "a steady percentage of growth each period" };
+
+/** An input projected as a time series: its shape is learned from history, so there is no distribution to edit. */
+function SeriesCard({ input, ts }: { input: VariableInput; ts: TimeSeriesSettings }) {
+  const trend = TREND_WORDS[ts.trend] ?? "a growth pattern learned from your history";
+  const season = ts.seasonality === "off" ? "no seasonal pattern" : ts.seasonality === "on" ? "a repeating seasonal pattern" : "a seasonal pattern if your history shows one";
+  return (
+    <div className="control" role="group" aria-label={input.label}>
+      <span className="control__label">{input.label}</span>
+      {input.column && <span className="control__hint">From column {input.column}</span>}
+      <span className="control__hint">
+        Projected forward from its history, so it has no shape to pick. We use {trend} and {season}. Change growth and seasons under "How inputs behave".
+      </span>
     </div>
   );
 }

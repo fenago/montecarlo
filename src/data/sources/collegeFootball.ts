@@ -4,6 +4,7 @@
  */
 import type { CellValue, Dataset } from "../../engine/types";
 import { cleanGames, kickoff } from "../../engine/sports/games";
+import { formatAsOfDate } from "../../engine/sports/format";
 import { fitRatings, optionsText } from "../../engine/sports/ratings";
 import { buildCfbMeta } from "../../engine/sports/specs";
 import type { SeasonGame, Site } from "../../engine/sports/types";
@@ -192,7 +193,7 @@ export async function loadMatchup(teamAId: string, teamBId: string, season: numb
       games = cleanGames(fx.games).games;
       source = "fixture";
       asOf = fx.asOf;
-      warnings.push(`Live results weren't available, so we used saved ${season} results (data as of ${fx.asOf}).`);
+      warnings.push(`Live results weren't available, so we used saved ${season} results (as of ${formatAsOfDate(fx.asOf)}).`);
     }
   }
 

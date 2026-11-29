@@ -115,17 +115,17 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
     answerValue = fmtProbability(winP);
   } else if (target && prob !== undefined && spec.template === "lead-time-demand" && target.direction === "above") {
     headline = `${fmtProbability(prob)} chance of a stockout`;
-    sub = `Demand during the lead time exceeds your ${targetText} in ${chanceWords(prob)} simulated futures.`;
+    sub = `Demand during the lead time is more than your ${targetText} in ${chanceWords(prob)} simulated futures.`;
     answerLabel = "Stockout risk";
     answerValue = fmtProbability(prob);
   } else if (isTotal && target && prob !== undefined) {
     const side = target.direction === "above" ? "over" : "under";
-    headline = `${fmtProbability(prob)} chance the total goes ${side} ${targetText}`;
-    sub = `${cfb.a} and ${cfb.b} combine for ${target.direction === "above" ? "more than" : "at most"} ${targetText} points in ${chanceWords(prob)} simulated games.`;
-    answerLabel = `Chance of ${side} ${targetText}`;
+    headline = `${fmtProbability(prob)} chance the total goes ${side} ${targetText} points`;
+    sub = `${cfb.a} and ${cfb.b} combine for ${target.direction === "above" ? `more than ${targetText} points` : `${targetText} points or fewer`} in ${chanceWords(prob)} simulated games.`;
+    answerLabel = `Chance the total goes ${side} ${targetText}`;
     answerValue = fmtProbability(prob);
   } else if (target && prob !== undefined) {
-    const phrase = mt ? `${mt.a} winning by ${target.direction === "above" ? "more than" : "at most"} ${targetText}` : target.direction === "above" ? `more than ${targetText}` : `${targetText} or less`;
+    const phrase = mt ? `${mt.a} winning by ${target.direction === "above" ? `more than ${targetText}` : `${targetText} or fewer`}` : target.direction === "above" ? `more than ${targetText}` : `${targetText} or less`;
     headline = mt ? `${fmtProbability(prob)} chance of ${phrase}` : `${fmtProbability(prob)} chance of ${phrase}`;
     sub = `That's ${chanceWords(prob)} simulated futures.`;
     answerLabel = target.direction === "above" ? `Chance of more than ${targetText}` : `Chance of ${targetText} or less`;
@@ -221,7 +221,7 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
 
       {mt && winP !== undefined && (
         <div className="card card--glass stack stack--sm">
-          <div className="winbar" role="img" aria-label={`Win probability bar: ${mt.a} ${Math.round(winP * 100)} percent, ${mt.b} ${100 - Math.round(winP * 100)} percent`}>
+          <div className="winbar" role="img" aria-label={`Win chances: ${mt.a} ${Math.round(winP * 100)} percent, ${mt.b} ${100 - Math.round(winP * 100)} percent`}>
             <div className="winbar__a" style={{ "--a": `${winP * 100}%` } as CSSProperties} />
           </div>
           <div className="winbar__legend">

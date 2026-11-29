@@ -187,3 +187,30 @@ describe("profile v2", () => {
     expect(profiles.find((p) => p.name === "amount")!.roles[0]).toBe("amount");
   });
 });
+
+describe("profile vs prepare agreement on bundled samples", () => {
+  const load = async (id: string) => {
+    const fs = await import("node:fs");
+    const { parseText } = await import("./parse");
+    const { prepare } = await import("./prepare");
+    const { defaultPrep } = await import("../engine/migrate");
+    const ds = parseText(fs.readFileSync(`public/samples/${id}.csv`, "utf8"), `${id}.csv`);
+    const profiles = profileDataset(ds);
+    const { report } = prepare(ds, { prep: defaultPrep() } as never);
+    return { profiles, report };
+  };
+  it.each(["monthly_financials", "inventory_demand"])("%s: outlier counts match the prep report", async (id) => {
+    const { profiles, report } = await load(id);
+    let total = 0;
+    for (const p of profiles) {
+      const n = report.outliers.filter((o) => o.column === p.name).length;
+      expect(p.robustOutliers ?? 0, p.name).toBe(n);
+      total += p.robustOutliers ?? 0;
+    }
+    expect(total).toBe(report.outliers.length);
+  });
+  it("counts blanks and placeholders as missing", () => {
+    const ds = parseText("a,b\n1,5\n2,\n3,NA\n4, \n5,N/A\n6,7\n", "m.csv");
+    expect(profileDataset(ds).find((p) => p.name === "b")!.missing).toBe(4);
+  });
+});
