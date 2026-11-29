@@ -1,4 +1,4 @@
-import type { Distribution, DistributionV2, FitFamily, FitReport, FitVerdict, ParamUncertainty, Truncate } from "./types";
+import type { DistributionV2, FitFamily, FitReport, FitVerdict, ParamUncertainty, Truncate } from "./types";
 import { createRng, type Rng } from "./rng";
 import {
   cdf as distCdf,
@@ -14,73 +14,11 @@ import {
   studentTQuantile,
 } from "./distributions";
 
-/**
- * v1 (kept until wave 4; v2 code uses `fitInput` below).
- * Default distribution for a numeric column (rules from the distribution-fitting skill):
- *  - n = 0 → constant 0; all values equal → constant
- *  - n < 8 → triangular(min, median, max)
- *  - all x ≥ 0 and skew > 0.75 → lognormal by moments (arithmetic mean/sd)
- *  - n ≥ 30 and (|skew| > 1.5 or bimodal) → empirical bootstrap (needs `column`; otherwise normal)
- *  - else → normal(mean, sd), truncated at 0 when all x ≥ 0
- */
-
-interface Moments {
-  n: number;
-  mean: number;
-  sd: number;
-  skew: number;
-  exKurt: number;
-  min: number;
-  max: number;
-  median: number;
-}
-
-function moments(xs: number[]): Moments {
-  const n = xs.length;
-  const sorted = [...xs].sort((a, b) => a - b);
-  const mean = xs.reduce((s, x) => s + x, 0) / n;
-  let m2 = 0;
-  let m3 = 0;
-  let m4 = 0;
-  for (const x of xs) {
-    const d = x - mean;
-    const d2 = d * d;
-    m2 += d2;
-    m3 += d2 * d;
-    m4 += d2 * d2;
-  }
-  m2 /= n;
-  m3 /= n;
-  m4 /= n;
-  const sd = n > 1 ? Math.sqrt((m2 * n) / (n - 1)) : 0;
-  const skew = m2 > 0 ? m3 / Math.pow(m2, 1.5) : 0;
-  const exKurt = m2 > 0 ? m4 / (m2 * m2) - 3 : 0;
-  const mid = Math.floor(n / 2);
-  const median = n % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2;
-  return { n, mean, sd, skew, exKurt, min: sorted[0], max: sorted[n - 1], median };
-}
-
-/**
- * Sarle's bimodality coefficient with small-sample correction; > 0.6 suggests bi/multi-modality.
- * (0.555 is the value for a uniform distribution, so we use a slightly higher threshold.)
- */
-function bimodalityCoefficient(m: Moments): number {
-  const n = m.n;
-  if (n < 4) return 0;
-  const g = m.skew;
-  const k = m.exKurt;
-  return (g * g + 1) / (k + (3 * (n - 1) * (n - 1)) / ((n - 2) * (n - 3)));
-}
-
 function fmt(x: number): string {
   const a = Math.abs(x);
   if (a >= 1000) return x.toLocaleString("en-US", { maximumFractionDigits: 0 });
   if (a >= 1) return String(Math.round(x * 100) / 100);
   return String(Number(x.toPrecision(3)));
-}
-
-function cap(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
 /** Smallest "nice" number (1, 2, 2.5, 5 × 10^k) that is ≥ x, for x > 0. */

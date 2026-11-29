@@ -5,11 +5,6 @@ import { andersonDarling, createParamSampler, fitInput, niceCeil, sampleIndexByW
 import { cdf, normCdf, normQuantile, quantile, sampleDistribution } from "./distributions";
 import type { DistributionV2 } from "./types";
 
-const gen = (n: number, f: (r: ReturnType<typeof createRng>) => number, seed = 3) => {
-  const r = createRng(seed);
-  return Array.from({ length: n }, () => f(r));
-};
-
 describe("suggestRange / niceCeil", () => {
   it("rounds up to nice numbers", () => {
     expect(niceCeil(1)).toBe(1);
