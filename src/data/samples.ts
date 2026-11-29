@@ -54,3 +54,18 @@ export async function loadSample(id: string): Promise<Dataset> {
   if (!res.ok) throw new Error(`Could not load sample ${info.name} (HTTP ${res.status})`);
   return parseText(await res.text(), info.name);
 }
+
+export interface LiveSourceInfo {
+  id: string;
+  name: string;
+  description: string;
+}
+
+/** Live (network) sources, loaded through our own Netlify Functions rather than bundled files. */
+export const LIVE_SOURCES: LiveSourceInfo[] = [
+  {
+    id: "college-football",
+    name: "College football (live)",
+    description: "Pick two teams — we pull this season's scores from ESPN.",
+  },
+];
