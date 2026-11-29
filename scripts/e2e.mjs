@@ -124,7 +124,7 @@ try {
     const finding = page.locator(".checks__item").filter({ hasText: /unusual value/ });
     await finding.waitFor({ timeout: 30000 });
     await page.screenshot({ path: join(shots, "model-checks.png"), fullPage: true });
-    await finding.getByRole("button", { name: "Leave them out" }).click();
+    await finding.getByRole("button", { name: /Leave (them|it) out/ }).click();
     await page.locator(".note--toast").filter({ hasText: /done/ }).waitFor({ timeout: 5000 });
     await page.locator(".checks__item").filter({ hasText: /unusual value/ }).waitFor({ state: "detached", timeout: 30000 });
     console.log("check fix applied: finding gone");
@@ -239,7 +239,7 @@ try {
   // The rating path was used: the results show where the ratings come from, with rank context for both teams.
   const ctxText = (await page.getByRole("heading", { name: "Where these ratings come from" }).locator("..").textContent()) ?? "";
   console.log(`matchup context: ${ctxText}`);
-  if (!/Live ESPN results as of 2026-11-28/.test(ctxText) || !/Georgia Bulldogs.*#\d+ of/.test(ctxText)) {
+  if (!/Live ESPN results as of Nov 28, 2026/.test(ctxText) || !/Georgia Bulldogs.*#\d+ of/.test(ctxText)) {
     failed = true;
     console.error("  FAIL: rating context card missing (season path not used?)");
   }

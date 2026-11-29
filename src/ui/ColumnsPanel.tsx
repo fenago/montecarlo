@@ -76,7 +76,7 @@ export function flagsFor(p: ColumnProfile, rows: number): ColumnFlag[] {
     out.push({ key: "missing", text: `${p.missing} blank (${pct})`, fixes: [{ fix: "fillMedian", label: "Fill with typical value" }, { fix: "dropRows", label: "Remove those rows" }] });
   }
   if ((p.robustOutliers ?? 0) > 0) {
-    out.push({ key: "outliers", text: `${p.robustOutliers} unusual values`, fixes: [{ fix: "cap", label: "Cap them" }, { fix: "exclude", label: "Leave them out" }, { fix: "keep", label: "Keep" }] });
+    out.push({ key: "outliers", text: `${p.robustOutliers} unusual value${p.robustOutliers === 1 ? "" : "s"}`, fixes: [{ fix: "cap", label: p.robustOutliers === 1 ? "Cap it" : "Cap them" }, { fix: "exclude", label: p.robustOutliers === 1 ? "Leave it out" : "Leave them out" }, { fix: "keep", label: "Keep" }] });
   }
   if ((p.nonNumeric ?? 0) > 0) {
     out.push({ key: "mixed", text: `${p.nonNumeric} values aren't numbers`, fixes: [{ fix: "showValues", label: "Show them" }] });
@@ -159,7 +159,7 @@ export function ColumnsPanel({ profiles, settings, rows, onChange, onFix, fixNot
   const hidden = ordered.length - visible.length;
 
   return (
-    <div className="stack stack--sm">
+    <div className="stack stack--sm columns-panel">
       <div>
         <h3 className="card__title" id="columns-h">Your columns</h3>
         <p className="text-secondary">We guessed how to use each one. Change anything that's wrong.</p>

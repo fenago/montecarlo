@@ -502,9 +502,13 @@ describe("critique — result checks", () => {
   it("C-26 target outside [P0.1, P99.9] warns; inside doesn't", () => {
     const above = find(run({ ...single(25), result: resultOf(uniformDraws(10000, 0, 20), { probability: 0 }) }), "C-26")!;
     expect(above.severity).toBe("fix");
-    expect(above.message).toMatch(/^Your target 25 is above almost every simulated outcome .* near 0%/);
+    expect(above.message).toMatch(/^Your target 25 is above almost every simulated future .* near 0%/);
+    expect(above.message).toContain('"very unlikely"');
     const below = find(run({ ...single(-1), result: resultOf(uniformDraws(10000, 0, 20), { probability: 1 }) }), "C-26")!;
     expect(below.message).toMatch(/near 100%/);
+    // the verdict follows the chance: near 100% reads as "almost certain", never "very unlikely" (data-context §9.1)
+    expect(below.message).toContain('"almost certain"');
+    expect(below.message).not.toContain("very unlikely");
     expect(ids(run({ ...single(15), result: resultOf(uniformDraws(10000, 0, 20), { probability: 0.25 }) }))).not.toContain("C-26");
   });
 
@@ -512,7 +516,7 @@ describe("critique — result checks", () => {
     const s = single(10);
     const f = find(run({ ...s, result: resultOf(uniformDraws(2000, 0, 20), { probability: 0.5, probabilityCI: [0.478, 0.522], convergence: { seMean: 0.1, seP: 0.011, trialsForOnePt: 9604, converged: false, extended: false } }) }), "C-30")!;
     expect(f).toMatchObject({ severity: "info", needsResult: true });
-    expect(f.message).toMatch(/Run 10,000 trials for ±1 point accuracy/);
+    expect(f.message).toMatch(/with [\d,]+ simulated futures\. Run 10,000 for ±1 point\./);
     expect(f.fixes?.[0].patch).toEqual([{ path: "trials", value: 10000 }, { path: "autoTrials", value: true }]);
     expect(ids(run({ ...s, result: resultOf(uniformDraws(10000, 0, 20), { probability: 0.5, probabilityCI: [0.49, 0.51], convergence: { seMean: 0.1, seP: 0.005, converged: true, extended: false } }) }))).not.toContain("C-30");
   });
@@ -521,7 +525,7 @@ describe("critique — result checks", () => {
     const spec = base("weighted-pipeline", rowsModel({ probabilityMultiplier: 1.5 }), { target: { value: 400000, direction: "above" } });
     const f = find(run({ spec, ...pipeline }), "C-32")!;
     expect(f.severity).toBe("info");
-    expect(f.message).toMatch(/1\.5× probability adjustment, \d+ deals \(row/);
+    expect(f.message).toMatch(/×1\.5 win-chance adjustment, \d+ deals \(row/);
     expect(ids(run({ spec: base("weighted-pipeline", rowsModel()), ...pipeline }))).not.toContain("C-32");
   });
 });
@@ -587,7 +591,7 @@ describe("critique — per check", () => {
     const fs = run({ ...single(vals), prep: prepOf(21, { outliers: [o] }) });
     const f = find(fs, "C-04")!;
     expect(f.message).toMatch(/^x has an unusual value \(150 on row 21\) that moves the result by about 3\d%/);
-    expect(f.fixes!.map((x) => x.label)).toEqual(["Leave them out", "Cap them"]);
+    expect(f.fixes!.map((x) => x.label)).toEqual(["Leave it out", "Cap it"]); // one value: singular labels
     expect(f.fixes![0].patch).toEqual([{ path: "prep.columns", value: { x: { excludeRows: [20] } } }]);
     expect(ids(fs)).not.toContain("C-05");
     expect(ids(run({ ...single(vals), prep: prepOf(21, { outliers: [{ ...o, action: "cap" }] }) }))).not.toContain("C-04");
@@ -599,7 +603,7 @@ describe("critique — per check", () => {
     const vals = [...Array.from({ length: 20 }, (_, i) => 1 + i), 500];
     const fs = run({ ...single(vals), prep: prepOf(21, { outliers: [{ row: 20, column: "x", value: 500, z: 66, extreme: true, action: "keep" }] }) });
     expect(find(fs, "C-05")).toMatchObject({ key: "C-05:x:20", caps: "B" });
-    expect(find(fs, "C-05")!.message).toMatch(/^500 in x \(row 21\) is over 10× the typical value/);
+    expect(find(fs, "C-05")!.message).toMatch(/^500 in x \(row 21\) is over 10 times the typical value\. Is there an extra zero/);
     expect(ids(fs)).not.toContain("C-04");
     expect(ids(run({ ...single(vals), prep: prepOf(21, { outliers: [{ row: 20, column: "x", value: 500, z: 3, extreme: false, action: "keep" }] }) }))).not.toContain("C-05");
   });
@@ -851,7 +855,7 @@ describe("critique — per check", () => {
       [["A", 1000, 0.5], ["B", 2000, 0.4]],
     );
     const f = find(run({ spec: base("weighted-pipeline", rowsModel()), ...noDate, question: "Will we close $2k by March?" }), "C-24")!;
-    expect(f.message).toBe("You asked about by march, but there's no date column, so we counted every deal. Add a close date to your file to count only that window.");
+    expect(f.message).toBe("You asked about by march, but there's no date column, so we counted every deal. Add a date column to your file to count only that window.");
     expect(f.fixes).toBeUndefined();
     const withWindow = base("weighted-pipeline", rowsModel({ window: { dateColumn: "close_month", end: "2026-12-31" } }));
     expect(ids(run({ spec: withWindow, ...pipeline, question: "this quarter" }))).not.toContain("C-24");
@@ -887,7 +891,7 @@ describe("critique — per check", () => {
       );
     const f = find(run({ spec: mk("revenue + orders"), ...d }), "C-27")!;
     expect(f).toMatchObject({ caps: "C", key: "C-27:expr" });
-    expect(f.message).toBe("revenue (money) and orders (units) can't be added or compared in the formula. Convert one of them, or change the formula.");
+    expect(f.message).toBe("revenue is in money but orders is in units, so they can't be added or compared. Convert one of them, or change the formula.");
     expect(ids(run({ spec: mk("revenue - expenses"), ...d }))).not.toContain("C-27");
     expect(ids(run({ spec: mk("max(revenue, expenses) - 2 * expenses"), ...d }))).not.toContain("C-27");
     expect(ids(run({ spec: mk("revenue / orders * orders - expenses"), ...d }))).not.toContain("C-27");
@@ -906,7 +910,7 @@ describe("critique — per check", () => {
   it("C-28 a question finer than the data", () => {
     const p = projection(flat(24));
     expect(find(run({ ...p, question: "What will sales be over the next 6 weeks?" }), "C-28")!.message).toBe(
-      "Your data is monthly, so we can't answer week by week; we used 6 months.",
+      "Your data is monthly, so we can't answer week by week. We used 6 months instead; load weekly data for a finer answer.",
     );
     expect(ids(run({ ...p, question: "What will sales be over the next 6 months?" }))).not.toContain("C-28");
   });

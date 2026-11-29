@@ -979,7 +979,7 @@ export function defaultParameters(spec: ModelSpec): ParameterDef[] {
     if (m.probabilityColumn !== undefined) {
       push({
         id: "probabilityMultiplier",
-        label: "Probability adjustment",
+        label: "Win-chance adjustment",
         help: `Scale every ${m.probabilityColumn} up or down. 1× means as recorded.`,
         group: "Model",
         kind: "slider",
@@ -1026,8 +1026,8 @@ export function defaultParameters(spec: ModelSpec): ParameterDef[] {
         kind: "select",
         bind: "model.boundsMeaning",
         options: [
-          { value: "p5-p95", label: "Only 1 in 20 beats them" },
-          { value: "p10-p90", label: "Only 1 in 10 beats them" },
+          { value: "p5-p95", label: "1 in 20 lands outside each" },
+          { value: "p10-p90", label: "1 in 10 lands outside each" },
           { value: "absolute", label: "Hard limits" },
         ],
       });
@@ -1070,7 +1070,7 @@ export function defaultParameters(spec: ModelSpec): ParameterDef[] {
       options: [
         { value: "block", label: "Replay runs of real days" },
         { value: "iid", label: "Each day on its own" },
-        { value: "ar1", label: "Fitted day-to-day pattern" },
+        { value: "ar1", label: "Learned day-to-day pattern" },
       ],
     });
     push({

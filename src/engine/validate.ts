@@ -264,10 +264,13 @@ function holdout(canon: CanonicalSpec, m: CanonicalVariablesModel, ds: Dataset, 
   const hits80 = main.in80.filter(Boolean).length;
   const coverage80 = H ? hits80 / H : NaN;
   const coverage95 = H ? main.in95.filter(Boolean).length / H : NaN;
-  const band = H ? Z975 * Math.sqrt((0.8 * 0.2) / H) : 0;
   const pit = main.pit;
+  const baseNaive = mase((o) => o.naive);
+  const hv = holdoutVerdict({ hVal, periodLabel: word, mape: 0, mase: mase((o, j) => o.median[j]), coverage80, coverage95, hits80, pitTotal: pit, verdict: "asExpected", baselines: { naive: { mape: 0, mase: baseNaive }, iid: { mape: 0, mase: NaN } } });
+  // The contract's 3-value verdict, from the same rule as the grade (holdoutVerdict): a total outside the simulated
+  // range or coverage below the band → tooNarrow.
   const verdict: "asExpected" | "tooNarrow" | "tooWide" =
-    pit < 0.05 || pit > 0.95 || coverage80 < 0.8 - band ? "tooNarrow" : coverage80 > 0.8 + band ? "tooWide" : "asExpected";
+    hv.totalOutside || hv.coverage === "tooNarrow" || hv.coverage === "farTooNarrow" ? "tooNarrow" : hv.coverage === "tooWide" ? "tooWide" : "asExpected";
   return {
     holdout: {
       hVal,
@@ -282,7 +285,7 @@ function holdout(canon: CanonicalSpec, m: CanonicalVariablesModel, ds: Dataset, 
       verdict,
       ...(origins > 1 ? { rollingOrigins: origins } : {}),
       baselines: {
-        naive: { mape: useWape ? naive.wape : naive.mape, mase: mase((o) => o.naive) },
+        naive: { mape: useWape ? naive.wape : naive.mape, mase: baseNaive },
         iid: { mape: useWape ? iid.wape : iid.mape, mase: mase((o) => o.iid) },
       },
     },
@@ -373,10 +376,16 @@ export function validateModel(spec: ModelSpec | CanonicalSpec, prepared: Dataset
 // =====================================================================================================================
 
 type Reason = { ok: boolean; text: string; level: "C" | "B" | "A" };
+type Holdout = NonNullable<ValidationReport["holdout"]>;
 
 /** Number of held-back points behind coverage80 (hits80 / coverage80; hVal when nothing was caught). */
-function heldBack(ho: NonNullable<ValidationReport["holdout"]>): number {
+function heldBack(ho: Pick<Holdout, "coverage80" | "hits80" | "hVal">): number {
   return ho.coverage80 > 0 ? Math.round(ho.hits80 / ho.coverage80) : ho.hVal;
+}
+
+/** Half-width of the binomial 95% band around the nominal 80% for H held-back points (§8.1). */
+function coverageBand(H: number): number {
+  return Z975 * Math.sqrt((0.8 * 0.2) / Math.max(1, H));
 }
 
 /**
@@ -384,24 +393,98 @@ function heldBack(ho: NonNullable<ValidationReport["holdout"]>): number {
  * held-back periods. (MASE's scale is the in-sample one-step naive error, so for multi-step horizons even the naive
  * forecast itself scores above 1; comparing with 1 would fail almost every multi-period model. §13.2.)
  */
-function beatsNaive(ho: NonNullable<ValidationReport["holdout"]>): boolean {
+function beatsNaive(ho: Pick<Holdout, "mase" | "baselines">): boolean {
   const ref = ho.baselines.naive.mase;
   return Number.isFinite(ho.mase) && (Number.isFinite(ref) ? ho.mase < ref : ho.mase < 1);
 }
 
+/** The one holdout verdict the grade, its reasons and the UI's validation line all read (robust-modeling.md §8.4a). */
+export interface HoldoutVerdict {
+  /**
+   * Coverage of the 80% range, judged against the binomial 95% band around 80% for this many held-back points:
+   * `asExpected` inside the band · `tooNarrow` below it · `farTooNarrow` below it and under 50% · `tooWide` every
+   * point caught and above the band (only possible from 16 points).
+   */
+  coverage: "asExpected" | "tooNarrow" | "farTooNarrow" | "tooWide";
+  /** The actual held-back total fell outside 90% of the simulated totals (PIT < 0.05 or > 0.95). */
+  totalOutside: false | "below" | "above";
+  /** MASE below the naive "same as last period" forecast's MASE. */
+  beatsNaive: boolean;
+  /** Coverage as expected, the total inside, and beats naive: the holdout counts as passed (grade A possible). */
+  passed: boolean;
+  /** "6 of 9" */
+  hits: string;
+  heldBack: number;
+  /** copy.md key of the validation line (§5.2; `quality.reason.outsideAll` when the total fell outside). */
+  lineKey: "validation.result.asExpected" | "validation.result.tooNarrow" | "validation.result.tooWide" | "quality.reason.outsideAll";
+  /** The validation line in plain words (copy.md §5.2), consistent with the grade reasons. */
+  line: string;
+}
+
+export function holdoutVerdict(ho: Holdout): HoldoutVerdict {
+  const H = heldBack(ho);
+  const band = coverageBand(H);
+  const pit = ho.pitTotal;
+  const totalOutside: HoldoutVerdict["totalOutside"] = pit < 0.05 ? "below" : pit > 0.95 ? "above" : false;
+  const coverage: HoldoutVerdict["coverage"] =
+    ho.coverage80 < 0.8 - band ? (ho.coverage80 < 0.5 ? "farTooNarrow" : "tooNarrow") : ho.coverage80 > 0.8 + band && ho.hits80 >= H ? "tooWide" : "asExpected";
+  const naiveOk = beatsNaive(ho);
+  const per = `${ho.periodLabel}s`;
+  const hits = `${ho.hits80} of ${H}`;
+  let lineKey: HoldoutVerdict["lineKey"];
+  let line: string;
+  if (totalOutside) {
+    lineKey = "quality.reason.outsideAll";
+    line = `When we tested on your last ${ho.hVal} ${per}, the real total landed outside almost every simulated future.`;
+  } else if (coverage === "tooNarrow" || coverage === "farTooNarrow") {
+    lineKey = "validation.result.tooNarrow";
+    line = `Tested on your last ${ho.hVal} ${per}: the likely range caught only ${hits} actual values. The real range is probably wider.`;
+  } else if (coverage === "tooWide") {
+    lineKey = "validation.result.tooWide";
+    line = `Tested on your last ${ho.hVal} ${per}: the likely range caught all ${H}, and was much wider than needed. The real range is probably narrower.`;
+  } else {
+    lineKey = "validation.result.asExpected";
+    line = `Tested on your last ${ho.hVal} ${per}: the likely range (8 in 10) caught ${hits} actual values. That's about what we'd expect.`;
+  }
+  return { coverage, totalOutside, beatsNaive: naiveOk, passed: coverage === "asExpected" && !totalOutside && naiveOk, hits, heldBack: H, lineKey, line };
+}
+
+/** A Brier score below a coin flip's 0.25 counts as calibrated outcome history (§8.4). */
+const BRIER_COIN = 0.25;
+
 const pct0 = (x: number) => `${Math.round(x * 100)}%`;
+
+/**
+ * The numbers behind the reasons, for "More details" only (copy.md §5.1 `quality.details.*`): MASE against naive, the
+ * Brier score, coverage and the PIT of the total. Never in primary copy.
+ */
+export function qualityDetails(validation: Validation): string[] {
+  const out: string[] = [];
+  const ho = validation.holdout;
+  if (ho) {
+    const v = holdoutVerdict(ho);
+    out.push(`Accuracy score (MASE): ${ho.mase.toFixed(2)}, vs ${ho.baselines.naive.mase.toFixed(2)} for 'same as last ${ho.periodLabel}'`);
+    out.push(`80% range caught ${v.hits} held-back ${ho.periodLabel}s (${pct0(ho.coverage80)}); 95% range caught ${pct0(ho.coverage95)}`);
+    out.push(`The real held-back total was above ${pct0(ho.pitTotal)} of simulated totals`);
+    out.push(`Typical error: ${pct0(ho.mape)}${ho.wape !== undefined ? " (WAPE)" : " (MAPE)"}, vs ${pct0(ho.baselines.naive.mape)} for 'same as last ${ho.periodLabel}' and ${pct0(ho.baselines.iid.mape)} for replaying past ${ho.periodLabel}s`);
+  }
+  const brier = validation.calibration?.brier;
+  if (brier !== undefined) out.push(`Calibration score (Brier): ${brier.toFixed(3)}; 0.25 is a coin flip`);
+  return out;
+}
 
 /**
  * The model-quality grade (§8.4): the worst triggered level wins; A needs a passed holdout or calibrated outcome
  * history. Critic findings contribute through `caps`. "Key input" = |sensitivity ρ| ≥ 0.3 (matched on FitReport
- * label or id); without sensitivity every fitted input counts as key.
+ * label or id); without sensitivity every fitted input counts as key. Reasons follow copy.md §5.1 `quality.reason.*`;
+ * the numbers behind them are in `details` (`qualityDetails`).
  */
 export function gradeModel(input: {
   validation: Validation;
   fits: FitReport[];
   checks: CriticFinding[];
   sensitivity?: SimulationResult["sensitivity"];
-}): Pick<ValidationReport, "grade" | "reasons"> {
+}): Pick<ValidationReport, "grade" | "reasons"> & { details: string[] } {
   const { validation, fits, checks, sensitivity } = input;
   const reasons: Reason[] = [];
   const bad = (level: "C" | "B", text: string) => reasons.push({ ok: false, text, level });
@@ -424,17 +507,30 @@ export function gradeModel(input: {
     bad(c.caps, text);
   }
 
-  // ---- holdout ----
+  // ---- holdout (one verdict: holdoutVerdict) ----
   const ho = validation.holdout;
+  let passed = false;
   if (ho) {
-    const caught = `caught ${ho.hits80} of ${heldBack(ho)} held-back ${ho.periodLabel}s`;
-    if (ho.pitTotal < 0.05 || ho.pitTotal > 0.95)
-      bad("C", `When tested on the last ${ho.hVal} ${ho.periodLabel}s, the actual total fell outside almost all simulated outcomes (${ho.pitTotal < 0.05 ? "below" : "above"} ${pct0(ho.pitTotal < 0.05 ? 1 - ho.pitTotal : ho.pitTotal)} of them).`);
-    if (ho.coverage80 < 0.5) bad("C", `The 80% range ${caught}: far fewer than expected, so the range is too narrow.`);
-    else if (ho.coverage80 < 0.7) bad("B", `The 80% range ${caught}: fewer than expected, so the range may be too narrow.`);
-    if (!beatsNaive(ho)) bad("B", `On the held-back ${ho.periodLabel}s it was no more accurate than "same as last ${ho.periodLabel}" (MASE ${ho.mase.toFixed(2)} vs ${ho.baselines.naive.mase.toFixed(2)}).`);
-  } else if (!validation.calibration?.brier) {
-    bad("B", validation.holdoutSkipped ? `No history to test against: ${validation.holdoutSkipped.charAt(0).toLowerCase()}${validation.holdoutSkipped.slice(1)}` : "No history to test the model against.");
+    const v = holdoutVerdict(ho);
+    const last = `your last ${ho.hVal} ${ho.periodLabel}s`;
+    if (v.totalOutside) bad("C", `When we tested on ${last}, the real total landed outside almost every simulated future.`);
+    if (v.coverage === "farTooNarrow") bad("C", `Tested on ${last}, the likely range (8 in 10) caught only ${v.hits}. The real range is much wider.`);
+    else if (v.coverage === "tooNarrow") bad("B", `Tested on ${last}, the likely range (8 in 10) caught ${v.hits}. The real range may be wider.`);
+    if (!v.beatsNaive) bad("B", `On ${last} it was no more accurate than guessing "same as last ${ho.periodLabel}".`);
+    if (v.passed) {
+      passed = true;
+      good(`Tested on ${last}: the likely range caught ${v.hits}, and it beat "same as last ${ho.periodLabel}".`);
+    }
+  }
+  const brier = validation.calibration?.brier;
+  if (brier !== undefined) {
+    if (brier < BRIER_COIN) {
+      passed = true;
+      good("Your recorded chances matched past outcomes well.");
+    } else bad("B", "Your recorded chances did no better than a coin flip at predicting past outcomes.");
+  } else if (!ho) {
+    const why = validation.holdoutSkipped;
+    bad("B", why ? `We had no history to test the model against: ${why.charAt(0).toLowerCase()}${why.slice(1)}` : "We had no history to test the model against.");
   }
 
   // ---- inputs ----
@@ -442,37 +538,22 @@ export function gradeModel(input: {
     const key = isKey(f);
     const fitted = f.source === "data";
     if (!key || !fitted) continue;
-    if (f.gof.verdict === "poor" && f.n < 30) bad("C", `The fitted shape for ${name(f)} is a poor match and rests on only ${f.n} values.`);
-    if (f.n < 8) bad("C", `${name(f)} drives the result but rests on only ${f.n} value${f.n === 1 ? "" : "s"}.`);
+    if (f.gof.verdict === "poor" && f.n < 30) bad("C", `The shape for ${name(f)} fits poorly and rests on only ${f.n} values.`);
+    if (f.n < 8) bad("C", f.n === 1 ? `${name(f)} drives the result but rests on a single value.` : `${name(f)} drives the result but rests on only ${f.n} values.`);
     else if (f.n < 30) bad("B", `${name(f)} drives the result and rests on ${f.n} values, so its range is uncertain.`);
-    if (f.gof.verdict === "fair") bad("B", `The fitted shape for ${name(f)} is only a fair match to your data.`);
+    if (f.gof.verdict === "fair") bad("B", `The shape for ${name(f)} is only a fair match to your data.`);
   }
 
   // ---- A conditions ----
-  let passed = false;
-  if (ho) {
-    const H = heldBack(ho);
-    const band = Z975 * Math.sqrt((0.8 * 0.2) / Math.max(1, H));
-    const covOk = Math.abs(ho.coverage80 - 0.8) <= band;
-    if (covOk && beatsNaive(ho) && ho.pitTotal >= 0.05 && ho.pitTotal <= 0.95) {
-      passed = true;
-      good(`Tested on the last ${ho.hVal} ${ho.periodLabel}s: the 80% range caught ${ho.hits80} actual values and it beat "same as last ${ho.periodLabel}".`);
-    }
-  }
-  const brier = validation.calibration?.brier;
-  if (brier !== undefined) {
-    passed = true;
-    good(`Your recorded probabilities were checked against past outcomes (Brier score ${brier.toFixed(3)}; 0.25 is a coin flip).`);
-  }
   if (!fits.some((f) => f.source === "data" && f.gof.verdict === "poor")) {
     const tested = fits.filter((f) => f.source === "data" && (f.gof.verdict === "good" || f.dist?.type === "empirical"));
-    if (tested.length) good(`The shapes fitted to your data match it well (${tested.map(name).slice(0, 3).join(", ")}).`);
+    if (tested.length) good(`The shapes match your data well (${tested.map(name).slice(0, 3).join(", ")}).`);
   }
 
   const failed = reasons.filter((r) => !r.ok);
   const grade: "A" | "B" | "C" = failed.some((r) => r.level === "C") ? "C" : failed.length || !passed ? "B" : "A";
-  if (grade === "B" && failed.length === 0) bad("B", "No held-back test or outcome history confirmed the model.");
+  if (grade === "B" && failed.length === 0) bad("B", "Nothing in your history could confirm the model yet.");
   const order = { C: 0, B: 1, A: 2 };
   const sorted = [...reasons.filter((r) => !r.ok).sort((a, b) => order[a.level] - order[b.level]), ...reasons.filter((r) => r.ok)];
-  return { grade, reasons: sorted.map(({ ok, text }) => ({ ok, text })) };
+  return { grade, reasons: sorted.map(({ ok, text }) => ({ ok, text })), details: qualityDetails(validation) };
 }

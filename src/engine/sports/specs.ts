@@ -98,6 +98,11 @@ export interface CfbQuestion {
   spreadTarget?: number;
   /** "above" (default): P(margin > target). "below": P(margin < target), e.g. "lose by more than 7" → margin < −7. */
   spreadDirection?: "above" | "below";
+  /**
+   * Set for "by at least N" / "by N or more": the number as asked. Margins are whole numbers, so ≥ N is
+   * simulated as > N − 0.5 (continuity correction) and `spreadTarget` carries the shifted value.
+   */
+  atLeast?: number;
 }
 
 const BY_MARGIN_RE = /\bby\s+(?:more than|over|under|fewer than|less than|at least|\d)/;
@@ -115,14 +120,26 @@ export function parseCfbQuestion(question: string): CfbQuestion {
   if (plus) return { market: "margin", spreadTarget: -Number(plus[1]) };
   // "lose by fewer than 7" → margin > −7; "lose by more than 7" / "lose by 7 or more" → margin < −7.
   // (The generic question parser would read these as "win by more than 7", the opposite event.)
-  const lose = /\bloses?\s+by\s+(fewer than|less than|under|more than|over|at least)?\s*(\d+(?:\.\d+)?)/.exec(q);
+  // "at least N" / "N or more" means ≥ N: with whole-number margins that is > N − 0.5.
+  const lose = /\bloses?\s+by\s+(fewer than|less than|under|more than|over|at least)?\s*(\d+(?:\.\d+)?)(\s*(?:\+|or more\b))?/.exec(q);
   if (lose) {
     const n = Number(lose[2]);
     const fewer = lose[1] === "fewer than" || lose[1] === "less than" || lose[1] === "under";
+    if (!fewer && (lose[1] === "at least" || lose[3])) return { market: "margin", spreadTarget: -atLeastCut(n), spreadDirection: "below", atLeast: n };
     return { market: "margin", spreadTarget: -n, spreadDirection: fewer ? "above" : "below" };
+  }
+  const atl = /\bby\s+(?:at least\s+(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:\+|or more\b))/.exec(q);
+  if (atl) {
+    const n = Number(atl[1] ?? atl[2]);
+    return { market: "margin", spreadTarget: atLeastCut(n), spreadDirection: "above", atLeast: n };
   }
   if (/\bloses?\b/.test(q)) return { market: "margin", spreadTarget: 0, spreadDirection: "below" };
   return { market: "margin" };
+}
+
+/** ≥ N on whole-number margins: > N − 0.5 (a half-point line such as 6.5 needs no correction). */
+function atLeastCut(n: number): number {
+  return Number.isInteger(n) ? n - 0.5 : n;
 }
 
 /** Over unless the question only asks for fewer/less/under/at most ("over/under 52.5" stays over). */
@@ -212,7 +229,9 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
       value,
       direction,
       label:
-        direction === "below"
+        pq.atLeast !== undefined
+          ? `${direction === "below" ? "Lose" : "Win"} by at least ${pq.atLeast}`
+          : direction === "below"
           ? value === 0
             ? "Lose"
             : value < 0

@@ -108,7 +108,8 @@ describe("proposeModel v2", () => {
     expect(m).not.toHaveProperty("amountCv");
     expect(p.spec.explanation).toContain("win_probability");
     expect(p.spec.explanation).toContain("each of your 5 deals with a close_month up to Dec 31, 2026");
-    expect(p.spec.assumptions.some((a) => /correlation 0\.15/.test(a))).toBe(true);
+    expect(p.spec.assumptions.some((a) => /Deals tend to win or lose together a little/.test(a))).toBe(true);
+    expect(p.spec.assumptions.some((a) => /correlation|ρ|p = |lag-1|MASE/.test(a))).toBe(false); // plain words; the number is on the knob
     expect(p.spec.assumptions.some((a) => /Only the 5 deals .* up to Dec 31, 2026 count/.test(a))).toBe(true);
     expect(p.spec.title).toBe("Weighted pipeline — each deal closes or it doesn't");
     expect(p.spec.context).toEqual({ asOf: AS_OF, hints: [] });
@@ -150,7 +151,7 @@ describe("proposeModel v2", () => {
     });
     expect(p.spec.model).not.toHaveProperty("amountColumn");
     expect(p.spec.assumptions.some((a) => /only 1 in 20 tasks beats these/.test(a))).toBe(true);
-    expect(p.spec.assumptions.some((a) => /correlation 0\.3/.test(a))).toBe(true);
+    expect(p.spec.assumptions.some((a) => /Tasks tend to run over together a little/.test(a))).toBe(true);
     expect(p.spec.parameters.map((x) => x.bind)).toEqual([
       "trials",
       "target.value",

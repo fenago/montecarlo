@@ -986,7 +986,7 @@ export function critique(input: CritiqueInput): CriticFinding[] {
     if (mx && mx.spearman.length >= 2) {
       const { maxChange } = nearestCorrelation(mx.spearman);
       if (maxChange > 0.05)
-        add("C-21", "", "info", "Some of the links between inputs can't all be true at once, so we adjusted them as little as possible. Check them under \"How inputs behave\".", { inputs: mx.ids });
+        add("C-21", "", "info", `Some of the links between inputs can't all be true at once, so we adjusted them as little as possible. Check them under "How inputs behave".`, { inputs: mx.ids });
     }
   }
 
@@ -1022,13 +1022,13 @@ export function critique(input: CritiqueInput): CriticFinding[] {
         });
       else add("C-24", "window", "warn", `You asked about ${w.phrase}, but there's no date column, so we counted every ${noun}. Add a date column to your file to count only that window.`);
     } else if (!w && !model.window && dateCol && spec.template === "weighted-pipeline") {
-      add("C-24", "all", "info", `We're counting every ${noun} regardless of ${dateCol}. Ask about a window, like \"this quarter\", to count only those.`, { inputs: [dateCol] });
+      add("C-24", "all", "info", `We're counting every ${noun} regardless of ${dateCol}. Ask about a window, like "this quarter", to count only those.`, { inputs: [dateCol] });
     }
   }
 
   // ================= C-25 assumed spread =================
   if (model.kind === "rows" && spec.template === "uncertain-amount-rollup" && model.amountNoise.source === "assumed" && model.amountNoise.cv > 0) {
-    add("C-25", "", "warn", `The ±${fmtPct(model.amountNoise.cv)} swing on each ${model.amountColumn ?? "amount"} is our assumption, not learned from your data, so the range is a rough guide. Add a column of actual values, or set \"${cap1(model.amountColumn ?? "amount")} variability\" to what you've seen.`, {
+    add("C-25", "", "warn", `The ±${fmtPct(model.amountNoise.cv)} swing on each ${model.amountColumn ?? "amount"} is our assumption, not learned from your data, so the range is a rough guide. Add a column of actual values, or set "Amount variability" to what you've seen.`, {
       caps: "C",
       ...(model.amountColumn ? { inputs: [model.amountColumn] } : {}),
     });

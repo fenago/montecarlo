@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CHIPS, chipHint, chipSentence, interpretNotes, matchesCond, resolveHints, resolveWindow } from "./hints";
+import { CHIPS, chipHint, chipSentence, interpretNotes, OTHER_OPTION, matchesCond, resolveHints, resolveWindow } from "./hints";
 import { makeDataset } from "./propose.fixtures";
 import type { ColumnProfile, ContextChipId, HintEntry } from "./types";
 
@@ -107,6 +107,19 @@ describe("CHIPS", () => {
 });
 
 describe("chipHint", () => {
+  it("the row-noun chip offers Deal · Task · Project · Item · Other… (copy context.ask.rowNoun.options); Other falls back to the data's noun", () => {
+    const chip = CHIPS.find((c) => c.id === "rowIsItem")!;
+    expect(chip.options?.map((o) => o.label)).toEqual(["Deal", "Task", "Project", "Item", "Other…"]);
+    expect(chip.options?.at(-1)).toEqual({ value: OTHER_OPTION, label: "Other…", other: true });
+    expect(CHIPS.find((c) => c.id === "rowIsPeriod")!.options?.map((o) => o.value)).toEqual(["day", "week", "month", "quarter", "year"]);
+    // "Other…" picked but nothing typed yet: never "Each row is a other."
+    const h = chipHint("rowIsItem", OTHER_OPTION, pipelineWithIndustry.profiles);
+    expect(h.text).not.toMatch(/\bother\b/i);
+    expect(chipSentence("rowIsItem", OTHER_OPTION)).toBe("Each row is one item.");
+    // a typed word is used as is
+    expect(core(chipHint("rowIsItem", "Policies", pipelineWithIndustry.profiles))).toEqual({ kind: "rowMeaning", is: "item", noun: "policy" });
+  });
+
   it.each<[ContextChipId, string | undefined, Record<string, unknown>]>([
     ["rowIsPeriod", "month", { kind: "rowMeaning", is: "period", period: "month" }],
     ["rowIsItem", "Deal", { kind: "rowMeaning", is: "item", noun: "deal" }],
@@ -155,7 +168,7 @@ describe("chipHint", () => {
       expect(resolved[0].applied, id).toBe(true);
       const dup = resolved.find((h) => h.source === "notes" && h.kind === chip.kind)!;
       expect(dup.applied, id).toBe(false);
-      expect(dup.note, id).toMatch(/^Same as/);
+      expect(dup.note, id).toMatch(/^Already covered by/);
       // untoggle: remove the unedited sentence → the notes are back to what the user typed
       expect(notes.replace(`\n${chipSentence(id)}`, "")).toBe(before);
     }

@@ -22,11 +22,24 @@ export interface ChipDef {
   sentence: string; // copy: context.chipText.{id}; {period} / {rowNoun} filled by chipSentence
   more: boolean; // behind "More"
   asks?: "rowNoun" | "period"; // inline follow-up choice
+  /** The follow-up choices (copy: context.ask.{asks}.options). `other: true` means "let the user type their own word". */
+  options?: ChipOption[];
 }
 
+export interface ChipOption {
+  value: string;
+  label: string;
+  other?: true;
+}
+
+/** The value the UI passes for "Other…" before the user has typed a word; chipHint falls back to the data's own noun. */
+export const OTHER_OPTION = "other";
+
+const opts = (labels: string[]): ChipOption[] => labels.map((l) => ({ value: l.toLowerCase(), label: l }));
+
 export const CHIPS: ChipDef[] = [
-  { id: "rowIsPeriod", label: "Each row is a period", sentence: "Each row is one {period}.", more: false, asks: "period" },
-  { id: "rowIsItem", label: "Each row is a deal / task / item", sentence: "Each row is one {rowNoun}.", more: false, asks: "rowNoun" },
+  { id: "rowIsPeriod", label: "Each row is a period", sentence: "Each row is one {period}.", more: false, asks: "period", options: opts(["Day", "Week", "Month", "Quarter", "Year"]) },
+  { id: "rowIsItem", label: "Each row is a deal / task / item", sentence: "Each row is one {rowNoun}.", more: false, asks: "rowNoun", options: [...opts(["Deal", "Task", "Project", "Item"]), { value: OTHER_OPTION, label: "Other…", other: true }] },
   { id: "oneOffSpike", label: "Contains a one-off spike", sentence: "There's a one-off spike that won't repeat.", more: false },
   { id: "growsOverTime", label: "Values grow over time", sentence: "Values tend to grow over time.", more: false },
   { id: "seasonal", label: "Seasonal business", sentence: "The business is seasonal.", more: false },
@@ -43,7 +56,7 @@ const PERIODS: Period[] = ["day", "week", "month", "quarter", "year"];
 export function chipSentence(id: ContextChipId, value?: string): string {
   const chip = CHIPS.find((c) => c.id === id);
   if (!chip) throw new Error(`Unknown chip "${id}".`);
-  return chip.sentence.replace("{period}", (value ?? "month").toLowerCase()).replace("{rowNoun}", (value ?? "item").toLowerCase());
+  return chip.sentence.replace("{period}", (value ?? "month").toLowerCase()).replace("{rowNoun}", (value && value.trim().toLowerCase() !== OTHER_OPTION ? value : "item").toLowerCase());
 }
 
 // ---------- profile helpers (shared with the critic) ----------
@@ -359,7 +372,8 @@ export function chipHint(id: ContextChipId, value: string | undefined, profiles:
       return entry({ kind: "rowMeaning", is: "period", period }, text, "chip", base);
     }
     case "rowIsItem": {
-      const noun = singular((value ?? rowNounOf(profiles)).trim().toLowerCase()) || "item";
+      const typed = value && value.trim().toLowerCase() !== OTHER_OPTION ? value : undefined;
+      const noun = singular((typed ?? rowNounOf(profiles)).trim().toLowerCase()) || "item";
       return entry({ kind: "rowMeaning", is: "item", noun }, `Each row is a ${noun}.`, "chip", base);
     }
     case "oneOffSpike":
@@ -435,7 +449,7 @@ export function interpretNotes(notes: string, profiles: ColumnProfile[], asOf: s
     // as of
     if ((m = /\bas of\s+(\d{4}-\d{2}-\d{2})\b/i.exec(s)) || (m = new RegExp(`\\bas of\\s+(${MONTH_RE}\\s+\\d{1,2},?\\s+\\d{4})`, "i").exec(s))) {
       const k = dateKey(m[1].replace(/(\d),/, "$1"));
-      if (k && k.len === 10) push({ kind: "asOf", date: k.key }, `Dates are counted from ${formatPeriod(k.key)}.`, s);
+      if (k && k.len === 10) push({ kind: "asOf", date: k.key }, `Treat ${formatPeriod(k.key)} as today when reading dates like "this quarter".`, s);
     }
 
     // row meaning
@@ -538,7 +552,7 @@ export function interpretNotes(notes: string, profiles: ColumnProfile[], asOf: s
       levelDone = true; // a rate of change, so "next year" below is not a counting window
       push(
         { kind: "drift", ...(col ? { column: col.name } : {}), ratePerYear: round(signed, 4), ...(from ? { from: from.iso } : {}) },
-        `${signed >= 0 ? "Grow" : "Shrink"} ${col?.name ?? "the values"} by ${fmtPct(Math.abs(signed))} a year${from ? ` from ${from.label}` : ""}.`,
+        `${signed >= 0 ? "Grow" : "Shrink"} ${col?.name ?? "your values"} by ${fmtPct(Math.abs(signed))} a year${from ? ` from ${from.label}` : ""}.`,
         s,
       );
     } else if (/\b(no (?:real |clear )?(?:growth|trend)|(?:is|are|stays?|been) (?:flat|stable|steady)|doesn'?t grow|don'?t grow|not grow\w*|isn'?t growing)\b/.test(t)) {
@@ -553,7 +567,7 @@ export function interpretNotes(notes: string, profiles: ColumnProfile[], asOf: s
     if (/\b(independent\w*|unrelated|don'?t affect each other|no connection|(?:don'?t|do not|never) move together|separately)\b/.test(t)) {
       push(
         { kind: "independent", ...(numCols.length >= 2 ? { columns: numCols.map((c) => c.name) } : {}) },
-        `Treat ${numCols.length >= 2 ? thingsText(numCols.map((c) => c.name)) : "these values"} as independent.`,
+        `Treat ${numCols.length >= 2 ? thingsText(numCols.map((c) => c.name)) : "these values"} as independent of each other.`,
         s,
       );
     } else if (/\b(together|correlated|correlate[sd]?|move with|moves with|in step|in lockstep|linked)\b/.test(t)) {
@@ -629,9 +643,9 @@ export function interpretNotes(notes: string, profiles: ColumnProfile[], asOf: s
       if (/\b(hard limits?|absolute (?:limits?|min|max)|can'?t be (?:beaten|exceeded)|never (?:beaten|exceeded)|true (?:min|max)\w*)\b/.test(t)) {
         push({ kind: "meaning", value: "absolute" }, "Treat low and high as hard limits.", s);
       } else if (/\b(1 in 10|one in ten|p10|10th)\b/.test(t)) {
-        push({ kind: "meaning", value: "p10-p90" }, "Read low and high as 'only 1 in 10 beats these'.", s);
+        push({ kind: "meaning", value: "p10-p90" }, "Read low and high as: about 1 in 10 lands below the low, and 1 in 10 above the high.", s);
       } else if (/\b(1 in 20|one in twenty|p5|5th)\b/.test(t)) {
-        push({ kind: "meaning", value: "p5-p95" }, "Read low and high as 'only 1 in 20 beats these'.", s);
+        push({ kind: "meaning", value: "p5-p95" }, "Read low and high as: about 1 in 20 lands below the low, and 1 in 20 above the high.", s);
       }
     }
     if (/\b(blanks?|empty|missing)\b.*\b(means?|is|are|=)\s+(?:zero|0|none|nothing|no sales)\b/.test(t)) {
@@ -639,7 +653,7 @@ export function interpretNotes(notes: string, profiles: ColumnProfile[], asOf: s
       push({ kind: "meaning", ...(col ? { column: col.name } : {}), value: "missing-is-zero" }, `Treat blanks${col ? ` in ${col.name}` : ""} as zero.`, s);
     }
     if (numCols[0] && /\b(?:is|are)\s+(?:a\s+|an\s+|the\s+)?(balance|level|snapshot|running total|end[- ]of[- ](?:day|week|month) (?:value|balance|level)|stock level)\b/.test(t)) {
-      push({ kind: "meaning", column: numCols[0].name, value: "stock" }, `${numCols[0].name} is a level: use the value at the end, not a total.`, s);
+      push({ kind: "meaning", column: numCols[0].name, value: "stock" }, `${numCols[0].name} is a running balance, like cash or stock on hand: use the value at the end, not a total.`, s);
     }
 
     // units (contract §7.5): "amounts are in USD", "durations are in days", "units_demanded is in units"
@@ -741,18 +755,18 @@ export function resolveHints(hints: HintEntry[], dataset: Dataset, profiles: Col
     }
     if (h.kind === "correlate" && h.group !== undefined) {
       const c = fix(h.group);
-      if (!c) return fail(`No column groups the rows by ${h.group}.`);
+      if (!c) return fail(`We couldn't find a column called "${h.group}" to group the rows by.`);
       h.group = c;
       const values = new Set(dataset.rows.map((r) => r[c]).filter((v) => v !== null && v !== ""));
-      if (values.size < 2 || values.size >= dataset.rows.length) return fail(`${c} doesn't split the rows into groups.`);
+      if (values.size < 2 || values.size >= dataset.rows.length) return fail(`${c} can't group the rows: it's the same in every row, or different in every row.`);
     }
     if (h.kind === "exclude" || h.kind === "adjust") {
       const wc = h.where.column ? fix(h.where.column) : time?.name;
-      if (!wc) return fail(`There's no date column to match ${formatPeriod(String(h.where.value))}.`);
+      if (!wc) return fail(`There's no date column, so we can't find ${formatPeriod(String(h.where.value))}.`);
       h.where = { ...h.where, column: wc };
       if (!dataset.rows.some((r) => matchesCond(r, h.where))) {
         const v = Array.isArray(h.where.value) ? h.where.value.join("–") : String(h.where.value);
-        return fail(`No rows in ${wc} match ${formatPeriod(v)}.`);
+        return fail(`No rows in ${wc} fall in ${formatPeriod(v)}.`);
       }
     }
 
@@ -760,15 +774,15 @@ export function resolveHints(hints: HintEntry[], dataset: Dataset, profiles: Col
     if ((h.kind === "trend" || h.kind === "seasonality" || h.kind === "drift" || h.kind === "level") && !time) {
       return fail("There's no date column, so we can't look at change over time.");
     }
-    if (h.kind === "window" && !time) return fail("There's no date column to count rows by.");
+    if (h.kind === "window" && !time) return fail("There's no date column, so we can't count only some dates.");
     if (h.kind === "window" && !/^\d{4}-\d{2}(-\d{2})?$/.test(h.end)) return fail(`We couldn't read "${h.end}" as a date.`);
     if (h.kind === "asOf" && !/^\d{4}-\d{2}-\d{2}$/.test(h.date)) return fail(`We couldn't read "${h.date}" as a date.`);
     if (h.kind === "meaning" && (h.value === "absolute" || h.value === "p5-p95" || h.value === "p10-p90")) {
       const three = profiles.some((p) => p.roles.includes("low")) && profiles.some((p) => p.roles.includes("high"));
-      if (!three) return fail("There are no low and high estimate columns for this to apply to.");
+      if (!three) return fail("This needs low and high estimate columns, and we didn't find any.");
     }
-    if (h.kind === "recency") return fail("Weighting recent data more isn't available yet; we've noted it.");
-    if (h.kind === "bias" && !(h.factor > 0)) return fail("The adjustment must be a positive number.");
+    if (h.kind === "recency") return fail("We can't give recent data more weight yet, so every row counts the same.");
+    if (h.kind === "bias" && !(h.factor > 0)) return fail("The adjustment must be above zero.");
     return { ...h, applied: true } as HintEntry;
   });
 
@@ -782,7 +796,7 @@ export function resolveHints(hints: HintEntry[], dataset: Dataset, profiles: Col
     const sig = JSON.stringify(stripMeta(h));
     const dup = seen.get(sig);
     if (dup) {
-      result[i] = { ...h, applied: false, note: `Same as "${dup.text}".` };
+      result[i] = { ...h, applied: false, note: `Already covered by "${dup.text}".` };
       continue;
     }
     seen.set(sig, h);
@@ -790,7 +804,7 @@ export function resolveHints(hints: HintEntry[], dataset: Dataset, profiles: Col
     if (k === null) continue;
     const winner = taken.get(k);
     if (winner) {
-      result[i] = { ...h, applied: false, note: `"${winner.text}" takes priority.` };
+      result[i] = { ...h, applied: false, note: `We're using "${winner.text}" instead.` };
       continue;
     }
     taken.set(k, h);

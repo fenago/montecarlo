@@ -188,13 +188,14 @@ describe("analyzeSeries: seasonality (§4.4)", () => {
     expect(f.seasonalP!).toBeGreaterThan(0.12);
     expect(f.seasonalP!).toBeLessThan(0.2);
     expect(f.seasonality).toBe(false);
-    expect(f.reason).toMatch(/month-of-year pattern is too weak to use \(p ≈ 0\.1\d\)/);
+    expect(f.reason).toMatch(/month-of-year pattern is too weak to use\.$/);
+    expect(f.reason).not.toMatch(/p ≈|p </); // the p-value stays in seasonalP, not in the words (data-context.md §9)
   });
 
   it("fewer than 2 cycles: not tested; asking for it warns", () => {
     const f = analyzeSeries(monthly(Array.from({ length: 20 }, (_, t) => 100 + t)), "month", "y", { seasonality: "on" });
     expect(f.seasonality).toBe(false);
-    expect(f.warnings.join(" ")).toMatch(/2 full cycles/);
+    expect(f.warnings.join(" ")).toMatch(/needs 2 full years \(24 months\)/);
   });
 
   it("F-test p-value matches a reference (F(11, 22) = 1.61 → 0.1643, scipy)", () => {

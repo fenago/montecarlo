@@ -1,7 +1,7 @@
 import { Fragment } from "react";
 import type { Dataset, Proposal } from "../engine/types";
 import { Button, Pill } from "./components";
-import { fmtValue } from "./format";
+import { fmtValue, splitStats } from "./format";
 
 const OUTDATED = {
   question: "You've edited your question since this was proposed.",
@@ -43,6 +43,7 @@ export function ProposalCard({
 }) {
   const { spec } = proposal;
   const conf = CONF[proposal.confidence];
+  const assumptionText = splitStats(spec.assumptions);
   const m = spec.model;
   const nInputs =
     m.kind === "variables"
@@ -88,10 +89,18 @@ export function ProposalCard({
         <div className="assumptions">
           <h4 className="assumptions__title">Assumptions you can change next</h4>
           <ul className="assumptions__list">
-            {spec.assumptions.map((a) => (
-              <li key={a}>{a}</li>
+            {assumptionText.plain.map((a, i) => (
+              <li key={`${i}-${a}`}>{a}</li>
             ))}
           </ul>
+          {assumptionText.details.length > 0 && (
+            <details className="disclosure">
+              <summary className="disclosure__summary">More details</summary>
+              <div className="disclosure__body">
+                <p className="text-secondary">The numbers behind these notes: {assumptionText.details.join("; ")}.</p>
+              </div>
+            </details>
+          )}
         </div>
       )}
       {proposal.notesUsed && proposal.notesUsed.length > 0 && (

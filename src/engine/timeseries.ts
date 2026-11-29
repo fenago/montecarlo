@@ -476,9 +476,10 @@ function fmtNum(x: number): string {
   if (a >= 1) return (Math.round(x * 10) / 10).toString();
   return Number(x.toPrecision(2)).toString();
 }
-function fmtP(p: number): string {
-  return p < 0.001 ? "p < 0.001" : `p ≈ ${p < 0.01 ? p.toFixed(3) : p.toFixed(2)}`;
-}
+/** What one seasonal factor is called ("measure each month separately"), and the cycle it repeats over. */
+const SEASON_UNIT: Record<Granularity, string> = { day: "day of the week", week: "week", month: "month", quarter: "quarter", year: "season", irregular: "season" };
+const CYCLE_WORD: Record<Granularity, string> = { day: "week", week: "year", month: "year", quarter: "year", year: "cycle", irregular: "cycle" };
+const TREND_WORDS: Record<Trend, string> = { none: "no trend", linear: "a straight-line trend", loglinear: "steady percentage growth" };
 
 interface TrendFit {
   trend: Trend;
@@ -700,7 +701,7 @@ export function analyzeSeries(ds: Dataset, timeColumn: string, valueColumn: stri
       let winner = chosen;
       for (const c of admissible) if (maes.get(c.trend)! * 1.2 < mine && maes.get(c.trend)! < maes.get(winner.trend)!) winner = c;
       if (winner !== chosen) {
-        trendWhy = `it forecast the last ${hVal} ${word}s more than 20% better than the ${chosen.trend === "none" ? "flat" : chosen.trend} model`;
+        trendWhy = `it forecast your last ${hVal} ${word}s clearly better than ${TREND_WORDS[chosen.trend]} did`;
         chosen = winner;
       }
     }
@@ -718,7 +719,7 @@ export function analyzeSeries(ds: Dataset, timeColumn: string, valueColumn: stri
   const enoughCycles = m > 1 && n >= 2 * m;
   if (m > 1 && seasonWant !== "off") {
     if (!enoughCycles) {
-      if (seasonWant === "on") warnings.push(`Seasonality needs at least 2 full cycles (${2 * m} ${word}s); ${valueColumn} has ${n}, so no ${SEASON_WORD[granularity]} pattern is used.`);
+      if (seasonWant === "on") warnings.push(`A repeating ${SEASON_WORD[granularity]} pattern needs 2 full ${CYCLE_WORD[granularity]}s (${2 * m} ${word}s) of history; ${valueColumn} has ${n}, so we don't use one.`);
     } else {
       const se = seasonalEffects(t, trendResid, m);
       const d1 = se.counts.filter((c) => c > 0).length - 1;
@@ -735,12 +736,12 @@ export function analyzeSeries(ds: Dataset, timeColumn: string, valueColumn: stri
           seasonality = shrink > 0;
           seasonalFactors = se.effects.map((e) => e * shrink);
           seasonFitted = t.map((ti) => seasonalFactors![((ti % m) + m) % m]);
-          seasonWhy = `A ${SEASON_WORD[granularity]} pattern is clear (${fmtP(p)}); it is used, shrunk by ${Math.round((1 - shrink) * 100)}% to allow for noise.`;
-          if (!seasonality) seasonWhy = `The ${SEASON_WORD[granularity]} pattern is too weak to use (${fmtP(p)}).`;
+          seasonWhy = `A ${SEASON_WORD[granularity]} pattern is clear, so we use it, toned down a little to allow for chance.`;
+          if (!seasonality) seasonWhy = `The ${SEASON_WORD[granularity]} pattern is too weak to use.`;
         } else if (p < 0.05) {
           // significant on its own, but the m − 1 extra factors don't pay for themselves in AICc at this n
-          seasonWhy = `The ${SEASON_WORD[granularity]} pattern is borderline (${fmtP(p)}), but too little history to estimate ${m - 1} separate factors, so it isn't used.`;
-        } else seasonWhy = `The ${SEASON_WORD[granularity]} pattern is too weak to use (${fmtP(p)}).`;
+          seasonWhy = `There may be a ${SEASON_WORD[granularity]} pattern, but there's too little history to measure each ${SEASON_UNIT[granularity]} separately, so we don't use it.`;
+        } else seasonWhy = `The ${SEASON_WORD[granularity]} pattern is too weak to use.`;
       }
     }
   }
@@ -775,7 +776,10 @@ export function analyzeSeries(ds: Dataset, timeColumn: string, valueColumn: stri
   else reason = `No clear trend in your ${span}, so we project around the average.`;
   if (trendWhy && want === "auto") reason += ` We chose this because ${trendWhy}.`;
   if (seasonWhy) reason += ` ${seasonWhy}`;
-  if (useAr) reason += ` ${word[0].toUpperCase() + word.slice(1)}s run in streaks (lag-1 correlation ${phi.toFixed(2)}), so the near future follows the latest ${word}.`;
+  if (useAr)
+    reason += phi > 0
+      ? ` Good and bad ${word}s come in streaks, so the next few ${word}s start from where the latest one left off.`
+      : ` A high ${word} tends to be followed by a low one, and the other way round, so we allow for that.`;
 
   return {
     trend: chosen.trend,

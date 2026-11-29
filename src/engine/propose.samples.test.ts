@@ -7,7 +7,7 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { parseText } from "../data/parse";
-import { prepare } from "../data/prepare";
+import { prepare, prepareForSpec } from "../data/prepare";
 import { profileDataset } from "../data/profile";
 import { interpretNotes } from "./hints";
 import { defaultPrep, defaultTimePrefs, migrateSpec } from "./migrate";
@@ -123,5 +123,45 @@ describe("audit regressions", () => {
     const p = propose(csv("monthly_financials.csv"), "m.csv", "Profit over the next 12 months above $400k?", "Each row is a month. Amounts are in USD. Revenue has grown steadily.");
     expect(p.spec.output).toMatchObject({ unit: "currency", currencySymbol: "$" });
     expect(p.notesUsed).toEqual(expect.arrayContaining(["Amounts are in dollars ($)."]));
+  });
+});
+
+describe("wave 4: plain assumptions and proposal-time checks", () => {
+  it.each(SAMPLES)("%s: the assumptions carry no statistics (p-values, lag-1, correlation numbers, MASE)", (file, question) => {
+    const p = propose(csv(file), file, question);
+    for (const a of p.spec.assumptions) expect(a).not.toMatch(/\bp\s*[=<>]|p-value|lag-1|correlation\s*-?\d|ρ|MASE|AIC|Brier/i);
+  });
+
+  it("monthly_financials: each series line is our own plain sentence, not the statistician's reason", () => {
+    const p = propose(csv("monthly_financials.csv"), "monthly_financials.csv", "Profit over the next 12 months above $400k?");
+    const lines = p.spec.assumptions.filter((a) => /^(revenue|expenses):/.test(a));
+    expect(lines.length).toBe(2);
+    for (const l of lines) expect(l).toMatch(/^(revenue|expenses): (up|down|no clear trend)/);
+    expect(lines.join(" ")).not.toMatch(/clear in your|lag-1|shrunk by/);
+    expect(p.spec.assumptions).toContain("revenue and expenses rise and fall together in your history once growth is taken out, so they're drawn linked.");
+    // the statistics stay in the fit details
+    expect(p.fits?.some((f) => f.series?.reason)).toBe(true);
+  });
+
+  it("KAT-2.1 at proposal time: with the spec-aware prep (prepUseOf) injected, C-03 says the dropped row is worth $27,750", () => {
+    const text = csv("sales_pipeline.csv").replace("Wayne Enterprises,Proposal,185000,0.15,", "Wayne Enterprises,Proposal,185000,,");
+    const raw = parseText(text, "sales_pipeline.csv");
+    const context: DataContext = { notes: "", hints: [], columns: [], prep: { ...defaultPrep(), missing: "drop-row" }, time: defaultTimePrefs(), asOf: AS_OF };
+    const { dataset, report } = prepare(raw, { prep: context.prep, hints: [] });
+    const profiles = profileDataset(dataset);
+    const q = "What's the chance the whole pipeline brings in more than $400,000?";
+    const specPrep = (spec: Parameters<typeof migrateSpec>[0]) => {
+      const r = prepareForSpec(raw, migrateSpec(spec));
+      return { dataset: r.dataset, report: r.report, profiles: profileDataset(r.dataset) };
+    };
+    const p = proposeModel(q, dataset, profiles, context, report, specPrep);
+    const c03 = p.checks?.find((f) => f.id === "C-03");
+    expect(c03?.message).toContain("row 6");
+    expect(c03?.message).toContain("worth about $27,750 to the result, on average");
+    // a re-prep that throws never blocks the proposal: the checks fall back to the Data step's report
+    const q2 = proposeModel(q, dataset, profiles, context, report, () => {
+      throw new Error("boom");
+    });
+    expect(q2.spec.template).toBe("weighted-pipeline");
   });
 });

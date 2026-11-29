@@ -756,8 +756,9 @@ function rowsEngine(m: CanonicalRowsModel, ds: Dataset, setup?: RowsSetup, rhoOv
     atRho: (rho) => rowsEngine(m, ds, S, rho),
   };
   if (latent && rhoOverride === undefined) {
-    const what = threePoint ? "tasks" : S.hasProbability ? "deals" : "rows";
-    engine.dependenceNote = `The ${what} move together (correlation ${rhoB.toFixed(2)}${grouped && rhoW > rhoB ? `, ${rhoW.toFixed(2)} within the same ${m.dependence.groupColumn}` : ""}), so credit for the result is shared between them and "${FACTOR_LABEL}".`;
+    // copy.md results.drivers.shared; the strengths (rhoB, rhoW) stay in the spec for "More details".
+    const what = threePoint ? "Tasks" : S.hasProbability ? "Deals" : "Items";
+    engine.dependenceNote = `${what}${grouped && rhoW > rhoB ? `, especially those with the same ${m.dependence.groupColumn},` : ""} move together, so they share credit for the result.`;
   }
   return engine;
 }
@@ -943,7 +944,7 @@ function setupVariables(spec: CanonicalSpec, m: CanonicalVariablesModel, ds: Dat
     }
     if (bootstrap.length === 0) throw new Error("No usable rows to resample for this model.");
     const pinned = inputs.filter((inp, k) => !useRow[k] && inp.column && !series[k]);
-    if (pinned.length) notes.push(`${pinned.map((i) => i.label || i.id).join(", ")} ${pinned.length === 1 ? "uses" : "use"} the shape you chose, so ${pinned.length === 1 ? "it is" : "they are"} drawn on ${pinned.length === 1 ? "its" : "their"} own rather than with whole past rows.`);
+    if (pinned.length) notes.push(`${pinned.map((i) => i.label || i.id).join(", ")} ${pinned.length === 1 ? "uses" : "use"} the shape you chose, so ${pinned.length === 1 ? "it varies" : "they vary"} on ${pinned.length === 1 ? "its" : "their"} own instead of replaying your past rows.`);
   }
 
   // ---- Gaussian copula members (§5.2) ----
@@ -967,7 +968,7 @@ function setupVariables(spec: CanonicalSpec, m: CanonicalVariablesModel, ds: Dat
       );
       for (const k of copulaIdx) if (series[k]) series[k]!.shared = false;
     } else copulaIdx = [];
-    if (copulaIdx.length === 0) notes.push("No pairs of inputs were given a correlation, so they are drawn independently.");
+    if (copulaIdx.length === 0) notes.push("No inputs were linked, so each one varies on its own.");
   }
   for (const k of copulaIdx) {
     const s = series[k];
@@ -1029,7 +1030,7 @@ function variablesEngine(spec: CanonicalSpec, m: CanonicalVariablesModel, ds: Da
   } else if (S.copulaSpearman) {
     const f = copulaFactor(S.copulaSpearman);
     L = f.L;
-    if (f.maxChange > 0.05) notes.push(`The correlations given were not mutually consistent, so the nearest consistent set was used (largest change ${f.maxChange.toFixed(2)}).`);
+    if (f.maxChange > 0.05) notes.push('The links between your inputs didn\'t fit together, so we adjusted them slightly. See "How inputs behave".');
   }
   const copPos = new Int32Array(nIn).fill(-1);
   copIdx.forEach((k, i) => (copPos[k] = i));
@@ -1070,7 +1071,7 @@ function variablesEngine(spec: CanonicalSpec, m: CanonicalVariablesModel, ds: Da
   const isLog = inputs.map((_, k) => series[k]?.fit.trend === "loglinear");
   let note = notes.length ? notes.join(" ") : undefined;
   const linked = nCop >= 2 || sharedIdx.length >= 2 || (bootstrap !== null && useRow.filter(Boolean).length >= 2);
-  if (linked && override === undefined) note = ["Inputs move together, so credit for the result is shared between them.", ...notes].join(" ");
+  if (linked && override === undefined) note = ["Your inputs move together, so they share credit for the result.", ...notes].join(" ");
 
   const engine: Engine = {
     labels,
@@ -1265,7 +1266,7 @@ function compoundEngine(spec: CanonicalSpec, m: CompoundModel, ds: Dataset, empi
   let method = m.dailyMethod;
   if (method !== "iid") {
     if (!D.column) {
-      notes.push("Daily demand has no column to replay, so days are drawn independently.");
+      notes.push("Daily demand has no column to replay, so each day varies on its own.");
       method = "iid";
     } else {
       const pts: { key: number; v: number; i: number }[] = [];
@@ -1284,7 +1285,7 @@ function compoundEngine(spec: CanonicalSpec, m: CompoundModel, ds: Dataset, empi
       pts.sort((a, b) => a.key - b.key || a.i - b.i);
       history = Float64Array.from(pts.map((p) => p.v));
       if (history.length < 2) {
-        notes.push("Too little demand history to replay, so days are drawn independently.");
+        notes.push("There's too little demand history to replay, so each day varies on its own.");
         method = "iid";
         history = null;
       }
@@ -1329,7 +1330,7 @@ function compoundEngine(spec: CanonicalSpec, m: CompoundModel, ds: Dataset, empi
   const roundD = D.round === true;
   const clips = new Map<string, [number, number]>();
   if (m.dependence && m.dependence.method !== "independent")
-    notes.push("Lead time and daily demand are drawn independently; linking them is not supported yet.");
+    notes.push("Lead time and daily demand vary independently of each other. We can't link them yet.");
 
   const drawFrom = (tp: TrialParams | null, d: Distribution, rng: Rng): number => {
     if (tp?.cumWeights && d.type === "empirical") {
@@ -1425,6 +1426,56 @@ function stressPoint(engine: Engine, rho: number, seed: number, target: Canonica
   return { rho, ...(p !== undefined ? { p } : {}), p5: s.p5, p95: s.p95, sd: s.sd };
 }
 
+/** Stress-band thresholds (copy.md §8.2, confirmed in robust-modeling.md §5.3a). */
+export const STRESS_VERDICT = {
+  /** P(target) between the two lines differs by at least this (absolute, 5 points). */
+  points: 0.05,
+  /** …or, for a rare event (both chances under 10% or both over 90%), at least 2 points and a doubling of the tail. */
+  rarePoints: 0.02,
+  rareRatio: 2,
+  /** P5–P95 widths differ by at least this factor (larger ÷ smaller ≥ 1.2). */
+  widthRatio: 1.2,
+} as const;
+
+export interface StressVerdict {
+  /** copy.md `stress.verdict.small` / `stress.verdict.large`. */
+  verdict: "small" | "large";
+  /** |P(target) strong − P(target) independent|, when there is a target. */
+  pointsApart?: number;
+  /** larger ÷ smaller P5–P95 width of the two lines (1 = identical). */
+  widthRatio: number;
+}
+
+/**
+ * Does "how much things move together" matter for this answer? "large" when the two stress lines' P(target) differ by
+ * ≥ 5 points (≥ 2 points and a doubled tail for rare events), or their 9-in-10 ranges differ in width by ≥ 20%.
+ * Both lines use the same random numbers (common random numbers), so the comparison is far less noisy than two
+ * independent 2,000-trial runs.
+ */
+export function stressVerdict(stress: { independent: StressPoint; strong: StressPoint }): StressVerdict {
+  const { independent: a, strong: b } = stress;
+  const wa = a.p95 - a.p5;
+  const wb = b.p95 - b.p5;
+  const lo = Math.min(wa, wb);
+  const hi = Math.max(wa, wb);
+  const widthRatio = hi <= 0 ? 1 : lo <= 0 ? Infinity : hi / lo;
+  let large = widthRatio >= STRESS_VERDICT.widthRatio;
+  let pointsApart: number | undefined;
+  if (a.p !== undefined && b.p !== undefined) {
+    pointsApart = Math.abs(b.p - a.p);
+    if (pointsApart >= STRESS_VERDICT.points) large = true;
+    const rareLow = a.p < 0.1 && b.p < 0.1;
+    const rareHigh = a.p > 0.9 && b.p > 0.9;
+    if ((rareLow || rareHigh) && pointsApart >= STRESS_VERDICT.rarePoints) {
+      const qa = rareLow ? a.p : 1 - a.p;
+      const qb = rareLow ? b.p : 1 - b.p;
+      const qlo = Math.min(qa, qb);
+      if (qlo <= 0 || Math.max(qa, qb) / qlo >= STRESS_VERDICT.rareRatio) large = true;
+    }
+  }
+  return { verdict: large ? "large" : "small", ...(pointsApart !== undefined ? { pointsApart } : {}), widthRatio };
+}
+
 export function simulate(spec: ModelSpec | CanonicalSpec, dataset: Dataset, onProgress?: ProgressFn, opts: SimulateOptions = {}): SimulationResult {
   const start = typeof performance !== "undefined" ? performance.now() : Date.now();
   const canon = migrateSpec(spec);
@@ -1493,10 +1544,13 @@ export function simulate(spec: ModelSpec | CanonicalSpec, dataset: Dataset, onPr
 
   let stress: SimulationResult["stress"];
   if (doStress) {
-    stress = {
+    // Common random numbers: both lines replay the same stream, so their difference is the effect of ρ, not noise.
+    const band = {
       independent: stressPoint(engine, V2_DEFAULTS.stressRho.independent, seed + 7919, target),
-      strong: stressPoint(engine, V2_DEFAULTS.stressRho.strong, seed + 104729, target),
+      strong: stressPoint(engine, V2_DEFAULTS.stressRho.strong, seed + 7919, target),
     };
+    // `verdict` rides along at runtime (the contract's `stress` type doesn't list it yet; UI: stressVerdict(stress)).
+    stress = Object.assign(band, { verdict: stressVerdict(band).verdict });
   }
 
   const clipped: Record<string, number> = { ...(engine.fixedClips ?? {}) };

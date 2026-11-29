@@ -269,8 +269,8 @@ export const DEFAULT_GRID: TuneGrid = {
   cap: [21, 28, 35, Infinity],
   lambdaTotal: [2, 3, 5, 8, 12],
   lambdaHfa: [10, 30, 100, 300, 1000],
-  ratingVarScale: [0.25, 0.5, 0.75, 1],
-  totalVarScale: [0.25, 0.5, 0.75, 1],
+  ratingVarScale: [0.25, 0.5, 0.75, 1, 1.5],
+  totalVarScale: [0.25, 0.5, 0.75, 1, 1.5],
 };
 
 /** Brier differences smaller than this on ~290 tuning games are noise: treat as ties, break by margin MAE. */
@@ -278,7 +278,7 @@ export const BRIER_TIE_BAND = 0.001;
 
 /**
  * Fixed starting point for tuning, independent of the committed defaults (so re-running the tuner is
- * reproducible): untuned fields come from DEFAULT_RATING_OPTIONS, variance scales start at 1 (pure posterior).
+ * reproducible): untuned fields come from DEFAULT_RATING_OPTIONS, κ starts at 1 (the exact Bayes-risk sandwich).
  */
 export const TUNING_BASE: RatingOptions = { ...DEFAULT_RATING_OPTIONS, ratingVarScale: 1, totalVarScale: 1 };
 

@@ -93,3 +93,17 @@ export function paramSpoken(p: ParameterDef, v: number): string {
   if (p.format === "multiplier") return `times ${v.toFixed(2)}`;
   return fmtParam(p, v);
 }
+
+const STAT_PAREN = /\s*\(([^()]*(?:correlation|MASE|\bp [≈<]|Brier)[^()]*)\)/g;
+
+/** Moves bracketed statistics ("(correlation 0.62)", "(p ≈ 0.04)", "(MASE 0.84 vs 0.80)") out of plain text, into a list for "More details". */
+export function splitStats(texts: string[]): { plain: string[]; details: string[] } {
+  const details: string[] = [];
+  const plain = texts.map((t) =>
+    t.replace(STAT_PAREN, (_m, inner: string) => {
+      details.push(inner.trim());
+      return "";
+    }),
+  );
+  return { plain, details };
+}

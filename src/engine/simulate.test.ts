@@ -17,7 +17,7 @@ import type {
   VariablesModel,
 } from "./types";
 import { SPEC_VERSION } from "./types";
-import { expectedRowsTotal, simulate, spearman, summarize, trialsNeeded, widenThreePoint } from "./simulate";
+import { expectedRowsTotal, simulate, spearman, STRESS_VERDICT, stressVerdict, summarize, trialsNeeded, widenThreePoint } from "./simulate";
 import { createRng } from "./rng";
 
 function spec(model: ModelDef, extra: Partial<ModelSpec> = {}): ModelSpec {
@@ -380,6 +380,32 @@ describe("simulate v2 — rows: factor dependence, bounds, bias, window (§5.3, 
     expect(simulate(v2("three-point-rollup", plain, { trials: 1000 }), pe, undefined, { stress: false }).stress).toBeUndefined();
   });
 
+  it("stress verdict (copy.md §8.2): project_estimates at ρ 0 vs 0.5 matters; the verdict rides on the result", () => {
+    const pe = sampleDataset("project_estimates.csv");
+    const r = simulate(
+      v2("three-point-rollup", { kind: "rows", labelColumn: "task", lowColumn: "optimistic_days", modeColumn: "most_likely_days", highColumn: "pessimistic_days", threePointShape: "pert", probabilityMultiplier: 1, boundsMeaning: "p5-p95", dependence: { method: "factor", strength: 0.3, source: "default" } }, { trials: 2_000, target: { value: 140, direction: "above" } }),
+      pe,
+    );
+    const v = stressVerdict(r.stress!);
+    expect(v.verdict).toBe("large"); // sd 2.2× apart (§5.3): width ratio far above 1.2
+    expect(v.widthRatio).toBeGreaterThan(1.5);
+    expect((r.stress as unknown as { verdict: string }).verdict).toBe("large");
+  });
+
+  it("stress verdict thresholds: 5 points, 20% width, rare events 2 points and a doubled tail", () => {
+    const pt = (p: number | undefined, p5: number, p95: number) => ({ rho: 0, ...(p !== undefined ? { p } : {}), p5, p95, sd: 1 });
+    expect(stressVerdict({ independent: pt(0.4, 100, 200), strong: pt(0.44, 95, 210) }).verdict).toBe("small"); // 4 pts, ×1.15
+    expect(stressVerdict({ independent: pt(0.4, 100, 200), strong: pt(0.45, 100, 200) }).verdict).toBe("large"); // 5 pts
+    expect(stressVerdict({ independent: pt(undefined, 100, 200), strong: pt(undefined, 90, 210) }).verdict).toBe("large"); // ×1.2
+    expect(stressVerdict({ independent: pt(undefined, 100, 200), strong: pt(undefined, 95, 210) }).verdict).toBe("small"); // ×1.15
+    expect(stressVerdict({ independent: pt(0.02, 100, 200), strong: pt(0.045, 100, 200) }).verdict).toBe("large"); // rare: 2.5 pts, ×2.25
+    expect(stressVerdict({ independent: pt(0.05, 100, 200), strong: pt(0.08, 100, 200) }).verdict).toBe("small"); // rare: 3 pts but ×1.6
+    expect(stressVerdict({ independent: pt(0.97, 100, 200), strong: pt(0.94, 100, 200) }).verdict).toBe("large"); // rare high side: tail 3% → 6%
+    expect(stressVerdict({ independent: pt(0.01, 100, 200), strong: pt(0.02, 100, 200) }).verdict).toBe("small"); // 1 pt: within noise
+    expect(STRESS_VERDICT.points).toBe(0.05);
+  });
+
+
   it("KAT-7.2: one task 3/5/9 read as P5/P95 → simulated P5 = 3 ± 0.05, P95 = 9 ± 0.1", () => {
     const r = simulate(
       v2("three-point-rollup", { kind: "rows", lowColumn: "l", modeColumn: "m", highColumn: "h", threePointShape: "pert", probabilityMultiplier: 1, boundsMeaning: "p5-p95" }, { trials: 100_000 }),
@@ -436,7 +462,8 @@ describe("simulate v2 — rows: factor dependence, bounds, bias, window (§5.3, 
     const grouped = simulate(v2("weighted-pipeline", { ...base, dependence: factor(0.1, { groupColumn: "g", withinGroup: 0.5 }) }), rows);
     expect(grouped.stats.sd).toBeGreaterThan(flat.stats.sd * 1.5);
     expect(Math.abs(grouped.stats.mean - 20)).toBeLessThan(4 * grouped.stats.se);
-    expect(grouped.dependenceNote).toMatch(/within the same g/);
+    expect(grouped.dependenceNote).toBe("Deals, especially those with the same g, move together, so they share credit for the result.");
+    expect(flat.dependenceNote).toBe("Deals move together, so they share credit for the result."); // results.drivers.shared: no raw ρ in primary copy
   });
 
   it("estimateBias multiplies every three-point draw", () => {

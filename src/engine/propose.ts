@@ -50,6 +50,8 @@ import { estimateDependence } from "./dependence";
 import { formatPeriod, hintEntry, resolveHints, resolveWindow, timeKey } from "./hints";
 import { defaultPrep, defaultTimePrefs, V2_DEFAULTS } from "./migrate";
 import { critique } from "./critic";
+// The one shared window test (also used by prepare); a pure leaf module with no data-layer dependencies.
+import { inWindow } from "../data/dates";
 
 export const DEFAULT_TRIALS = V2_DEFAULTS.trials;
 export const DEFAULT_SEED = 42;
@@ -361,17 +363,6 @@ function periodsUntil(last: string, end: string, g: Period): number {
   }
 }
 
-/** Is a date-like cell inside [start, end]? Compared at the coarser of the two precisions ("2026-12" ≤ "2026-12-31"). */
-function inWindow(cell: CellValue | undefined, w: { start?: string; end: string }): boolean {
-  const k = cell === undefined ? null : timeKey(cell);
-  if (!k) return false;
-  const le = (x: string, y: string) => {
-    const n = Math.min(x.length, y.length);
-    return x.slice(0, n) <= y.slice(0, n);
-  };
-  return le(k, w.end) && (w.start === undefined || le(w.start, k));
-}
-
 // ---------- Builders (shared with the Netlify function) ----------
 
 export class ProposalBuildError extends Error {}
@@ -382,7 +373,17 @@ export interface BuildOptions {
   context?: DataContext;
   /** The PrepReport of the prepared dataset (copied to the Proposal; the critic reads it). */
   prep?: PrepReport;
+  /** Spec-aware prep for the proposal's checks (see `SpecPrep`). Without it the checks read `prep`. */
+  specPrep?: SpecPrep;
 }
+
+/**
+ * The orchestrator's spec-aware prep: `prepareForSpec(raw, migrateSpec(spec))`, i.e. prepare with the spec's
+ * `use` (prepUseOf). It knows which columns a rows model requires, so a dropped row carries its expected-value impact
+ * and the proposal's C-03 can say what it's worth, exactly as the worker's assess step will. Injected because pure
+ * engine modules never call prepare. `profiles` (with the user's column settings) defaults to the proposal's.
+ */
+export type SpecPrep = (spec: ModelSpec) => { dataset: Dataset; report: PrepReport; profiles?: ColumnProfile[] };
 
 export interface BuiltProposal {
   spec: ModelSpec;
@@ -402,6 +403,7 @@ interface Build {
   profiles: ColumnProfile[];
   ctx: DataContext;
   prep: PrepReport;
+  specPrep?: SpecPrep;
   hints: HintEntry[];
   live: HintEntry[];
   used: Set<string>;
@@ -411,6 +413,8 @@ interface Build {
 }
 
 const PREP_HINTS = new Set<ContextHint["kind"]>(["exclude", "adjust", "outliers", "asOf"]);
+/** Prep hints that change the data the model learns from: a one-off taken off or left out is stated in `assumptions` (KAT-11). */
+const ONE_OFF_HINTS = new Set<ContextHint["kind"]>(["exclude", "adjust"]);
 
 function emptyPrep(ds: Dataset, profiles: ColumnProfile[]): PrepReport {
   return {
@@ -463,6 +467,7 @@ function makeBuild(choice: ProposalChoice | null, dataset: Dataset, profiles: Co
     profiles,
     ctx,
     prep: opts.prep ?? emptyPrep(dataset, profiles),
+    ...(opts.specPrep ? { specPrep: opts.specPrep } : {}),
     hints,
     live,
     used: new Set(),
@@ -700,6 +705,27 @@ function strengthOf(s: "low" | "medium" | "high" | number): number {
   return V2_DEFAULTS.correlationPresets[s];
 }
 
+/** The knob the rows-model dependence lines point to (spec.ts strengthKnob). */
+const STRENGTH_KNOB = '"How strongly they move together"';
+
+/**
+ * The plain assumption line for one projected series. The statistician's `sf.reason` carries p-values and the lag-1
+ * correlation; those stay in the fit details (FitReport.series), and the user reads this instead.
+ */
+function seriesLine(col: string, sf: SeriesFit): string {
+  const word = sf.granularity === "irregular" ? "period" : sf.granularity;
+  if (sf.n < 3) return `${col}: only ${plural(sf.n, word)} of history, too few to find a pattern, so we project around the average.`;
+  const parts: string[] = [];
+  if (sf.trend === "loglinear") parts.push(`${col}: ${sf.slopePerPeriod >= 0 ? "up" : "down"} about ${fmtNum(Math.abs(sf.slopePerPeriod) * 100)}% a ${word} in your history, and we carry that forward.`);
+  else if (sf.trend === "linear") parts.push(`${col}: ${sf.slopePerPeriod >= 0 ? "up" : "down"} about ${fmtNum(Math.abs(sf.slopePerPeriod))} a ${word} in your history, and we carry that forward.`);
+  else parts.push(`${col}: no clear trend in your ${plural(sf.n, word)}, so we project around the average.`);
+  const cycle = word === "day" ? "week" : "year";
+  if (sf.seasonality) parts.push(`Some ${word}s of the ${cycle} run higher than others, and we repeat that pattern (toned down a little in case some of it is chance).`);
+  else if (sf.seasonalP !== undefined) parts.push(`We don't repeat a ${cycle}ly pattern: it isn't clear enough in your history.`);
+  if (sf.ar1 !== undefined) parts.push(`${cap(word)}s run in streaks, so the next few ${word}s follow the latest one.`);
+  return parts.join(" ");
+}
+
 function linkWord(rho: number): string {
   return rho <= 0 ? "not at all" : rho <= 0.2 ? "a little" : rho <= 0.4 ? "moderately" : "strongly";
 }
@@ -760,10 +786,10 @@ function buildRows(b: Build, choice: ProposalChoice, assumptions: string[], fits
   const def = V2_DEFAULTS.correlation[choice.template] ?? V2_DEFAULTS.correlationPresets.low;
   let dependence: Dependence = { method: "factor", strength: def, source: "default" };
   let depLine = threePoint
-    ? `${cap(nouns)} tend to run over together a little (correlation ${def}): a bad week for one often hits others. Set this to 0 to treat every ${noun} as independent.`
+    ? `${cap(nouns)} tend to run over together a little: a bad week for one often hits others. Set ${STRENGTH_KNOB} to 0 to treat every ${noun} as independent.`
     : choice.template === "weighted-pipeline"
-      ? `${cap(nouns)} tend to win or lose together a little (correlation ${def}). Set this to 0 to treat every ${noun} as independent.`
-      : `Amounts tend to move together a little (correlation ${def}), for example with prices. Set this to 0 to treat every ${noun} as independent.`;
+      ? `${cap(nouns)} tend to win or lose together a little: a good or bad quarter touches many at once. Set ${STRENGTH_KNOB} to 0 to treat every ${noun} as independent.`
+      : `Amounts tend to move together a little, for example with prices. Set ${STRENGTH_KNOB} to 0 to treat every ${noun} as independent.`;
   const indep = hintsOf(b, "independent").find((h) => !h.columns?.length);
   const corr = hintsOf(b, "correlate").find((h) => !h.columns?.length);
   const claudeDep = choice.dependence;
@@ -772,8 +798,8 @@ function buildRows(b: Build, choice: ProposalChoice, assumptions: string[], fits
     const s = claudeDep.strength !== null ? strengthOf(claudeDep.strength) : def;
     dependence = { method: "factor", strength: group ? Math.min(s, def) : s, ...(group ? { groupColumn: group.name, withinGroup: Math.max(s, def) } : {}), source: "default" };
     depLine = group
-      ? `${cap(nouns)} in the same ${group.name} move together ${linkWord(Math.max(s, def))} (correlation ${Math.max(s, def)}); all ${nouns} a little (${Math.min(s, def)}).`
-      : `${cap(nouns)} move together ${linkWord(s)} (correlation ${s}).`;
+      ? `${cap(nouns)} in the same ${group.name} move together ${linkWord(Math.max(s, def))}, and all ${nouns} ${linkWord(Math.min(s, def))}.`
+      : `${cap(nouns)} move together ${linkWord(s)}.`;
   } else if (indep) {
     use(b, indep, true);
     dependence = { method: "factor", strength: 0, source: "hint" };
@@ -785,8 +811,8 @@ function buildRows(b: Build, choice: ProposalChoice, assumptions: string[], fits
       ? { method: "factor", strength: Math.min(def, s), groupColumn: corr.group, withinGroup: Math.max(def, s), source: "hint" }
       : { method: "factor", strength: s, source: "hint" };
     depLine = corr.group
-      ? `${corr.text.replace(/\.$/, "")} (correlation ${Math.max(def, s)} within a ${corr.group}; ${Math.min(def, s)} across all ${nouns}).`
-      : `${cap(nouns)} move together ${linkWord(s)} (correlation ${s}), as your notes say.`;
+      ? `${corr.text.replace(/\.$/, "")}: ${linkWord(Math.max(def, s))} within a ${corr.group}, ${linkWord(Math.min(def, s))} across all ${nouns}.`
+      : `${cap(nouns)} move together ${linkWord(s)}, as your notes say.`;
   }
 
   const model: RowsModel = {
@@ -883,7 +909,7 @@ function buildRows(b: Build, choice: ProposalChoice, assumptions: string[], fits
     });
   }
   if (probability) {
-    assumptions.push(`${probability.name} is taken as recorded; use the probability adjustment if it feels optimistic.`);
+    assumptions.push(`${probability.name} is taken as recorded; use "Win-chance adjustment" if it feels optimistic.`);
     fits.push({
       id: "probability",
       label: probability.name,
@@ -952,7 +978,7 @@ function buildVariables(b: Build, choice: ProposalChoice, assumptions: string[],
         seriesFits.set(f.input.id, sf);
         f.fit.series = seriesSummary(sf);
         const forced = trend === "none" ? (prefs.trend === "none" ? "you turned growth off" : "your notes say there's none") : undefined;
-        f.line = forced ? `${f.p.name}: growth over time is left out because ${forced}.` : `${f.p.name}: ${sf.reason}`;
+        f.line = forced ? `${f.p.name}: growth over time is left out because ${forced}.` : seriesLine(f.p.name, sf);
       } catch {
         /* the series can't be analysed (too short, unparseable dates): simulate refits or falls back */
       }
@@ -981,7 +1007,7 @@ function buildVariables(b: Build, choice: ProposalChoice, assumptions: string[],
     if (choice.dependence?.strength !== null && choice.dependence?.strength !== undefined) {
       const s = strengthOf(choice.dependence.strength);
       dependence = s > 0 ? { method: "copula", strength: s, source: "default" } : { method: "independent", source: "default" };
-      assumptions.push(s > 0 ? `${nameList} move together ${linkWord(s)} (correlation ${s}).` : `${nameList} are drawn without a link between them.`);
+      assumptions.push(s > 0 ? `${nameList} move together ${linkWord(s)}.` : `${nameList} are drawn without a link between them.`);
     } else if (indep) {
       use(b, indep, true);
       dependence = { method: "independent", source: "hint" };
@@ -990,7 +1016,7 @@ function buildVariables(b: Build, choice: ProposalChoice, assumptions: string[],
       use(b, corr, true);
       const s = strengthOf(corr.strength);
       dependence = { method: "copula", strength: s, source: "hint" };
-      assumptions.push(`${nameList} move together ${linkWord(s)} (correlation ${s}), as your notes say.`);
+      assumptions.push(`${nameList} move together ${linkWord(s)}, as your notes say.`);
     } else {
       const sfs = colInputs.map((f) => seriesFits.get(f.input.id));
       const aligned = sfs.every((s) => s) && sfs.every((s) => s!.residuals.length === sfs[0]!.residuals.length);
@@ -1005,7 +1031,11 @@ function buildVariables(b: Build, choice: ProposalChoice, assumptions: string[],
           matrix: { ids: colInputs.map((f) => f.input.id), spearman: est.spearman.map((r) => r.map((v) => Math.round(v * 1000) / 1000)) },
           source: "data",
         };
-        assumptions.push(`${top.a} and ${top.b} move together in your history${after} (correlation ${top.rho.toFixed(2)}), so they're drawn linked.`);
+        assumptions.push(
+          top.rho >= 0
+            ? `${top.a} and ${top.b} rise and fall together in your history${after}, so they're drawn linked.`
+            : `When ${top.a} is high, ${top.b} tends to be low in your history${after}, so they're drawn linked.`,
+        );
       } else if (enough) {
         dependence = { method: "independent", source: "data" };
         assumptions.push(`${nameList} barely move together in your history${after}, so we don't link them.`);
@@ -1020,7 +1050,7 @@ function buildVariables(b: Build, choice: ProposalChoice, assumptions: string[],
     if (st.hint) use(b, st.hint);
     if (choice.aggregate === null || choice.aggregate === undefined || st.hint || choice.aggregateKind) aggregate = st.stock ? "last" : "sum";
     if (horizon > 1 && !why)
-      assumptions.push(aggregate === "last" ? `This is a level, so we report its value at the end of the ${plural(horizon, g)}, not a total.` : `Each simulated future adds up ${plural(horizon, g)}.`);
+      assumptions.push(aggregate === "last" ? `This is a running balance, like cash or stock on hand, so we report its value at the end of the ${plural(horizon, g)}, not a total.` : `Each simulated future adds up ${plural(horizon, g)}.`);
   }
   if (why) assumptions.push(why);
 
@@ -1106,9 +1136,9 @@ function buildCompound(b: Build, choice: ProposalChoice, assumptions: string[], 
   assumptions.push(d.line, l.line);
   assumptions.push(
     dm.method === "block"
-      ? `Daily ${dp.name} runs in streaks (day-to-day correlation ${dm.r1.toFixed(2)}), so we replay runs of real days rather than drawing each day on its own.`
+      ? `Daily ${dp.name} runs in streaks (busy days tend to follow busy days), so we replay runs of real days rather than drawing each day on its own.`
       : dm.method === "ar1"
-        ? `Daily ${dp.name} runs in streaks (day-to-day correlation ${dm.r1.toFixed(2)}) and lead times are long, so we follow a fitted day-to-day pattern.`
+        ? `Daily ${dp.name} runs in streaks (busy days tend to follow busy days) and lead times are long, so we follow a day-to-day pattern learned from your history.`
         : `Each day's ${dp.name} is drawn on its own: your history shows no streaks of busy or quiet days.`,
   );
   return {
@@ -1344,7 +1374,7 @@ function buildWith(b: Build, choice: ProposalChoice): BuiltProposal {
       if (!b.used.has(h.id) && !b.skipped.has(h.id)) skip(b, h, "This doesn't change this kind of model.");
     }
     for (const h of b.live)
-      if (b.used.has(h.id) && !b.explained.has(h.id) && h.source !== "data" && !assumptions.includes(h.text) && !PREP_HINTS.has(h.kind)) assumptions.push(h.text);
+      if (b.used.has(h.id) && !b.explained.has(h.id) && h.source !== "data" && !assumptions.includes(h.text) && (!PREP_HINTS.has(h.kind) || ONE_OFF_HINTS.has(h.kind))) assumptions.push(h.text);
     assumptions.push(...prepAssumptions(b.prep, modelColumnsOf(model)));
   }
   const hints = b.hints.map((h) => (b.skipped.has(h.id) && !b.used.has(h.id) ? { ...h, applied: false, note: b.skipped.get(h.id)! } : h));
@@ -1374,8 +1404,21 @@ function buildWith(b: Build, choice: ProposalChoice): BuiltProposal {
     ...(prep ? { prep, context: { asOf: /^\d{4}-\d{2}-\d{2}/.test(b.asOf) ? b.asOf.slice(0, 10) : today(), hints: applied }, autoTrials: V2_DEFAULTS.autoTrials } : {}),
   };
   spec.parameters = defaultParameters(spec);
-  const checks = v1 ? [] : critique({ spec, dataset, profiles, prep: b.prep, fits, question: b.question });
+  const checks = v1 ? [] : critique({ spec, ...critiqueData(b, spec), fits, question: b.question });
   return { spec, fits, hints, notesUsed, prep: b.prep, checks };
+}
+
+/** What the proposal's critique reads: the spec-aware prep when the orchestrator gave one, else the Data step's. */
+function critiqueData(b: Build, spec: ModelSpec): { dataset: Dataset; profiles: ColumnProfile[]; prep: PrepReport } {
+  if (b.specPrep) {
+    try {
+      const r = b.specPrep(spec);
+      return { dataset: r.dataset, profiles: r.profiles ?? b.profiles, prep: r.report };
+    } catch {
+      /* a failed re-prep never blocks a proposal: fall back to the Data step's report */
+    }
+  }
+  return { dataset: b.dataset, profiles: b.profiles, prep: b.prep };
 }
 
 /** Turn a choice (heuristic or Claude) into a full proposal: spec + fits + hints + checks. Throws ProposalBuildError. */
@@ -1719,8 +1762,8 @@ function heuristicChoice(b: Build): ProposalChoice {
  * with the user's column settings applied, `prep` its PrepReport. `validation` is filled later by the worker's
  * assess step (and `checks`/grade refreshed then and after each run).
  */
-export function proposeModel(question: string, dataset: Dataset, profiles: ColumnProfile[], context?: DataContext, prep?: PrepReport): Proposal {
-  const b = makeBuild(null, dataset, profiles, { question, ...(context ? { context } : {}), ...(prep ? { prep } : {}) });
+export function proposeModel(question: string, dataset: Dataset, profiles: ColumnProfile[], context?: DataContext, prep?: PrepReport, specPrep?: SpecPrep): Proposal {
+  const b = makeBuild(null, dataset, profiles, { question, ...(context ? { context } : {}), ...(prep ? { prep } : {}), ...(specPrep ? { specPrep } : {}) });
   const choice = heuristicChoice(b);
   const built = buildWith(b, choice);
   return {

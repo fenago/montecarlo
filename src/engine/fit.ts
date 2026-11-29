@@ -180,7 +180,7 @@ const FAMILY_WORDS: Record<ParamFamily | "studentT" | "empirical", string> = {
   pert: "PERT curve",
   triangular: "triangular shape",
   uniform: "flat (uniform) range",
-  studentT: "Student-t range",
+  studentT: "bell curve with wider tails",
   empirical: "replay of your history",
 };
 
@@ -362,7 +362,7 @@ function fitFamily(family: ParamFamily, s: Sample, nonNegative: boolean, bounds?
         aicc: aiccOf(loglik, 2, n),
         F: (x) => normCdf((x - s.mean) / s.sd),
         eligible,
-        why: eligible ? undefined : `a normal curve would put ${(pNeg * 100).toFixed(0)}% of draws below zero`,
+        why: eligible ? undefined : `a bell curve would put ${(pNeg * 100).toFixed(0)}% of simulated values below zero`,
       };
     }
     case "lognormal": {
@@ -517,9 +517,6 @@ function histogramOf(s: Sample, discrete: boolean): { edges: number[]; counts: n
   return { edges, counts };
 }
 
-function f1(x: number): string {
-  return (Math.round(x * 10) / 10).toFixed(1);
-}
 
 /** Student-t predictive for small n (§3.5): x = x̄ + s√(1 + 1/n)·T_{n−1}, on ln x when that reduces |skew|. */
 function studentTPredictive(s: Sample, nonNegative: boolean, bounds?: Truncate): { dist: DistributionV2; logScale: boolean } {
@@ -643,8 +640,8 @@ export function fitInput(values: number[], opts: FitOptions): FitReport {
       dist,
       chosenBecause:
         family === "studentT"
-          ? `You chose a Student-t range for ${name}.`
-          : `Only ${s.n} values in ${name}, so we used a Student-t range around their average${logScale ? " (on a log scale, because the values are positive and skewed)" : ""}. It is wider than a plain curve to allow for how little we know.`,
+          ? `You chose a bell curve with wider tails for ${name}.`
+          : `Only ${s.n} values in ${name}, so we used a bell curve with wider tails around their average${logScale ? " (allowing for a few large values, because they are positive and skewed)" : ""}. It is wider than a plain curve to allow for how little we know.`,
       gof: { verdict: "untested" },
       paramUncertainty: true,
       ...(discrete ? { round: true } : {}),
@@ -685,7 +682,7 @@ export function fitInput(values: number[], opts: FitOptions): FitReport {
       const d = empiricalDist(!discrete);
       if (d) return empiricalReport(d, `No standard curve can describe ${name}, so we replay your history.`, { verdict: "untested" }, [], aicc);
       const { dist } = studentTPredictive(s, nonNegative, opts.bounds);
-      return { ...base, source: "data", dist, chosenBecause: `No standard curve can describe ${name}, so we used a Student-t range around the average.`, gof: { verdict: "untested" }, paramUncertainty: true, ...(discrete ? { round: true } : {}), alternatives: [], ...(histogram ? { histogram } : {}), warnings };
+      return { ...base, source: "data", dist, chosenBecause: `No standard curve can describe ${name}, so we used a bell curve with wider tails around the average.`, gof: { verdict: "untested" }, paramUncertainty: true, ...(discrete ? { round: true } : {}), alternatives: [], ...(histogram ? { histogram } : {}), warnings };
     }
     const best = Math.min(...eligible.map((c) => c.aicc));
     chosen = ORDER.map((f) => eligible.find((c) => c.family === f)).find((c) => c && c.aicc - best <= 2)!;
@@ -696,16 +693,16 @@ export function fitInput(values: number[], opts: FitOptions): FitReport {
       if (g && g.aicc < chosen.aicc) chosen = g;
     }
     const others = eligible.filter((c) => c !== chosen).sort((a, b) => a.aicc - b.aicc).slice(0, 2);
-    const cmp = [chosen, ...others].map((c) => `${c.family} ${f1(c.aicc)}`).join(", ");
     const shapeWord =
       chosen.family === "lognormal" || chosen.family === "gamma"
         ? `${name} is never negative and right-skewed, so a ${FAMILY_WORDS[chosen.family]} fits best`
         : `A ${FAMILY_WORDS[chosen.family]} describes ${name} best`;
-    because = `${shapeWord} (AICc: ${cmp}; lower is better${
-      chosen.aicc > best ? "; it is within 2 of the lowest, so we prefer the simpler, more familiar shape" : ""
-    }).`;
+    // The AICc scores stay in `aicc` / `alternatives[].deltaAicc` for "More details"; the reason is plain words.
+    because = `${shapeWord} of the ${eligible.length} shape${eligible.length === 1 ? "" : "s"} we tried.${
+      chosen.aicc > best && others.length ? " Another shape scored about the same, so we use the simpler, more familiar one." : ""
+    }`;
     const excluded = cands.filter((c) => !c.eligible && c.why);
-    for (const c of excluded) because += ` We ruled out a ${c.family} curve because ${c.why}.`;
+    for (const c of excluded) because += ` We ruled out a ${FAMILY_WORDS[c.family]} because ${c.why}.`;
   }
 
   const gof = s.n >= 8 ? goodnessOfFit(chosen, s, nonNegative, opts.bounds, seed) : ({ verdict: "untested" } as FitReport["gof"]);
@@ -743,8 +740,8 @@ export function fitInput(values: number[], opts: FitOptions): FitReport {
   }
   if (gof.verdict === "poor") warnings.push(`The ${FAMILY_WORDS[chosen.family]} is a poor match for ${name}${s.n < 30 ? `; with only ${s.n} values we kept it` : ""}.`);
   if (chosen.family === "normal" && chosen.dist.type === "normal" && chosen.dist.truncate?.lower === 0)
-    because += " Draws below zero are not allowed (the curve is cut at zero and rescaled).";
-  if (discrete) because += " Draws are rounded to whole numbers.";
+    because += " Values below zero are not allowed: the curve stops at zero.";
+  if (discrete) because += " Simulated values are rounded to whole numbers.";
   const zeros = s.xs.filter((x) => x === 0).length;
   if (zeros / s.n > 0.05) warnings.push(`${Math.round((zeros / s.n) * 100)}% of ${name} are zero; a curve that allows "nothing happens" separately may fit better.`);
 

@@ -213,7 +213,7 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
         <p className="headline__sub">{sub}</p>
         {ci && !mt && (
           <p className="headline__sub" data-testid="probability-ci">
-            Allowing for the randomness in {fullNumber(result.trials, 0)} futures, the chance is between {pctText(ci[0])} and {pctText(ci[1])}.
+            Likely between {pctText(ci[0])} and {pctText(ci[1])}. Another run could land anywhere in this range. More simulated futures make it tighter.
           </p>
         )}
         {outside && <p className="headline__sub">Your target is outside every simulated future, so treat this as "very unlikely" (or "almost certain"), not impossible.</p>}
@@ -342,23 +342,23 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
 
       {sm && (
         <section className="card card--glass stack stack--sm" aria-labelledby={`${headingId}-service`}>
-          <h3 className="card__title" id={`${headingId}-service`}>Stock levels</h3>
+          <h3 className="card__title" id={`${headingId}-service`}>Planning your stock</h3>
           <dl className="metrics" data-testid="service-metrics">
             <MetricTile label="Stockout risk" value={fmtProbability(1 - sm.cycleServiceLevel)} help="The share of reorder cycles in which demand during the lead time is more than the stock you hold." />
-            <MetricTile label="Expected shortfall" value={fmtValue(sm.expectedShort, unit)} help="On average, how many units you fall short by per reorder cycle (zero when you don't run out)." />
+            <MetricTile label="Units short, on average" value={fmtValue(sm.expectedShort, unit)} help="Averaged over every simulated future, including the many with no stockout. When you do run out, the gap is bigger." />
             <MetricTile
               label={`Reorder point (${Math.round(sm.serviceTarget * 100)}%)`}
               value={fmtValue(sm.reorderPoint, unit)}
               sub={`${fmtValue(sm.reorderPointCI[0], unit)} to ${fmtValue(sm.reorderPointCI[1], unit)}`}
-              help={`Stock to hold when you reorder so you cover the lead time in ${Math.round(sm.serviceTarget * 100)} of 100 cycles.`}
+              help="The stock level that covers demand while you wait, as often as your service target. Change the target under Assumptions."
             />
-            <MetricTile label="Safety stock" value={fmtValue(sm.safetyStock, unit)} help={`Reorder point minus the average demand over the lead time. A bell-curve rule of thumb gives ${fmtValue(sm.safetyStockNormal, unit)}.`} />
-            {sm.fillRate !== undefined && <MetricTile label="Fill rate" value={fmtProbability(sm.fillRate)} help="The share of demand you can serve from stock." />}
+            <MetricTile label="Safety stock" value={fmtValue(sm.safetyStock, unit)} help={`Units above average lead-time demand. The textbook formula (z × spread) suggests ${fmtValue(sm.safetyStockNormal, unit)}. Ours comes from your actual demand, so it can differ.`} />
+            {sm.fillRate !== undefined && <MetricTile label="Demand met from stock" value={fmtProbability(sm.fillRate)} help="The share of demand you can serve from stock." />}
           </dl>
         </section>
       )}
 
-      {result.stress && !mt && <StressBand stress={result.stress} base={{ p: prob, p5: st.p5, p95: st.p95 }} target={target ? targetText : undefined} direction={target?.direction} fmt={out} note={result.dependenceNote} headingId={`${headingId}-stress`} />}
+      {result.stress && !mt && <StressBand stress={result.stress} base={{ p: prob, p5: st.p5, p95: st.p95 }} fmt={out} headingId={`${headingId}-stress`} />}
 
       {(checks.length > 0 || dismissed.length > 0) && onApplyCheck && onDismissCheck && onRestoreCheck && (
         <ChecksList
@@ -404,6 +404,7 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
                   : "More futures would make the numbers steadier."}
             </p>
           )}
+          {result.dependenceNote && <p>{result.dependenceNote}</p>}
           <p>Ran in {(result.durationMs / 1000).toFixed(2)} s</p>
         </div>
       </details>
@@ -414,33 +415,32 @@ export function Results({ result, spec, dataset, question, stale, onRerun, onCop
 interface StressProps {
   stress: NonNullable<SimulationResult["stress"]>;
   base: { p?: number; p5: number; p95: number };
-  target?: string;
-  direction?: "above" | "below";
   fmt: (v: number) => string;
-  note?: string;
   headingId: string;
 }
 
 /** The answer when inputs are independent, as modelled, and strongly linked: how much "moving together" matters. */
-function StressBand({ stress, base, target, direction, fmt, note, headingId }: StressProps) {
+function StressBand({ stress, base, fmt, headingId }: StressProps) {
   const rows: { label: string; pt: Pick<StressPoint, "p" | "p5" | "p95"> }[] = [
-    { label: "If inputs were independent", pt: stress.independent },
+    { label: "Fully independent", pt: stress.independent },
     { label: "As modelled", pt: base },
-    { label: "If inputs were strongly linked", pt: stress.strong },
+    { label: "Strongly linked", pt: stress.strong },
   ];
   const hasP = rows.every((r) => r.pt.p !== undefined);
   const lo = Math.min(...rows.map((r) => r.pt.p ?? 0));
   const hi = Math.max(...rows.map((r) => r.pt.p ?? 0));
-  const spread = hasP && hi - lo >= 0.05;
+  const width = (r: { p5: number; p95: number }) => r.p95 - r.p5;
+  const wMin = Math.min(...rows.map((r) => width(r.pt)));
+  const wMax = Math.max(...rows.map((r) => width(r.pt)));
+  const large = (hasP && hi - lo >= 0.05) || (wMin > 0 && wMax / wMin - 1 >= 0.2) || (wMin === 0 && wMax > 0);
   return (
     <section className="card card--glass stack stack--sm" aria-labelledby={headingId} data-testid="stress-band">
-      <h3 className="card__title" id={headingId}>Does "moving together" matter?</h3>
+      <h3 className="card__title" id={headingId}>If things move together more, or less</h3>
       <p className="card__text">
-        {hasP && target
-          ? `The chance of ${direction === "below" ? `${target} or less` : `more than ${target}`} ranges from ${pctText(lo)} to ${pctText(hi)} across these three assumptions${spread ? ". Treat the answer as a range, not a single number." : ". It barely changes, so the answer doesn't depend much on this assumption."}`
-          : "How wide the range of outcomes is depends on whether your inputs rise and fall together. Here is the same model under three assumptions."}
+        We assumed your inputs move together a little. Here's your answer if that's wrong.{" "}
+        {large ? 'Your answer changes a lot, so it\'s worth setting how much they move together under "How inputs behave".' : "Your answer barely changes, so this assumption doesn't matter much."}
       </p>
-      <div className="table-wrap" role="region" aria-label="Same model under three assumptions about inputs moving together" tabIndex={0}>
+      <div className="table-wrap" role="region" aria-label="Your answer if inputs move together less or more" tabIndex={0}>
         <table className="table">
           <thead>
             <tr>
@@ -462,7 +462,7 @@ function StressBand({ stress, base, target, direction, fmt, note, headingId }: S
           </tbody>
         </table>
       </div>
-      {note && <p className="text-secondary">{note}</p>}
+      <p className="text-secondary">Each of the two outer lines is a quick extra run with fewer simulated futures, so it's a little less precise than the main answer.</p>
     </section>
   );
 }

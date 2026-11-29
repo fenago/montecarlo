@@ -39,6 +39,12 @@ describe("parseCfbQuestion", () => {
     expect(parseCfbQuestion("Will Georgia lose by fewer than 7?")).toEqual({ market: "margin", spreadTarget: -7, spreadDirection: "above" });
     expect(parseCfbQuestion("Will Georgia lose by under 3?")).toEqual({ market: "margin", spreadTarget: -3, spreadDirection: "above" });
     expect(parseCfbQuestion("Will Georgia lose by more than 7?")).toEqual({ market: "margin", spreadTarget: -7, spreadDirection: "below" });
+    // "at least N" / "N or more" is ≥ N: margins are whole numbers, so > N − 0.5
+    expect(parseCfbQuestion("Will Georgia beat Alabama by at least 10?")).toEqual({ market: "margin", spreadTarget: 9.5, spreadDirection: "above", atLeast: 10 });
+    expect(parseCfbQuestion("Will Georgia win by 7 or more?")).toEqual({ market: "margin", spreadTarget: 6.5, spreadDirection: "above", atLeast: 7 });
+    expect(parseCfbQuestion("Will Georgia win by at least 6.5?")).toEqual({ market: "margin", spreadTarget: 6.5, spreadDirection: "above", atLeast: 6.5 });
+    expect(parseCfbQuestion("Will Georgia lose by at least 3?")).toEqual({ market: "margin", spreadTarget: -2.5, spreadDirection: "below", atLeast: 3 });
+    expect(parseCfbQuestion("Will Georgia lose by 14 or more?")).toEqual({ market: "margin", spreadTarget: -13.5, spreadDirection: "below", atLeast: 14 });
     expect(parseCfbQuestion("Will Georgia lose to Alabama?")).toEqual({ market: "margin", spreadTarget: 0, spreadDirection: "below" });
     expect(parseCfbQuestion("Will they score fewer than 45 total points?")).toMatchObject({ market: "total", totalLine: 45, totalDirection: "below" });
     expect(parseCfbQuestion("Will the total be less than 50 points?")).toMatchObject({ market: "total", totalLine: 50, totalDirection: "below" });
@@ -107,6 +113,16 @@ describe("proposeModel with a CFB season fit", () => {
     expect(s.model.inputs[1].dist).toEqual({ type: "constant", value: Math.round(fit.hfa * 100) / 100 });
     const plus = proposeModel("Georgia +3.5 vs Alabama", dataset, profiles).spec;
     expect(plus.target?.value).toBe(-3.5);
+  });
+
+  it("'by at least 10' is simulated as ≥ 10 (margin > 9.5) and labelled as asked", () => {
+    const { dataset } = matchup(1);
+    const profiles = profileDataset(dataset);
+    const s = proposeModel("Will Georgia beat Alabama by at least 10?", dataset, profiles).spec;
+    expect(s.target).toEqual({ value: 9.5, direction: "above", label: "Win by at least 10" });
+    expect(s.assumptions.join(" ")).not.toMatch(/push/);
+    const lose = proposeModel("Will Georgia lose by 7 or more?", dataset, profiles).spec;
+    expect(lose.target).toEqual({ value: -6.5, direction: "below", label: "Lose by at least 7" });
   });
 
   it("'lose by more than 7' simulates P(margin < −7) and matches the closed form", () => {

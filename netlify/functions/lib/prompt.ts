@@ -42,7 +42,7 @@ Choose ONE model template and fill in the choice object. The app turns your choi
 ## Writing
 - title: short, "<Template name> — <plain-English gist>", e.g. "Weighted pipeline — each deal closes or it doesn't".
 - explanation: at most 60 words, plain English, second person, no jargon (no "stochastic", "distribution", "PDF", "σ", "copula"). Name the columns you use. Mirror this tone: "In every trial, each of your 9 deals closing by Dec 31 wins with its own win_probability. A winning deal brings in its amount, give or take 10%, and deals tend to win or lose together a little. We add up the winners and repeat 10,000 times to show the full range of outcomes."
-- assumptions: 0–3 short plain sentences about things only you know (e.g. how you read the question). The app adds its own lines for the fits, correlation, window, bounds and defaults, so don't repeat those, and don't claim inputs are independent or follow a bell curve.
+- assumptions: 0–3 short plain sentences about things only you know (e.g. how you read the question). The app adds its own lines for the fits, correlation, window, bounds and defaults, so don't repeat those, and don't claim inputs are independent or follow a bell curve. Write for someone who isn't a statistician: no p-values, correlation numbers or test names (say "revenue and expenses rise and fall together", not "correlation 0.85").
 - confidence: "high" when the data clearly fits the template, "medium" when you had to guess, "low" for the fallback.
 - alternatives: 0–3 other templates worth trying, each one sentence in plain words.`;
 

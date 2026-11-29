@@ -73,13 +73,29 @@ describe("fitRatings — synthetic league recovery", () => {
     expect(fit.fitThrough).toBe(new Date(cut).toISOString());
   });
 
-  it("with no games, ratings are the prior (0), HFA the prior and σ the prior", () => {
+  it("with no games, ratings are the prior (FBS 0, FCS −25), HFA the prior and σ the prior", () => {
+    const o = DEFAULT_RATING_OPTIONS;
     const fit = fitRatings([], { fbsTeamIds: ["1", "2"] });
-    expect(fit.teams.every((t) => Math.abs(t.rating) < 1e-9)).toBe(true);
-    expect(fit.hfa).toBeCloseTo(DEFAULT_RATING_OPTIONS.hfaPrior, 6);
-    expect(fit.sigmaMargin).toBeCloseTo(DEFAULT_RATING_OPTIONS.sigmaMarginPrior, 6);
+    const fbs = fit.teams.filter((t) => t.teamId !== "FCS");
+    expect(fbs.every((t) => Math.abs(t.rating) < 1e-9)).toBe(true);
+    expect(fit.teams.find((t) => t.teamId === "FCS")!.rating).toBeCloseTo(o.fcsPrior, 9);
+    expect(fit.hfa).toBeCloseTo(o.hfaPrior, 6);
+    expect(fit.sigmaMargin).toBeCloseTo(o.sigmaMarginPrior, 6);
+    // Sandwich with no data = the full prior variance σ²Λ⁻¹ (κ never scales it): Var(r1 − r2) = σ²(1/λ + 1/λ)
     const ctx = pairContext(fit, "1", "2");
-    expect(ctx.varEdge[1]).toBeGreaterThan(50); // early-season uncertainty is large
+    expect(ctx.varEdge[1]).toBeCloseTo(o.sigmaMarginPrior ** 2 * (2 / o.lambda), 6);
+    expect(ctx.varEdge[2]).toBeCloseTo(o.sigmaMarginPrior ** 2 * (2 / o.lambda + 1 / o.lambdaHfa), 6);
+  });
+
+  it("σ̂ with the exact ν_eff is close to unbiased under recency weights (true σ = 15)", () => {
+    const sig: number[] = [];
+    for (const seed of [21, 22, 23, 24, 25, 26]) {
+      const L = syntheticLeague({ teams: 40, rounds: 10, sigma: 15, hfa: 3, seed });
+      sig.push(fitRatings(L.games, { ...DEFAULT_RATING_OPTIONS, sigmaPriorGames: 0, halfLifeWeeks: 4 }).sigmaMargin);
+    }
+    const m = sig.reduce((a, x) => a + x, 0) / sig.length;
+    expect(m).toBeGreaterThan(14.2);
+    expect(m).toBeLessThan(15.8);
   });
 });
 

@@ -381,9 +381,11 @@ describe("KAT-11 end to end: a one-off in the notes reaches prep, the notes used
     expect(noted.proposal.notesUsed?.some((a) => /one-off/i.test(a))).toBe(true);
   });
 
-  // Gap (ai-model-proposer, propose.ts): KAT-11 asks for the one-off in `spec.assumptions` ("every default, hint and
-  // prep action that matters appears here", types.ts). Today it is only in `notesUsed`.
-  it.todo("the adjust hint's text ('one-off') appears in spec.assumptions");
+  it("the adjust hint's text ('one-off') appears in spec.assumptions", () => {
+    // KAT-11: "every default, hint and prep action that matters appears here" (types.ts), not only in notesUsed
+    expect(noted.spec.assumptions.some((a) => /one-off/i.test(a) && /revenue/i.test(a))).toBe(true);
+    expect(plain.spec.assumptions.some((a) => /one-off/i.test(a))).toBe(false);
+  });
 
   it("removing a past one-off lowers the projected profit (it no longer props up the trend)", () => {
     const a = run(plain.spec, plain.raw);

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { CellValue, CriticFinding, Dataset, FitReport, ModelDef, ModelSpec, ValidationReport, VariableInput, VariablesModel } from "./types";
 import { createRng } from "./rng";
-import { gradeModel, trialsForHalfWidth, validateModel, type Validation } from "./validate";
+import { gradeModel, holdoutVerdict, trialsForHalfWidth, validateModel, type Validation } from "./validate";
 
 function sampleDataset(file: string): Dataset {
   const [head, ...lines] = readFileSync(new URL(`../../public/samples/${file}`, import.meta.url), "utf8").trim().split(/\r?\n/);
@@ -170,24 +170,24 @@ describe("gradeModel (§8.4) — KAT-8.4", () => {
   const cases: { name: string; input: Parameters<typeof gradeModel>[0]; grade: "A" | "B" | "C"; reason: RegExp }[] = [
     // ---- C ----
     { name: "C: a critical critic finding", input: { validation: goodHoldout(), fits: [fit()], checks: [finding("C", "You are projecting 48 months from 36 months of history. Shorten the horizon.")], sensitivity: key }, grade: "C", reason: /^You are projecting 48 months from 36 months of history\.$/ },
-    { name: "C: holdout PIT < 0.05", input: { validation: goodHoldout({ pitTotal: 0.02 }), fits: [fit()], checks: [], sensitivity: key }, grade: "C", reason: /actual total fell outside almost all simulated outcomes \(below 98%/ },
-    { name: "C: holdout PIT > 0.95", input: { validation: goodHoldout({ pitTotal: 0.99 }), fits: [fit()], checks: [], sensitivity: key }, grade: "C", reason: /outside almost all simulated outcomes \(above 99%/ },
-    { name: "C: 80% coverage < 50%", input: { validation: goodHoldout({ coverage80: 4 / 9, hits80: 4 }), fits: [fit()], checks: [], sensitivity: key }, grade: "C", reason: /caught 4 of 9 held-back months: far fewer than expected/ },
-    { name: "C: key input with a poor fit at n < 30", input: { validation: goodHoldout(), fits: [fit({ n: 20, gof: { verdict: "poor" } })], checks: [], sensitivity: key }, grade: "C", reason: /shape for revenue is a poor match and rests on only 20 values/ },
+    { name: "C: holdout PIT < 0.05", input: { validation: goodHoldout({ pitTotal: 0.02 }), fits: [fit()], checks: [], sensitivity: key }, grade: "C", reason: /^When we tested on your last 9 months, the real total landed outside almost every simulated future\.$/ },
+    { name: "C: holdout PIT > 0.95", input: { validation: goodHoldout({ pitTotal: 0.99 }), fits: [fit()], checks: [], sensitivity: key }, grade: "C", reason: /landed outside almost every simulated future/ },
+    { name: "C: 80% coverage < 50%", input: { validation: goodHoldout({ coverage80: 4 / 9, hits80: 4 }), fits: [fit()], checks: [], sensitivity: key }, grade: "C", reason: /^Tested on your last 9 months, the likely range \(8 in 10\) caught only 4 of 9\. The real range is much wider\.$/ },
+    { name: "C: key input with a poor fit at n < 30", input: { validation: goodHoldout(), fits: [fit({ n: 20, gof: { verdict: "poor" } })], checks: [], sensitivity: key }, grade: "C", reason: /^The shape for revenue fits poorly and rests on only 20 values\.$/ },
     { name: "C: the spread is purely assumed (C-25)", input: { validation: goodHoldout(), fits: [fit()], checks: [{ ...finding("C", "The ±10% swing on each amount is our assumption, not learned from your data, so the range is a rough guide."), id: "C-25" }], sensitivity: key }, grade: "C", reason: /^The ±10% swing on each amount is our assumption, not learned from your data, so the range is a rough guide\.$/ },
     { name: "C: fewer than 8 values behind a key input", input: { validation: goodHoldout(), fits: [fit({ n: 6 })], checks: [], sensitivity: key }, grade: "C", reason: /revenue drives the result but rests on only 6 values/ },
     { name: "C: horizon > n (C-14 critical)", input: { validation: goodHoldout(), fits: [fit()], checks: [finding("C", "Projecting 40 months from 36 months of history is guesswork.")], sensitivity: key }, grade: "C", reason: /^Projecting 40 months from 36 months/ },
     // ---- B ----
     { name: "B: a warn finding", input: { validation: goodHoldout(), fits: [fit()], checks: [finding("B", "Row 3 moves the result by 12%. Check it.")], sensitivity: key }, grade: "B", reason: /^Row 3 moves the result by 12%\.$/ },
-    { name: "B: no holdout possible", input: { validation: { holdoutSkipped: "Each row is a separate item rather than a period in time, so there is no past period to test the forecast against." }, fits: [fit()], checks: [], sensitivity: key }, grade: "B", reason: /^No history to test against: each row is a separate item/ },
-    { name: "B: 80% coverage in [50%, 70%)", input: { validation: goodHoldout({ coverage80: 5 / 9, hits80: 5 }), fits: [fit()], checks: [], sensitivity: key }, grade: "B", reason: /caught 5 of 9 held-back months: fewer than expected, so the range may be too narrow/ },
-    { name: "B: no better than the naive forecast (MASE)", input: { validation: goodHoldout({ mase: 1.5 }), fits: [fit()], checks: [], sensitivity: key }, grade: "B", reason: /no more accurate than "same as last month" \(MASE 1\.50 vs 1\.40\)/ },
-    { name: "B: GOF fair", input: { validation: goodHoldout(), fits: [fit({ gof: { verdict: "fair" } })], checks: [], sensitivity: key }, grade: "B", reason: /shape for revenue is only a fair match/ },
+    { name: "B: no holdout possible", input: { validation: { holdoutSkipped: "Each row is a separate item rather than a period in time, so there is no past period to test the forecast against." }, fits: [fit()], checks: [], sensitivity: key }, grade: "B", reason: /^We had no history to test the model against: each row is a separate item/ },
+    { name: "B: 80% coverage below the binomial band but ≥ 50% (12 of 20)", input: { validation: goodHoldout({ hVal: 20, coverage80: 12 / 20, hits80: 12 }), fits: [fit()], checks: [], sensitivity: key }, grade: "B", reason: /^Tested on your last 20 months, the likely range \(8 in 10\) caught 12 of 20\. The real range may be wider\.$/ },
+    { name: "B: no better than the naive forecast (MASE)", input: { validation: goodHoldout({ mase: 1.5 }), fits: [fit()], checks: [], sensitivity: key }, grade: "B", reason: /^On your last 9 months it was no more accurate than guessing "same as last month"\.$/ },
+    { name: "B: GOF fair", input: { validation: goodHoldout(), fits: [fit({ gof: { verdict: "fair" } })], checks: [], sensitivity: key }, grade: "B", reason: /^The shape for revenue is only a fair match to your data\.$/ },
     { name: "B: key input with n < 30", input: { validation: goodHoldout(), fits: [fit({ n: 20 })], checks: [], sensitivity: key }, grade: "B", reason: /revenue drives the result and rests on 20 values/ },
     { name: "B: default correlation without data (critic finding capped at B)", input: { validation: goodHoldout(), fits: [fit()], checks: [{ ...finding("B", "Deals are assumed to move together a little (0.15); this is not measured from your data."), severity: "info" }], sensitivity: key }, grade: "B", reason: /^Deals are assumed to move together a little/ },
     // ---- A ----
-    { name: "A: a passed holdout", input: { validation: goodHoldout(), fits: [fit()], checks: [], sensitivity: key }, grade: "A", reason: /Tested on the last 9 months: the 80% range caught 7 actual values/ },
-    { name: "A: calibrated outcome history", input: { validation: { holdoutSkipped: "Each row is a separate item.", calibration: { brier: 0.14 } }, fits: [], checks: [] }, grade: "A", reason: /checked against past outcomes \(Brier score 0\.140/ },
+    { name: "A: a passed holdout", input: { validation: goodHoldout(), fits: [fit()], checks: [], sensitivity: key }, grade: "A", reason: /^Tested on your last 9 months: the likely range caught 7 of 9, and it beat "same as last month"\.$/ },
+    { name: "A: calibrated outcome history", input: { validation: { holdoutSkipped: "Each row is a separate item.", calibration: { brier: 0.14 } }, fits: [], checks: [] }, grade: "A", reason: /^Your recorded chances matched past outcomes well\.$/ },
   ];
   for (const c of cases)
     it(c.name, () => {
@@ -200,8 +200,58 @@ describe("gradeModel (§8.4) — KAT-8.4", () => {
   it("worst condition wins and failed reasons come first, C before B", () => {
     const g = gradeModel({ validation: goodHoldout({ mase: 1.5, pitTotal: 0.01 }), fits: [fit({ n: 20 })], checks: [], sensitivity: key });
     expect(g.grade).toBe("C");
-    expect(g.reasons[0].text).toMatch(/outside almost all/);
-    expect(g.reasons.filter((r) => !r.ok).map((r) => r.text).slice(1).some((t) => /MASE/.test(t))).toBe(true);
+    expect(g.reasons[0].text).toMatch(/outside almost every simulated future/);
+    expect(g.reasons.filter((r) => !r.ok).map((r) => r.text).slice(1).some((t) => /no more accurate than guessing/.test(t))).toBe(true);
+  });
+
+  it("no reason text carries MASE, Brier or a raw score; the numbers are in details", () => {
+    const all = [
+      gradeModel({ validation: goodHoldout({ mase: 1.5, pitTotal: 0.01, coverage80: 4 / 9, hits80: 4 }), fits: [fit({ n: 20, gof: { verdict: "fair" } })], checks: [], sensitivity: key }),
+      gradeModel({ validation: { holdoutSkipped: "Each row is a separate item.", calibration: { brier: 0.14 } }, fits: [], checks: [] }),
+      gradeModel({ validation: { holdoutSkipped: "Each row is a separate item.", calibration: { brier: 0.27 } }, fits: [], checks: [] }),
+    ];
+    for (const g of all) for (const r of g.reasons) expect(r.text).not.toMatch(/MASE|Brier|PIT|80%|\d\.\d{2}/);
+    expect(all[0].details.join(" ")).toMatch(/MASE\): 1\.50, vs 1\.40/);
+    expect(all[1].details.join(" ")).toMatch(/Brier\): 0\.140; 0\.25 is a coin flip/);
+  });
+
+  it("a Brier score no better than a coin flip doesn't count as calibrated", () => {
+    const g = gradeModel({ validation: { holdoutSkipped: "Each row is a separate item.", calibration: { brier: 0.27 } }, fits: [], checks: [] });
+    expect(g.grade).toBe("B");
+    expect(g.reasons[0].text).toMatch(/no better than a coin flip/);
+  });
+
+  it("one coverage verdict: 6 of 9 is within the binomial band, so the line and the reasons agree (wave-4 review)", () => {
+    // The frontend's monthly_financials observation: 6 of 9 caught, MASE 0.84 vs naive 0.80.
+    const v = goodHoldout({ coverage80: 6 / 9, hits80: 6, mase: 0.84, baselines: { naive: { mape: 0.1, mase: 0.8 }, iid: { mape: 0.15, mase: 2 } } });
+    const hv = holdoutVerdict(v.holdout!);
+    expect(hv.coverage).toBe("asExpected");
+    expect(hv.lineKey).toBe("validation.result.asExpected");
+    expect(hv.line).toBe("Tested on your last 9 months: the likely range (8 in 10) caught 6 of 9 actual values. That's about what we'd expect.");
+    const g = gradeModel({ validation: v, fits: [fit()], checks: [], sensitivity: key });
+    expect(g.grade).toBe("B");
+    expect(g.reasons.map((r) => r.text)).toEqual([
+      'On your last 9 months it was no more accurate than guessing "same as last month".',
+      "The shapes match your data well (revenue).",
+    ]);
+    // 4 of 9 is below the band (and under 50%): the line and the reason both say too narrow
+    const narrow = holdoutVerdict(goodHoldout({ coverage80: 4 / 9, hits80: 4 }).holdout!);
+    expect(narrow.coverage).toBe("farTooNarrow");
+    expect(narrow.line).toMatch(/caught only 4 of 9 actual values\. The real range is probably wider/);
+    // a total outside the simulated range never says "caught only 9 of 9"
+    const out = holdoutVerdict(goodHoldout({ coverage80: 1, hits80: 9, pitTotal: 0.99 }).holdout!);
+    expect(out.lineKey).toBe("quality.reason.outsideAll");
+    expect(out.line).not.toMatch(/caught/);
+    // "caught all" only when every point was caught
+    expect(holdoutVerdict(goodHoldout({ hVal: 25, coverage80: 24 / 25, hits80: 24 }).holdout!).coverage).toBe("asExpected");
+    expect(holdoutVerdict(goodHoldout({ hVal: 25, coverage80: 1, hits80: 25 }).holdout!).coverage).toBe("tooWide");
+  });
+
+  it("validateModel's holdout.verdict follows holdoutVerdict on the bundled sample", () => {
+    const v = validateModel(spec(profitModel()), sampleDataset("monthly_financials.csv"));
+    const hv = holdoutVerdict(v.holdout!);
+    const expected = hv.totalOutside || hv.coverage === "tooNarrow" || hv.coverage === "farTooNarrow" ? "tooNarrow" : hv.coverage === "tooWide" ? "tooWide" : "asExpected";
+    expect(v.holdout!.verdict).toBe(expected);
   });
 
   it("an input that doesn't drive the result doesn't lower the grade; without sensitivity every input counts", () => {

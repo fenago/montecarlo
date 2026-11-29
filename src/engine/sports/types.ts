@@ -3,6 +3,7 @@
  * Pure data shapes — no React, no network. Not part of the shared ModelSpec contract
  * (src/engine/types.ts); they travel inside `Dataset.meta` as plain JSON.
  */
+import type { SandwichCov } from "./linalg";
 
 /** One completed game, home-team perspective. Same shape as data/cfb/2025-games.json. */
 export interface SeasonGame {
@@ -47,13 +48,16 @@ export interface RatingOptions {
   /** Weight of the σ priors, in games. */
   sigmaPriorGames: number;
   /**
-   * Multiplier on the rating-uncertainty variance σ²A⁻¹ (margin / total). The weighted-ridge posterior treats
-   * down-weighted old games as noisy and overstates uncertainty; κ is tuned by log score on weeks 4–8.
+   * κ: multiplier on the *data* part of the Bayes-risk sandwich σ²A⁻¹(κXᵀW²X + Λ)A⁻¹ (margin / total).
+   * κ = 1 is the exact MSE under homoscedastic noise and the ridge prior; the prior part Λ is never scaled.
+   * Chosen by Gaussian log score on weeks 4–8.
    */
   ratingVarScale: number;
   totalVarScale: number;
   /** Prior league-average points per team per game (only used with no data). */
   pointsPrior: number;
+  /** Prior mean of the pooled FCS rating, points vs an average FBS team (general CFB knowledge, not fitted). */
+  fcsPrior: number;
 }
 
 export interface TeamRating {
@@ -71,11 +75,8 @@ export interface TeamRating {
   rank: number; // 1 = best FBS team; FCS pseudo-team ranks after all FBS teams
 }
 
-/** Lower-triangular inverse Cholesky factor of a normal-equation matrix, row-major n×n. */
-export interface Precision {
-  n: number;
-  linv: Float64Array;
-}
+/** Rating-uncertainty covariance of a ridge fit (Bayes-risk sandwich, unscaled by σ²). */
+export type { SandwichCov };
 
 /** Everything a prediction needs, produced by `fitRatings`. */
 export interface RatingsFit {
@@ -93,14 +94,14 @@ export interface RatingsFit {
   slope: number; // a: points per unit of capped-scale rating
   ratingsRaw: number[]; // capped-scale ratings, by index (HFA excluded)
   hfaRaw: number;
-  sigmaRating: number; // residual SD on the fitted (capped) scale — scales Cov(β) = s²A⁻¹
-  margin: Precision; // (nTeams + 1) system, HFA last
+  sigmaRating: number; // residual SD on the fitted (capped) scale — scales Cov(β) = s²·S
+  margin: SandwichCov; // (nTeams + 1) system, HFA last
   sigmaMargin: number; // game-day residual SD in points (in-sample, dof-corrected, prior-blended)
   // totals model
   intercept: number; // predicted total for two average teams
   scoringRaw: number[]; // per-team total tendency t_i
   sigmaScoring: number;
-  total: Precision; // (nTeams + 1) system, intercept last
+  total: SandwichCov; // (nTeams + 1) system, intercept last
   sigmaTotal: number;
   /** Correlation between margin and total residuals (in-sample). */
   rhoMarginTotal: number;

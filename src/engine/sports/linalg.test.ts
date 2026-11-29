@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cholesky, inverseDiagonal, invertLower, quadForm, solveWithLinv } from "./linalg";
+import { cholesky, denseInverse, effectiveDof, inverseDiagonal, invertLower, quadForm, sandwichQuad, solveWithLinv, type DesignRow } from "./linalg";
 
 // A = [[4,2,0],[2,5,1],[0,1,3]] (SPD)
 const A = Float64Array.from([4, 2, 0, 2, 5, 1, 0, 1, 3]);
@@ -41,5 +41,80 @@ describe("linalg", () => {
 
   it("rejects a matrix that is not positive definite", () => {
     expect(() => cholesky(Float64Array.from([1, 2, 2, 1]), 2)).toThrow(/positive definite/);
+  });
+});
+
+// Dense helpers for the ridge-diagnostics checks (3×3).
+const mm = (a: number[][], b: number[][]) => a.map((r) => b[0].map((_, j) => r.reduce((s, v, k) => s + v * b[k][j], 0)));
+const tr = (a: number[][]) => a.reduce((s, r, i) => s + r[i], 0);
+
+describe("weighted-ridge diagnostics", () => {
+  // three parameters, five weighted rows, Λ = diag(1, 0.5, 2)
+  const rows: { x: [number, number][]; w: number }[] = [
+    { x: [[0, 1], [1, -1]], w: 1 },
+    { x: [[1, 1], [2, -1], [0, 1]], w: 0.5 },
+    { x: [[0, 1], [2, -1]], w: 0.8 },
+    { x: [[2, 1], [1, -1]], w: 0.25 },
+    { x: [[0, 1], [1, 1], [2, 1]], w: 0.6 },
+  ];
+  const lam = Float64Array.from([1, 0.5, 2]);
+  const dense = (x: [number, number][]) => {
+    const v = [0, 0, 0];
+    for (const [i, c] of x) v[i] += c;
+    return v;
+  };
+  const outer = (pw: number) => {
+    const M = [[0, 0, 0], [0, 0, 0], [0, 0, 0]];
+    for (const r of rows) {
+      const v = dense(r.x);
+      for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) M[i][j] += r.w ** pw * v[i] * v[j];
+    }
+    return M;
+  };
+  const XtWX = outer(1);
+  const XtW2X = outer(2);
+  const Amat = XtWX.map((r, i) => r.map((v, j) => v + (i === j ? lam[i] : 0)));
+  const Aflat = Float64Array.from(Amat.flat());
+  const Ainv = denseInverse(invertLower(cholesky(Aflat, 3), 3), 3);
+  const Ai = matInv3(Aflat);
+  const design: DesignRow[] = rows.map((r) => ({ x: r.x, w2: r.w * r.w }));
+  const sumW = rows.reduce((s, r) => s + r.w, 0);
+
+  it("denseInverse equals A⁻¹", () => {
+    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) expect(Ainv[i * 3 + j]).toBeCloseTo(Ai[i][j], 12);
+  });
+
+  it("effectiveDof equals Σw − 2·tr(A⁻¹XᵀW²X) + tr(A⁻¹XᵀW²X·A⁻¹XᵀWX)", () => {
+    const P = mm(Ai, XtW2X);
+    const want = sumW - 2 * tr(P) + tr(mm(P, mm(Ai, XtWX)));
+    expect(effectiveDof(Ainv, 3, lam, design, sumW)).toBeCloseTo(want, 12);
+  });
+
+  it("effectiveDof is n − p for unweighted least squares with a vanishing ridge", () => {
+    const tiny = Float64Array.from([1e-9, 1e-9, 1e-9]);
+    const unweighted = rows.map((r) => ({ x: r.x, w2: 1 }));
+    const M = rows.reduce(
+      (acc, r) => {
+        const v = dense(r.x);
+        return acc.map((row, i) => row.map((x, j) => x + v[i] * v[j]));
+      },
+      [[1e-9, 0, 0], [0, 1e-9, 0], [0, 0, 1e-9]],
+    );
+    const inv = denseInverse(invertLower(cholesky(Float64Array.from(M.flat()), 3), 3), 3);
+    expect(effectiveDof(inv, 3, tiny, unweighted, rows.length)).toBeCloseTo(rows.length - 3, 6);
+  });
+
+  it("sandwichQuad equals xᵀA⁻¹(κXᵀW²X + Λ)A⁻¹x for sparse and dense x", () => {
+    const kappa = 0.6;
+    const C = XtW2X.map((r, i) => r.map((v, j) => kappa * v + (i === j ? lam[i] : 0)));
+    const S = mm(mm(Ai, C), Ai);
+    const cov = { n: 3, ainv: Ainv, lam, rows: design, kappa };
+    const x: [number, number][] = [[0, 1], [2, -1]];
+    const want = S[0][0] + S[2][2] - 2 * S[0][2];
+    expect(sandwichQuad(cov, x)).toBeCloseTo(want, 12);
+    expect(sandwichQuad(cov, Float64Array.from([1, 0, -1]))).toBeCloseTo(want, 12);
+    // no data: the full prior variance Λ⁻¹
+    const prior = { n: 3, ainv: Float64Array.from([1, 0, 0, 0, 2, 0, 0, 0, 0.5]), lam, rows: [], kappa };
+    expect(sandwichQuad(prior, [[1, 1]])).toBeCloseTo(2, 12);
   });
 });
