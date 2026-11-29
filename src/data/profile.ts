@@ -2,8 +2,10 @@
  * Column profiling: inferred type, stats and role hints per column, so a model can be
  * proposed from field structure. Pure; no React, no DOM.
  */
-import type { CellValue, ColumnProfile, ColumnType, Dataset, NumericStats, RoleHint } from "../engine/types";
+import type { CellValue, ColumnProfile, ColumnSetting, ColumnType, Dataset, NumericStats, RoleHint, Unit } from "../engine/types";
+import { dateOrdinal, detectGrain, parseDateParts } from "./dates";
 import { columnFormat, parseNumber } from "./parse";
+import { scanOutliers } from "./robust";
 
 const THRESHOLD = 0.9;
 
@@ -26,6 +28,12 @@ const MONEY_RE = /^(amount|amt|value|revenue|revenues|cost|costs|expense|expense
 const PERIOD_RE = /^(month|week|day|date|period|year|quarter|yr|qtr|dt|timestamp|time)$/;
 const DURATION_RE = /^(days|hours|hrs|weeks|months|minutes|mins|duration|lead|leadtime|cycle|elapsed|effort)$/;
 const QUANTITY_RE = /^(demand|demanded|units|unit|qty|quantity|volume|count|orders|customers|users|headcount|stock|inventory|sold)$/;
+const STRONG_PROB_RE = /^(prob|probability|probabilities|chance|chances|likelihood)$|^prob/;
+const OUTCOME_NAME_RE = /^(outcome|outcomes|result|results|won|lost|win|closed|converted|success|status|hit|churned|defaulted)$/;
+const OUTCOME_VOCAB = new Set(["won", "lost", "win", "loss", "closed won", "closed lost", "closed-won", "closed-lost", "success", "failure"]);
+const OUTCOME_WEAK_VOCAB = new Set(["yes", "no", "true", "false", "y", "n"]);
+const GROUP_RE = /^(stage|group|segment|region|industry|sector|team|category|type|owner|department|dept|channel|tier|class|territory|vertical|country|area|division|rep)$/;
+const ACTUAL_RE = /^(actual|actuals|realized|realised)$/;
 const LABEL_RE = /^(name|deal|task|item|title|label|project|product|sku|account|customer|opportunity|description|activity|milestone|step|id|risk|line|component|feature)$/;
 
 // ---------- dates ----------
@@ -131,33 +139,76 @@ function profileColumn(ds: Dataset, col: string): ColumnProfile {
     if (!roles.includes(r)) roles.push(r);
   };
 
+  let discrete: boolean | undefined;
+  let nonNumeric: number | undefined;
+  let robustOutliers: number | undefined;
+  let scaleMix: ColumnProfile["scaleMix"];
+  let granularity: ColumnProfile["granularity"];
+  let regular: boolean | undefined;
+  let unit: Unit | undefined;
+
   if (isNumeric) {
     numeric = numericStats(nums);
+    nonNumeric = count - nums.length;
     const probName = has(tokens, PROB_RE);
+    const strongProb = has(tokens, STRONG_PROB_RE);
     const pctName = has(tokens, /^(pct|percent|percentage)$/);
-    const inUnit = numeric.min >= 0 && numeric.max <= 1;
-    const inHundred = numeric.min >= 0 && numeric.max <= 100;
     const moneyName = has(tokens, MONEY_RE);
-    if (inUnit && probName) type = "probability";
+    // Per-value scale rule (§2.3): one stray "70" in a 0–1 column must not change the column's role.
+    const mix = { fractions: 0, percents: 0, invalid: 0 };
+    for (const v of nums) {
+      if (v >= 0 && v <= 1) mix.fractions++;
+      else if (v > 1 && v <= 100) mix.percents++;
+      else mix.invalid++;
+    }
+    const nn = nums.length;
+    const binary = nn > 0 && nums.every((v) => v === 0 || v === 1) && new Set(nums).size <= 2;
+    const outcomeNum = binary && !strongProb && (probName || has(tokens, OUTCOME_NAME_RE));
+    const fracOk = nn > 0 && mix.fractions / nn >= THRESHOLD;
+    const pctOk = nn > 0 && mix.percents / nn >= THRESHOLD && (strongProb || pctName);
+    const probLike = probName && !outcomeNum && (fracOk || pctOk);
+    if (probName && !outcomeNum) scaleMix = mix;
+    if (probLike) type = "probability";
     else if (fmt?.currency || (moneyName && !fmt?.percent)) type = "currency";
-    else if (fmt?.percent || (pctName && inHundred)) type = "percent";
+    else if (fmt?.percent || (pctName && numeric.min >= 0 && numeric.max <= 100)) type = "percent";
     else type = "number";
 
-    if (probName && (inUnit || (inHundred && (fmt?.percent || pctName)))) add("probability");
+    if (probLike) add("probability");
+    if (outcomeNum) add("outcome");
     if (has(tokens, LOW_RE)) add("low");
     if (has(tokens, MODE_RE) || (tokens.includes("most") && tokens.includes("likely"))) add("mode");
     if (has(tokens, HIGH_RE)) add("high");
     if (type === "currency" && !roles.includes("probability")) add("amount");
+    if (has(tokens, ACTUAL_RE)) add("actual");
     if (has(tokens, DURATION_RE)) add("duration");
     if (has(tokens, QUANTITY_RE) && !roles.includes("amount")) add("quantity");
-    if (has(tokens, PERIOD_RE) && !roles.includes("duration") && Number.isInteger(numeric.min) && Number.isInteger(numeric.max))
-      add("period");
+    const intRange = Number.isInteger(numeric.min) && Number.isInteger(numeric.max);
+    if (has(tokens, PERIOD_RE) && !roles.includes("duration") && intRange) add("period");
+
+    discrete =
+      type === "number" && !roles.includes("amount") && nums.every((v) => Number.isInteger(v)) && new Set(nums).size <= 30;
+    if (type !== "probability" && !roles.includes("period") && !roles.includes("outcome"))
+      robustOutliers = scanOutliers(nums).flags.length;
+    unit =
+      type === "currency" ? "currency" : type === "percent" || type === "probability" ? "percent"
+      : roles.includes("duration") ? "days" : roles.includes("quantity") ? "units" : "number";
+    if (roles.includes("period") && intRange && numeric.min >= 1900 && numeric.max <= 2100 && new Set(nums).size === nn) {
+      const g = detectGrain(nums.map((y) => dateOrdinal({ y, m: 1, d: 1, grain: "day" })));
+      granularity = g.granularity;
+      regular = g.regular;
+    }
   } else {
     const strings = values.map(String);
     const dateCount = strings.filter(looksLikeDate).length;
     if (count > 0 && dateCount / count >= THRESHOLD) {
       type = "date";
       add("period");
+      const ords = strings.map((x) => parseDateParts(x)).filter((p) => p !== null).map((p) => dateOrdinal(p));
+      if (ords.length >= 3) {
+        const g = detectGrain(ords);
+        granularity = g.granularity;
+        regular = g.regular;
+      }
     } else if (count > 0 && distinct === count && count > 3) {
       type = "id";
     } else if (distinct <= Math.max(12, Math.ceil(0.05 * count))) {
@@ -166,6 +217,15 @@ function profileColumn(ds: Dataset, col: string): ColumnProfile {
       type = "text";
     }
     if (type !== "date") {
+      const lower = [...distinctSet].map((x) => x.trim().toLowerCase());
+      const outcomeCat =
+        (type === "category" || type === "text") &&
+        distinct >= 2 &&
+        distinct <= 3 &&
+        (lower.every((x) => OUTCOME_VOCAB.has(x)) ||
+          (lower.every((x) => OUTCOME_VOCAB.has(x) || OUTCOME_WEAK_VOCAB.has(x)) && has(tokens, OUTCOME_NAME_RE)));
+      if (outcomeCat) add("outcome");
+      else if (type === "category" && distinct >= 2 && count / distinct >= 3) add("group");
       if (type === "id" || has(tokens, LABEL_RE)) add("label");
       if (has(tokens, PERIOD_RE)) add("period");
     }
@@ -181,7 +241,19 @@ function profileColumn(ds: Dataset, col: string): ColumnProfile {
       .map(([value, c]) => ({ value, count: c }));
   }
 
-  return { name: col, type, count, missing, distinct, numeric, topValues, roles, sample };
+  const prof: ColumnProfile = { name: col, type, count, missing, distinct, numeric, topValues, roles, sample };
+  if (isNumeric) {
+    prof.discrete = discrete;
+    prof.nonNumeric = nonNumeric;
+    if (robustOutliers !== undefined) prof.robustOutliers = robustOutliers;
+    if (scaleMix) prof.scaleMix = scaleMix;
+    prof.unit = unit;
+  } else {
+    prof.discrete = false;
+  }
+  if (granularity) prof.granularity = granularity;
+  if (regular !== undefined) prof.regular = regular;
+  return prof;
 }
 
 /** Profile every column of a dataset (same order as ds.columns). */
@@ -193,4 +265,39 @@ export function profileDataset(ds: Dataset): ColumnProfile[] {
     if (first) first.roles.push("label");
   }
   return profiles;
+}
+
+/**
+ * Starting settings for "Your columns": role = best guess, unit = inferred, include off for id/text columns
+ * (except the one column that names the rows, so the proposer keeps its label).
+ */
+export function defaultColumnSettings(profiles: ColumnProfile[]): ColumnSetting[] {
+  const labelName = profiles.find((p) => p.roles.includes("label") && (p.type === "id" || p.type === "text" || p.type === "category"))?.name;
+  return profiles.map((p) => ({
+    name: p.name,
+    role: p.roles[0],
+    unit: p.unit,
+    include: !(p.type === "id" || p.type === "text") || p.name === labelName,
+  }));
+}
+
+/**
+ * Apply the user's column settings: excluded columns are removed, the chosen role moves to the front of `roles`
+ * (other hints stay behind it), `unit` is set. A setting with no role leaves the roles untouched.
+ * Profiles without a setting pass through unchanged. Input is not mutated.
+ */
+export function applyColumnSettings(profiles: ColumnProfile[], settings: ColumnSetting[]): ColumnProfile[] {
+  const by = new Map(settings.map((s) => [s.name, s]));
+  const out: ColumnProfile[] = [];
+  for (const p of profiles) {
+    const s = by.get(p.name);
+    if (!s) {
+      out.push(p);
+      continue;
+    }
+    if (!s.include) continue;
+    const roles = s.role ? [s.role, ...p.roles.filter((r) => r !== s.role)] : [...p.roles];
+    out.push({ ...p, roles, unit: s.unit ?? p.unit });
+  }
+  return out;
 }
