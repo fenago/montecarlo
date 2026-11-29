@@ -3,6 +3,7 @@ import { profileDataset } from "../../data/profile";
 import { buildMatchupDataset, teamGamesFromSeason } from "../../data/sources/collegeFootball";
 import { buildSpecFromChoice, proposeModel } from "../propose";
 import { simulate } from "../simulate";
+import { migrateSpec } from "../migrate";
 import { validateSpec, type ProposalChoice } from "../spec";
 import type { Dataset } from "../types";
 import fixture from "../../../data/cfb/2025-games.json";
@@ -36,9 +37,14 @@ describe("parseCfbQuestion", () => {
   });
 
   it("reads 'lose' and 'fewer than' in the right direction (statistician review fix)", () => {
-    expect(parseCfbQuestion("Will Georgia lose by fewer than 7?")).toEqual({ market: "margin", spreadTarget: -7, spreadDirection: "above" });
-    expect(parseCfbQuestion("Will Georgia lose by under 3?")).toEqual({ market: "margin", spreadTarget: -3, spreadDirection: "above" });
-    expect(parseCfbQuestion("Will Georgia lose by more than 7?")).toEqual({ market: "margin", spreadTarget: -7, spreadDirection: "below" });
+    expect(parseCfbQuestion("Will Georgia lose by fewer than 7?")).toEqual({ market: "margin", spreadTarget: -6.5, spreadDirection: "above", strict: 7 });
+    expect(parseCfbQuestion("Will Georgia lose by under 3?")).toEqual({ market: "margin", spreadTarget: -2.5, spreadDirection: "above", strict: 3 });
+    expect(parseCfbQuestion("Will Georgia lose by more than 7?")).toEqual({ market: "margin", spreadTarget: -7.5, spreadDirection: "below", strict: 7 });
+    // strict "more than N" on a whole N is ≥ N + 1 (> N + 0.5); half-point numbers are used as given
+    expect(parseCfbQuestion("Will Georgia beat Alabama by more than 7?")).toEqual({ market: "margin", spreadTarget: 7.5, spreadDirection: "above", strict: 7 });
+    expect(parseCfbQuestion("Will Georgia win by over 3?")).toEqual({ market: "margin", spreadTarget: 3.5, spreadDirection: "above", strict: 3 });
+    expect(parseCfbQuestion("Will Georgia win by more than 6.5?")).toEqual({ market: "margin" });
+    expect(parseCfbQuestion("Will Georgia lose by more than 6.5?")).toEqual({ market: "margin", spreadTarget: -6.5, spreadDirection: "below" });
     // "at least N" / "N or more" is ≥ N: margins are whole numbers, so > N − 0.5
     expect(parseCfbQuestion("Will Georgia beat Alabama by at least 10?")).toEqual({ market: "margin", spreadTarget: 9.5, spreadDirection: "above", atLeast: 10 });
     expect(parseCfbQuestion("Will Georgia win by 7 or more?")).toEqual({ market: "margin", spreadTarget: 6.5, spreadDirection: "above", atLeast: 7 });
@@ -49,9 +55,15 @@ describe("parseCfbQuestion", () => {
     expect(parseCfbQuestion("Will Georgia win by 7 points or more?")).toEqual({ market: "margin", spreadTarget: 6.5, spreadDirection: "above", atLeast: 7 });
     expect(parseCfbQuestion("Will Georgia lose by 3 points or more?")).toEqual({ market: "margin", spreadTarget: -2.5, spreadDirection: "below", atLeast: 3 });
     expect(parseCfbQuestion("Will Georgia lose to Alabama?")).toEqual({ market: "margin", spreadTarget: 0, spreadDirection: "below" });
-    expect(parseCfbQuestion("Will they score fewer than 45 total points?")).toMatchObject({ market: "total", totalLine: 45, totalDirection: "below" });
+    expect(parseCfbQuestion("Will they score fewer than 45 total points?")).toMatchObject({ market: "total", totalLine: 45, totalDirection: "below", totalCut: 44.5 });
+    // totals continuity correction: strict → ±0.5 away from N, inclusive → ±0.5 towards it; O/U book lines and x.5 untouched
+    expect(parseCfbQuestion("Will the total go over 52 points?")).toMatchObject({ totalLine: 52, totalDirection: "above", totalCut: 52.5 });
+    expect(parseCfbQuestion("Will they score at least 50 total points?")).toEqual({ market: "total", totalLine: 50, totalDirection: "above", totalCut: 49.5, totalInclusive: true });
+    expect(parseCfbQuestion("Will they score at most 45 total points?")).toEqual({ market: "total", totalLine: 45, totalDirection: "below", totalCut: 45.5, totalInclusive: true });
+    expect(parseCfbQuestion("Georgia vs Alabama o/u 52")).toEqual({ market: "total", totalLine: 52, totalDirection: "above" });
+    expect(parseCfbQuestion("Will the total go over 52.5?")).not.toHaveProperty("totalCut");
     expect(parseCfbQuestion("Will the total be less than 50 points?")).toMatchObject({ market: "total", totalLine: 50, totalDirection: "below" });
-    expect(parseCfbQuestion("Will they score no more than 45 total points?")).toMatchObject({ totalDirection: "below" });
+    expect(parseCfbQuestion("Will they score no more than 45 total points?")).toMatchObject({ totalDirection: "below", totalCut: 45.5, totalInclusive: true });
     expect(parseCfbQuestion("over/under 52.5 total?")).toMatchObject({ totalLine: 52.5, totalDirection: "above" });
   });
 });
@@ -111,7 +123,8 @@ describe("proposeModel with a CFB season fit", () => {
     const { dataset } = matchup(1);
     const profiles = profileDataset(dataset);
     const s = proposeModel("Will Georgia beat Alabama by more than 7?", dataset, profiles).spec;
-    expect(s.target).toMatchObject({ value: 7, direction: "above" });
+    expect(s.target).toEqual({ value: 7.5, direction: "above", label: "Win by more than 7" });
+    expect(s.assumptions.join(" ")).not.toMatch(/push/);
     if (s.model.kind !== "variables") throw new Error("variables");
     expect(s.model.inputs[1].dist).toEqual({ type: "constant", value: Math.round(fit.hfa * 100) / 100 });
     const plus = proposeModel("Georgia +3.5 vs Alabama", dataset, profiles).spec;
@@ -128,19 +141,46 @@ describe("proposeModel with a CFB season fit", () => {
     expect(lose.target).toEqual({ value: -6.5, direction: "below", label: "Lose by at least 7" });
   });
 
-  it("'lose by more than 7' simulates P(margin < −7) and matches the closed form", () => {
+  it("'lose by more than 7' simulates P(margin ≤ −8), i.e. margin < −7.5, and matches the closed form", () => {
     const { dataset, meta } = matchup(0);
     const profiles = profileDataset(dataset);
     const s = proposeModel("Will Georgia lose by more than 7?", dataset, profiles).spec;
     expect(validateSpec(s, profiles).ok).toBe(true);
-    expect(s.target).toEqual({ value: -7, direction: "below", label: "Lose by more than 7" });
+    expect(s.target).toEqual({ value: -7.5, direction: "below", label: "Lose by more than 7" });
     const { ctx, site } = orientContext(meta, "Georgia Bulldogs");
     const p = predictPair(ctx, site);
-    const exact = normCdf((-7 - p.muMargin) / p.sigmaMargin);
+    const exact = normCdf((-7.5 - p.muMargin) / p.sigmaMargin);
     const r = simulate({ ...s, trials: 100_000 }, dataset);
     expect(Math.abs(r.probability! - exact)).toBeLessThan(3 * Math.sqrt((exact * (1 - exact)) / 100_000) + 1e-3);
     const fewer = proposeModel("Will Georgia lose by fewer than 7?", dataset, profiles).spec;
-    expect(fewer.target).toMatchObject({ value: -7, direction: "above" });
+    expect(fewer.target).toEqual({ value: -6.5, direction: "above", label: "Lose by fewer than 7 (or win)" });
+  });
+
+  it("emits full v2 variables models (dependence, paramUncertainty, no sampling) and cfbSpecInfo still reads them", () => {
+    const { dataset } = matchup(0);
+    const profiles = profileDataset(dataset);
+    for (const q of ["Will Georgia beat Alabama?", "Will Georgia and Alabama score over 50 total points?"]) {
+      const s = proposeModel(q, dataset, profiles).spec;
+      if (s.model.kind !== "variables") throw new Error("variables");
+      expect(s.model.dependence).toEqual({ method: "independent", source: "default" });
+      expect(s.model.paramUncertainty).toBe("off");
+      expect(s.model).not.toHaveProperty("sampling");
+      for (const i of s.model.inputs) expect(i.dist).not.toHaveProperty("truncateAtZero");
+      expect(cfbSpecInfo(s)?.a).toBe("Georgia Bulldogs");
+      expect(migrateSpec(s).model).toEqual(s.model);
+    }
+  });
+
+  it("whole-number totals get a continuity correction: 'over 50' → > 50.5, 'at least 50' → > 49.5", () => {
+    const { dataset } = matchup(0);
+    const profiles = profileDataset(dataset);
+    const over = proposeModel("Will Georgia and Alabama score over 50 total points?", dataset, profiles).spec;
+    expect(over.target).toEqual({ value: 50.5, direction: "above", label: "Over 50" });
+    const atl = proposeModel("Will Georgia and Alabama score at least 50 total points?", dataset, profiles).spec;
+    expect(atl.target).toEqual({ value: 49.5, direction: "above", label: "At least 50" });
+    const most = proposeModel("Will Georgia and Alabama score at most 45 total points?", dataset, profiles).spec;
+    expect(most.target).toEqual({ value: 45.5, direction: "below", label: "At most 45" });
+    expect(most.assumptions.join(" ")).not.toMatch(/push/);
   });
 
   it("builds a total-points spec for over/under questions", () => {

@@ -112,7 +112,7 @@ describe("fitRatings — synthetic league recovery", () => {
         return { ...g, homeScore: 100 + m / 2, awayScore: 100 - m / 2 };
       });
       rounds.forEach((r, k) => {
-        const train = syn.filter((g, i) => geo[i].t < r.cutoff);
+        const train = syn.filter((_, i) => geo[i].t < r.cutoff);
         sum[k] += fitCore(train, r.cutoff, ti, o).sPointsMargin;
       });
     }

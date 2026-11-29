@@ -103,6 +103,19 @@ export interface CfbQuestion {
    * simulated as > N − 0.5 (continuity correction) and `spreadTarget` carries the shifted value.
    */
   atLeast?: number;
+  /**
+   * Set for strict "win/lose by more than N" and "lose by fewer than N" on a whole N: the number as asked.
+   * Whole-number margins make "more than 7" mean ≥ 8, so it is simulated as > 7.5 (`spreadTarget` is shifted).
+   */
+  strict?: number;
+  /**
+   * Simulated total threshold after the whole-number continuity correction ("over 52" → > 52.5, "at least 50"
+   * → > 49.5, "under 48" → < 47.5, "no more than 45" → < 45.5). Absent for half-point lines and for sportsbook
+   * "over/under N" lines, where a whole N is a push and the line is used as given.
+   */
+  totalCut?: number;
+  /** "at least" / "at most" / "no more than": the total question includes the number itself. */
+  totalInclusive?: boolean;
 }
 
 const BY_MARGIN_RE = /\bby\s+(?:more than|over|under|fewer than|less than|at least|\d)/;
@@ -114,7 +127,14 @@ export function parseCfbQuestion(question: string): CfbQuestion {
   if (isTotal) {
     const m = /\b(over|under|total(?: points)?(?: of)?|o\/u)\s*(\d+(?:\.\d+)?)/.exec(q) ?? /(\d+(?:\.\d+)?)\s*(?:total\s*)?points/.exec(q);
     const line = m ? Number(m[2] ?? m[1]) : undefined;
-    return { market: "total", ...(line !== undefined && Number.isFinite(line) ? { totalLine: line } : {}), totalDirection: totalDirection(q) };
+    const dir = totalDirection(q);
+    if (line === undefined || !Number.isFinite(line)) return { market: "total", totalDirection: dir };
+    // Whole-number totals: correct by half a point, unless it is a sportsbook O/U line (a whole line pushes).
+    const bookLine = /\bo\/u\b|\bover\/under\b/.test(q);
+    if (!Number.isInteger(line) || bookLine) return { market: "total", totalLine: line, totalDirection: dir };
+    const inclusive = dir === "above" ? /\bat least\b|\bor more\b/.test(q) : /\bat most\b|\bno more than\b|\bor (?:fewer|less)\b/.test(q);
+    const cut = dir === "above" ? (inclusive ? line - 0.5 : line + 0.5) : inclusive ? line + 0.5 : line - 0.5;
+    return { market: "total", totalLine: line, totalDirection: dir, totalCut: cut, ...(inclusive ? { totalInclusive: true } : {}) };
   }
   const plus = /(?:^|[\s(])\+\s?(\d+(?:\.\d+)?)/.exec(q);
   if (plus) return { market: "margin", spreadTarget: -Number(plus[1]) };
@@ -126,12 +146,21 @@ export function parseCfbQuestion(question: string): CfbQuestion {
     const n = Number(lose[2]);
     const fewer = lose[1] === "fewer than" || lose[1] === "less than" || lose[1] === "under";
     if (!fewer && (lose[1] === "at least" || lose[3])) return { market: "margin", spreadTarget: -atLeastCut(n), spreadDirection: "below", atLeast: n };
+    // Strict on a whole N: "lose by more than 7" = lose by ≥ 8 → margin < −7.5; "lose by fewer than 7" = margin ≥ −6 → > −6.5.
+    if (Number.isInteger(n) && n > 0) return { market: "margin", spreadTarget: fewer ? -n + 0.5 : -n - 0.5, spreadDirection: fewer ? "above" : "below", strict: n };
     return { market: "margin", spreadTarget: -n, spreadDirection: fewer ? "above" : "below" };
   }
   const atl = /\bby\s+(?:at least\s+(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:points?\s*)?(?:\+|or more\b))/.exec(q);
   if (atl) {
     const n = Number(atl[1] ?? atl[2]);
     return { market: "margin", spreadTarget: atLeastCut(n), spreadDirection: "above", atLeast: n };
+  }
+  // "win/beat by more than N" on a whole N means ≥ N + 1: margin > N + 0.5. ("by under/fewer than N" for a win
+  // is a range, 0 < margin < N, and is left to the generic parser.)
+  const more = /\bby\s+(?:more than|over)\s+(\d+(?:\.\d+)?)/.exec(q);
+  if (more) {
+    const n = Number(more[1]);
+    if (Number.isInteger(n) && n > 0) return { market: "margin", spreadTarget: n + 0.5, spreadDirection: "above", strict: n };
   }
   if (/\bloses?\b/.test(q)) return { market: "margin", spreadTarget: 0, spreadDirection: "below" };
   return { market: "margin" };
@@ -166,7 +195,7 @@ function pctWord(p: number): string {
  * Keep in sync with docs/research/college-football-model.md. Wording: copy.md `cfb.assume.backtest`.
  */
 export const BACKTEST_NOTE =
-  "We tested this on the 2025 season, week by week, using only games already played. It beat our old points-average model, and its 70–80% picks won about 81% of the time.";
+  "We tested this on the 2025 season, week by week, using only games already played. It beat our old points-average model, and its 70–80% picks won about 79% of the time.";
 
 /** More-details companion of BACKTEST_NOTE (copy.md `cfb.details.backtest`): the Brier numbers stay out of primary copy. */
 export const BACKTEST_DETAILS =
@@ -206,15 +235,21 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
   if (pq.market === "total") {
     const line = pq.totalLine ?? Math.floor(p.muTotal) + 0.5;
     const dir = pq.totalDirection ?? "above";
+    const cut = pq.totalCut ?? line;
+    const totalLabel = pq.totalInclusive ? `${dir === "above" ? "At least" : "At most"} ${line}` : `${dir === "above" ? "Over" : "Under"} ${line}`;
     return {
       ...base,
       template: "single-metric",
       title: `Total points — ${teamA} vs ${teamB}`,
-      explanation: `Each team's scoring and defense are rated from every ${meta.season} FBS game, adjusted for who they played. Teams like these combine for about ${p.muTotal.toFixed(0)} points. Each simulated game adds game-day luck (about ${ctx.sigmaTotal.toFixed(0)} points either way) and the uncertainty left in the ratings. We play it ${"10,000"} times to see how often the total goes ${dir === "above" ? "over" : "under"} ${line}.`,
-      assumptions: [...commonAssumptions(meta, ctx, p), "Home field changes who wins, not how many points are scored, so venue doesn't move the total."],
+      explanation: `Each team's scoring and defense are rated from every ${meta.season} FBS game, adjusted for who they played. Teams like these combine for about ${p.muTotal.toFixed(0)} points. Each simulated game adds game-day luck (about ${ctx.sigmaTotal.toFixed(0)} points either way) and the uncertainty left in the ratings. We play it ${"10,000"} times to see how often the total is ${totalLabel.toLowerCase()}.`,
+      assumptions: [
+        ...commonAssumptions(meta, ctx, p),
+        "Home field changes who wins, not how many points are scored, so venue doesn't move the total.",
+        ...(Number.isInteger(cut) ? [`A total of exactly ${cut} (a push) isn't counted separately.`] : []),
+      ],
       expression: "expected_total + noise_total",
       output: { label: `Total points (${teamA} + ${teamB})`, unit: "number" },
-      target: { value: line, direction: dir, label: `${dir === "above" ? "Over" : "Under"} ${line}` },
+      target: { value: cut, direction: dir, label: totalLabel },
       alternatives: [`Ask "What's the chance ${teamA} beats ${teamB}?" for the winner, or "by more than 7" for a spread.`],
     };
   }
@@ -238,7 +273,13 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
       label:
         pq.atLeast !== undefined
           ? `${direction === "below" ? "Lose" : "Win"} by at least ${pq.atLeast}`
-          : direction === "below"
+          : pq.strict !== undefined
+            ? direction === "below"
+              ? `Lose by more than ${pq.strict}`
+              : pq.spreadTarget !== undefined && pq.spreadTarget < 0
+                ? `Lose by fewer than ${pq.strict} (or win)`
+                : `Win by more than ${pq.strict}`
+            : direction === "below"
           ? value === 0
             ? "Lose"
             : value < 0
@@ -289,7 +330,8 @@ export function buildCfbMarginModel(ctx: PairContext, site: Site): { model: Vari
       expression: "rating_edge + home_edge + noise",
       horizon: 1,
       aggregate: "sum",
-      sampling: "independent",
+      dependence: { method: "independent", source: "default" },
+      paramUncertainty: "off",
     },
   };
 }
@@ -321,7 +363,8 @@ export function buildCfbTotalModel(ctx: PairContext, site: Site): { model: Varia
       expression: "expected_total + noise_total",
       horizon: 1,
       aggregate: "sum",
-      sampling: "independent",
+      dependence: { method: "independent", source: "default" },
+      paramUncertainty: "off",
     },
   };
 }
