@@ -616,6 +616,7 @@ describe("critique — per check", () => {
   });
 
   it("C-06 also fires from the profile's scaleMix when prep recorded no rescale (once)", () => {
+    const q = "What is the probability we close more than $400,000 this quarter?";
     const rows = pipeline.dataset.rows.map((r, i) => (i === 0 ? { ...r, win_probability: 70 } : r));
     const dataset = { ...pipeline.dataset, rows };
     const profiles = pipeline.profiles.map((p) => (p.name === "win_probability" ? { ...p, scaleMix: { fractions: 23, percents: 1, invalid: 0 } } : p));
