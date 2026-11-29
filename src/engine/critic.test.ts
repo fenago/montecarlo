@@ -418,7 +418,7 @@ describe("critique — v1 audit cases", () => {
     expect(f.message).toContain("$27,750");
     expect(f.message).toContain("row 6");
     expect(f.fixes?.[0].label).toBe("Fill with typical value");
-    // v1 spec has no prep → the fix sets the whole prep, complete
+    // the spec carries a prep → the fix patches into it and leaves the rest intact
     const patched = applyPatch(v1Pipeline(), f.fixes![0].patch);
     expect(patched.prep).toMatchObject({ missing: "auto", outliers: "keep", columns: { win_probability: { missing: "impute-median" } } });
   });
@@ -426,7 +426,7 @@ describe("critique — v1 audit cases", () => {
   it("duplicated rows → C-09 (kept: worth fixing, with a remove fix; dropped: good to know)", () => {
     const kept = run({ spec: v1Pipeline(), ...pipeline, question: q, prep: prepOf(24, { duplicates: [{ row: 23, firstRow: 2, exact: true, action: "keep" }] }) });
     expect(find(kept, "C-09")).toMatchObject({ severity: "fix", key: "C-09:kept" });
-    expect(find(kept, "C-09")!.fixes![0].patch).toEqual([{ path: "prep", value: { missing: "auto", outliers: "keep", duplicates: "drop" } }]);
+    expect(find(kept, "C-09")!.fixes![0].patch).toEqual([{ path: "prep.duplicates", value: "drop" }]);
     const dropped = run({ spec: v1Pipeline(), ...pipeline, question: q, prep: prepOf(27, { rowsUsed: 24, duplicates: [24, 25, 26].map((row) => ({ row, firstRow: row - 20, exact: true, action: "drop" as const })) }) });
     expect(find(dropped, "C-09")).toMatchObject({ severity: "info", key: "C-09:dropped" });
     expect(find(dropped, "C-09")!.message).toMatch(/^3 rows were exact duplicates/);

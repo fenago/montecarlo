@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { Distribution, DistributionV2 } from "./types";
+import type { Distribution, DistributionV2, ModelSpec } from "./types";
+import { migrateSpec } from "./migrate";
 import { createRng } from "./rng";
 import {
   cdf,
@@ -43,11 +44,15 @@ function expectMoments(xs: number[], mean: number, variance: number) {
 describe("samplers (50k draws)", () => {
   it("normal", () => expectMoments(draw({ type: "normal", mean: 10, sd: 3 }), 10, 9));
 
-  it("normal truncateAtZero never goes negative and matches E[max(0,X)]", () => {
-    const d: Distribution = { type: "normal", mean: 1, sd: 2, truncateAtZero: true };
+  it("normal truncated at 0 never goes negative and matches the truncated-normal moments", () => {
+    const d: Distribution = { type: "normal", mean: 1, sd: 2, truncate: { lower: 0 } };
+    const a = -0.5; // (0 − μ)/σ
+    const phi = Math.exp(-0.5 * a * a) / Math.sqrt(2 * Math.PI);
+    const lam = phi / (1 - normCdf(a));
     const xs = draw(d);
     expect(Math.min(...xs)).toBeGreaterThanOrEqual(0);
-    expect(meanVar(xs).mean).toBeCloseTo(distributionMean(d)!, 1);
+    expectMoments(xs, 1 + 2 * lam, 4 * (1 + a * lam - lam * lam));
+    expect(distributionMean(d)!).toBeCloseTo(1 + 2 * lam, 10);
   });
 
   it("lognormal matches its arithmetic mean/sd", () => {
@@ -352,10 +357,24 @@ describe("KAT-5.2c: quantile(cdf(x)) = x within 1e-6 for every family", () => {
     }
   });
 
-  it("v2-shim: a v1 normal with truncateAtZero keeps the clamp (atom at 0) until migrateSpec runs", () => {
-    const d: Distribution = { type: "normal", mean: 1, sd: 2, truncateAtZero: true };
-    expect(cdf(d, -0.1)).toBe(0);
-    expect(cdf(d, 0)).toBeCloseTo(normCdf(-0.5), 12);
-    expect(quantile(d, 0.1)).toBe(0);
+  it("a v1 normal with truncateAtZero is a proper truncation once migrated (no atom at 0)", () => {
+    const v1: Distribution = { type: "normal", mean: 1, sd: 2, truncateAtZero: true };
+    const canon = migrateSpec({
+      version: 1,
+      template: "single-metric",
+      title: "",
+      explanation: "",
+      assumptions: [],
+      model: { kind: "variables", inputs: [{ id: "x", label: "X", dist: v1, range: { min: 0, max: 5 } }], expression: "x", horizon: 1, aggregate: "sum" },
+      output: { label: "", unit: "number" },
+      trials: 1,
+      seed: 1,
+      parameters: [],
+    } as unknown as ModelSpec);
+    const d = canon.model.kind === "variables" ? canon.model.inputs[0].dist : v1;
+    expect(d).toEqual({ type: "normal", mean: 1, sd: 2, truncate: { lower: 0 } });
+    expect(cdf(d, 0)).toBe(0);
+    expect(cdf(d, 1)).toBeCloseTo((normCdf(0) - normCdf(-0.5)) / (1 - normCdf(-0.5)), 12);
+    expect(quantile(d, 0.1)).toBeGreaterThan(0);
   });
 });

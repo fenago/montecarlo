@@ -11,17 +11,17 @@
  *
  * Non-FBS opponents are pooled into one "FCS" pseudo-team with a prior mean of −25 points. Weights
  * w_g = 0.5^(Δweeks / half-life), Δ from the kickoff date (never the `week` field). The game-day σ is the
- * in-sample weighted residual SD over the exact effective dof ν_eff (prior-blended); rating uncertainty is the
+ * in-sample weighted residual SD over ν_eff + the shrinkage-bias term (prior-blended); rating uncertainty is the
  * Bayes-risk sandwich σ²A⁻¹(κXᵀW²X + Λ)A⁻¹. Both are checked out of sample by the walk-forward backtest.
  */
 import { normCdf } from "../distributions";
-import { cholesky, denseInverse, effectiveDof, invertLower, sandwichQuad, solveWithLinv, type DesignRow, type SandwichCov } from "./linalg";
+import { cholesky, denseInverse, effectiveDof, invertLower, sandwichQuad, shrinkageBiasDof, solveWithLinv, type DesignRow, type SandwichCov } from "./linalg";
 import { assignRounds, cleanGames, FCS_ID, fbsTeamIds, kickoff, teamNames } from "./games";
 import type { PairContext, RatingOptions, RatingsFit, SeasonGame, TeamRating } from "./types";
 
 /**
  * λ, half-life, cap, λ_H, λ_total and the variance scales κ were chosen by the walk-forward backtest on 2025
- * weeks 4–8 only (`npm run backtest:cfb -- --tune`, re-run after the exact-ν_eff σ and the sandwich variance).
+ * weeks 4–8 only (`npm run backtest:cfb -- --tune`, re-run after the ν_eff + shrinkage-bias σ (C4) and the sandwich variance).
  * σ priors, H0 = 2.5, the points prior and the FCS prior (mean −25, λ_FCS = 4 ⇒ SD ≈ 7.5 pts) are general CFB
  * knowledge, not grid-searched (see docs/research/college-football-model.md for when λ_FCS was set).
  */
@@ -36,6 +36,7 @@ export const DEFAULT_RATING_OPTIONS: RatingOptions = {
   sigmaMarginPrior: 15,
   sigmaTotalPrior: 17,
   sigmaPriorGames: 30,
+  totalBiasDof: false,
   ratingVarScale: 0.25,
   totalVarScale: 0.25,
   pointsPrior: 28,
@@ -92,7 +93,7 @@ export interface CoreFit {
   hfaRaw: number;
   slope: number;
   sRating: number;
-  /** In-sample residual SDs in points (exact effective dof ν_eff, prior-blended): margin and total. */
+  /** In-sample residual SDs in points (dof ν_eff + shrinkage bias, prior-blended): margin and total. */
   sPointsMargin: number;
   sPointsTotal: number;
   rho: number;
@@ -104,7 +105,7 @@ export interface CoreFit {
   total: SandwichCov;
   games: Int32Array;
   gamesUsed: number;
-  /** Effective residual dof of the margin and total fits (diagnostic). */
+  /** Residual dof used for σ: ν_eff + B (margin); ν_eff (+ B if totalBiasDof) for totals (diagnostic). */
   nuEff: number;
   nuEffTotal: number;
 }
@@ -194,9 +195,11 @@ export function fitCore(
     sxm += r.w * x * r.m;
     sxx += r.w * x * x;
   }
-  // Residual SDs: (ν₀σ₀² + RSS_w) / (ν₀ + ν_eff) with the exact homoscedastic ν_eff (statistician C1).
-  const nuEff = Math.max(0, effectiveDof(ainv, N, A0, designM, sw));
-  const nuEffTotal = Math.max(0, effectiveDof(ainvT, N, AT0, designT, sw));
+  // Residual SDs: (ν₀σ₀² + RSS_w) / (ν₀ + ν) with ν = ν_eff (exact homoscedastic dof, statistician C1) plus the
+  // expected shrinkage bias B under the ridge prior (C4): E[Σ w e²] = σ²(ν_eff + B). Totals add B only if
+  // `o.totalBiasDof` (see RatingOptions).
+  const nuEff = Math.max(0, effectiveDof(ainv, N, A0, designM, sw) + shrinkageBiasDof(ainv, N, A0));
+  const nuEffTotal = Math.max(0, effectiveDof(ainvT, N, AT0, designT, sw) + (o.totalBiasDof ? shrinkageBiasDof(ainvT, N, AT0) : 0));
   const nu = o.sigmaPriorGames;
   const sPriorRating = Number.isFinite(o.cap) ? Math.min(o.sigmaMarginPrior, o.cap * 0.55) : o.sigmaMarginPrior;
   const sRating = Math.sqrt((nu * sPriorRating ** 2 + rss) / (nu + nuEff));
@@ -343,7 +346,7 @@ export function walkForward(
 
 /**
  * Fit ratings on every game that kicked off before `asOf` (default: all games). This is what the app shows.
- * σ is the in-sample weighted residual SD over the exact effective dof ν_eff, blended with a prior; the
+ * σ is the in-sample weighted residual SD over ν_eff + shrinkage bias, blended with a prior; the
  * walk-forward backtest checks it out of sample (coverage, PIT).
  */
 export function fitRatings(

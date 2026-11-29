@@ -173,3 +173,22 @@ export function effectiveDof(ainv: Float64Array, n: number, lam: Float64Array, r
   }
   return sumW - t1 - t3;
 }
+
+/**
+ * Expected squared shrinkage bias of a ridge fit, in units of σ² (statistician C4):
+ *   E[Σ_g w_g e_g²] = σ²·(ν_eff + B),   B = Σ_i Λ_ii (A⁻¹XᵀWXA⁻¹)_ii
+ * when β is drawn from the ridge prior N(p, σ²Λ⁻¹) — the same assumption the Bayes-risk sandwich makes.
+ * With XᵀWX = A − Λ, (A⁻¹XᵀWXA⁻¹)_ii = (A⁻¹)_ii − Σ_j Λ_jj (A⁻¹)_ij², so B costs O(n²) from A⁻¹ and Λ.
+ * Unpenalised parameters (Λ_ii = 0) contribute nothing.
+ */
+export function shrinkageBiasDof(ainv: Float64Array, n: number, lam: Float64Array): number {
+  let t = 0;
+  for (let i = 0; i < n; i++) {
+    if (lam[i] === 0) continue;
+    const ri = i * n;
+    let q = ainv[ri + i];
+    for (let j = 0; j < n; j++) if (lam[j] !== 0) q -= lam[j] * ainv[ri + j] * ainv[ri + j];
+    t += lam[i] * q;
+  }
+  return t;
+}

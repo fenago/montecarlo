@@ -48,6 +48,12 @@ export interface RatingOptions {
   /** Weight of the σ priors, in games. */
   sigmaPriorGames: number;
   /**
+   * Add the shrinkage-bias term B = Σ_i Λ_ii (A⁻¹XᵀWXA⁻¹)_ii to the totals dof (σ_T over ν_eff + B, statistician
+   * C4). The margin σ always uses it. For totals it is adopted only if weeks 4–8 ±1σ total coverage stays ≥ 66%
+   * (decided by `tune`, never on the test weeks).
+   */
+  totalBiasDof: boolean;
+  /**
    * κ: multiplier on the *data* part of the Bayes-risk sandwich σ²A⁻¹(κXᵀW²X + Λ)A⁻¹ (margin / total).
    * κ = 1 is the exact MSE under homoscedastic noise and the ridge prior; the prior part Λ is never scaled.
    * Chosen by Gaussian log score on weeks 4–8.
