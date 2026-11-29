@@ -3,7 +3,7 @@
  *
  * `migrateSpec` turns any v1 spec, or a v2 spec with fields missing, into a `CanonicalSpec` (every v2 field present,
  * deprecated v1 fields removed). Every v2 consumer (simulate, validate, critic, worker) calls it on entry, so producers
- * and consumers can migrate independently during the build plan.
+ * and consumers could migrate independently, and saved v1 models keep re-running.
  *
  * Policy (ADR 0004): migration PRESERVES v1 modelling judgements (independence, absolute three-point bounds, no
  * parameter uncertainty, the requested trial count) so a saved model re-runs the same, and the critic then flags them.
@@ -124,7 +124,7 @@ function migrateCompound(m: CompoundModel): CompoundModel {
 /**
  * Any spec (v1, or v2 with fields missing) → CanonicalSpec. Pure apart from defaulting `context.asOf` to today when
  * neither the spec nor `opts.asOf` has one. Never mutates its input. Idempotent: migrateSpec(migrateSpec(s)) deep-equals
- * migrateSpec(s). Accepts a compound model even before ModelDef is widened (contract flip, wave 2).
+ * migrateSpec(s). A no-op on current proposals (migrate.test.ts); it stays permanently for saved v1 models.
  */
 export function migrateSpec(spec: ModelSpec | CanonicalSpec, opts: { asOf?: string } = {}): CanonicalSpec {
   const m = spec.model as RowsModel | VariablesModel | CompoundModel;

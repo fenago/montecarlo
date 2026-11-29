@@ -1,6 +1,6 @@
 # Module contract and ownership (v2)
 
-Owner: architect · Last updated: 2026-11-29 · `SPEC_VERSION = 2` · Decisions: [ADR 0004](adr/0004-robust-modeling-v2.md), [ADR 0005](adr/0005-compound-model-kind.md), [ADR 0006](adr/0006-period-index-time-axis.md) · Plan: [build-plan-v2.md](build-plan-v2.md)
+Owner: architect · Last updated: 2026-11-29 · `SPEC_VERSION = 2` · Decisions: [ADR 0004](adr/0004-robust-modeling-v2.md), [ADR 0005](adr/0005-compound-model-kind.md), [ADR 0006](adr/0006-period-index-time-axis.md), [ADR 0007](adr/0007-shared-dates-helper.md) · Plan: [build-plan-v2.md](build-plan-v2.md)
 
 Types live in `src/engine/types.ts`. Methodology (every threshold, default and formula): `docs/research/robust-modeling.md` (cited as §n). UI behaviour: `docs/ux/data-context.md`. Agents may add internal helpers freely but must not change these signatures without the architect.
 
@@ -26,7 +26,7 @@ Invariants:
 - **The raw dataset is never mutated.** Every run is `raw → prepareForSpec(spec)`, so a spec plus the raw file reproduces a result (seeded). This is also the Supabase seam: we save raw uploads and specs, never prepared copies.
 - **Settings in the spec, evidence on the Proposal.** `ModelSpec` holds only what the user or proposer *chose* (prep, hints, time-series settings, dependence, fit mode). `PrepReport`, `FitReport`, `ValidationReport`, `CriticFinding` are derived, live on `Proposal`, and are recomputed; they are never stored in the spec.
 - **Every consumer reads `migrateSpec(spec)`** (a `CanonicalSpec`), never the raw spec. That is what lets producers and consumers migrate in different waves.
-- **Pure engine modules never import `src/data`.** Only the orchestrators (`src/engine/worker.ts`, `src/services/*`) call `prepare`/`prepareForSpec`.
+- **Pure engine modules never import `src/data`**, with one exception: the pure, type-only-dependent `src/data/dates.ts` (`inWindow`, date parsing; [ADR 0007](adr/0007-shared-dates-helper.md)). Only the orchestrators (`src/engine/worker.ts`, `src/services/*`) call `prepare`/`prepareForSpec`.
 - Row numbers in every report are 0-based indices into the **raw** `Dataset.rows`.
 
 ## 2. Module table
@@ -71,22 +71,35 @@ Sports-analytics entries (unchanged):
 | Variables | `dependence` (replaces `sampling`), `timeSeries` (settings + `series` ids), `paramUncertainty`; inputs gain `fitMode`, `round`, `timeUnit`. |
 | Compound | new `kind: "compound"` for `lead-time-demand` (ADR 0005). |
 | Dependence | one `Dependence` type for all kinds; `source` drives the UX "Auto" state. |
-| Reports | `PrepReport` (reason `aggregated` for duplicate periods; `regular`, `calendar`), `FitReport` (with `SeriesSummary`, alternatives, histogram, `round`), `ValidationReport` (grade + reasons + holdout), `CriticFinding` (`severity` fix/info, `caps` B/C, `fixes[].patch: SpecPatch`). |
+| Reports | `PrepReport` (reason `aggregated` for duplicate periods; `regular`, `calendar`), `FitReport` (with `SeriesSummary`, alternatives, histogram, `round`), `ValidationReport` (grade + reasons + holdout + `details[]`, the numbers behind the reasons), `CriticFinding` (`severity` fix/info, `caps` B/C, `fixes[].patch: SpecPatch`). |
 | Proposal | `prep`, `fits`, `validation`, `checks`, `notesUsed`, `hints`. |
-| Result | `probabilityCI`, `percentileCI`, `convergence`, `serviceMetrics`, `stress { independent, strong }`, `clipped`, `dependenceNote`. |
+| Result | `probabilityCI`, `percentileCI`, `convergence`, `serviceMetrics`, `stress { independent, strong, verdict? "small" \| "large" }` (verdict from `simulate#stressVerdict`), `clipped`, `dependenceNote`. |
 | Profile | roles `group`/`outcome`/`actual`; `discrete`, `nonNumeric`, `robustOutliers`, `scaleMix`, `granularity`, `regular`, `calendar`, `unit`. |
 
-## 4. Transition shims (all tagged `v2-shim` in `types.ts`; removed per the build plan)
-| Shim | Why | Removed |
+## 4. Transition shims (tagged `v2-shim` in `types.ts`): wave-4 status, 2026-11-29
+Wave 4 removes a shim only when nothing still reads it and typecheck and the tests stay green. Each owner below must change their files before the architect deletes the shim. Line numbers are as of 2026-11-29.
+
+| Shim | Status | What still needs it (owner: file:line) |
 |---|---|---|
-| New v2 fields optional (`RowsModel`, `VariablesModel`, `ModelSpec`, `ColumnProfile`, `SimulationResult`) | v1 producers still compile | wave 4 (made required where the type says so) |
-| `RowsModel.amountCv` `@deprecated`, **optional since the flip** | v1 producers still emit it | deleted wave 4 |
-| `VariablesModel.sampling` optional `@deprecated` | v1 writers/readers | wave 4 |
-| `normal.truncateAtZero` `@deprecated` | v1 writers; migrateSpec converts | wave 4 |
-| ~~`Distribution` = v1 families~~ **flipped 2026-11-29**: `Distribution` includes gamma/studentT; `DistributionV2`, `DistributionTypeV2` are aliases (`DistributionV1` names the v1 members) | — | aliases folded wave 4 |
-| ~~`ModelDef` = rows \| variables~~ **flipped 2026-11-29**: `ModelDef` includes compound; `ModelDefV2` is an alias. Placeholder branches (`simulate` and `spec.ts#validateSpec/defaultParameters` throw "not yet supported" for compound; minimal gamma/studentT cases in `spec.ts#DistributionSchema`/`checkDistribution` and `ui/dist.ts`; `ProposalCard` shows "2 (daily demand and lead time)") | — | owners replace in wave 2 (wave 3 for ProposalCard); alias folded wave 4 |
-| `CanonicalSpec` separate from `ModelSpec` | consumers get required fields before producers emit them | wave 4 (`type CanonicalSpec = ModelSpec`) |
-| `migrateSpec` fills v1-preserving defaults | saved v1 models re-run the same | permanent (v1 → v2 migration of saved models) |
+| `migrateSpec` fills v1-preserving defaults | **permanent** (saved v1 models) | — |
+| `CanonicalSpec` separate from `ModelSpec` | stays until every v2 field is required | the required-field list below |
+| `ColumnProfile.discrete` required | blocked | data-engineer: `src/data/profile.ts:263–265` (`discrete` can be undefined) · ai-model-proposer: `src/engine/propose.fixtures.ts:37` |
+| `SimulationResult.convergence` required | blocked by one fixture | ai-model-proposer: `src/engine/critic.test.ts` (a result fixture without `convergence`) |
+| `ModelSpec.prep` / `context` / `autoTrials` required | blocked | ai-model-proposer: `src/engine/propose.ts:1384` (shared builder) · statistician: `src/engine/simulate.ts:768` (`expectedRowsTotal` builds a spec without `prep`/`autoTrials`), `simulate.test.ts`, `validate.test.ts` · frontend-engineer: `src/services/runSimulation.test.ts` · ai-model-proposer: `critic.test.ts` · architect: `migrate.test.ts` (v1 fixtures; these move to an explicit legacy input type when the field becomes required) |
+| `RowsModel.dependence` / `boundsMeaning` / `estimateBias` / `amountNoise` required | blocked (test fixtures only) | statistician: `simulate.test.ts` (about 16–25 rows literals), `validate.test.ts` (3) · ai-model-proposer: `spec.test.ts`, `critic.test.ts` · frontend-engineer: `runSimulation.test.ts` · architect: `migrate.test.ts` |
+| `VariablesModel.dependence` / `paramUncertainty` required | blocked | ai-model-proposer: `src/engine/propose.ts` `buildMatchupModel` (~1268–1291) · sports-analytics-modeler: `src/engine/sports/specs.ts:292, 324` · tests: `simulate.test.ts`, `critic.test.ts`, `runSimulation.test.ts`, `migrate.test.ts` |
+| `RowsModel.amountCv` `@deprecated` | still read | ai-model-proposer: `src/engine/spec.ts:99` (schema), `:780` (range check), `:941–959` (`defaultParameters` emits a `model.amountCv` knob for unmigrated v1 specs) · frontend-engineer: `src/ui/format.ts:82–83` · tests: `simulate.test.ts:73–159`, `critic.test.ts:78, 357`, `spec.test.ts:229–232` |
+| `VariablesModel.sampling` `@deprecated` | still **emitted** | producers: ai-model-proposer `src/engine/propose.ts:1291` (matchup), sports-analytics-modeler `src/engine/sports/specs.ts:292, 324` · readers: `src/engine/spec.ts:135, 812, 818` · tests: `spec.test.ts:154`, `propose.test.ts:198, 508, 550–552`, `simulate.test.ts:176–289, 772`, `critic.test.ts:386` |
+| `normal.truncateAtZero` `@deprecated` | still **emitted** | producers: ai-model-proposer `src/engine/propose.ts:1274, 1282` (matchup points) · statistician `src/engine/fit.ts:110` (`fitDistribution`, now called only by `fit.test.ts`, so delete it) · readers: statistician `src/engine/distributions.ts:13, 670, 765, 845, 950–951`, `src/engine/simulate.ts:129` · ai-model-proposer `src/engine/critic.ts:1180`, `src/engine/spec.ts:45` · frontend-engineer `src/ui/dist.ts:146–161` · tests: `distributions.test.ts:46, 355`, `fit.test.ts:13–50`, `propose.test.ts:511`, `simulate.test.ts:284, 770` |
+| `DistributionV2`, `DistributionTypeV2`, `ModelDefV2` aliases | still imported | statistician: `fit.ts`, `distributions.ts`, `distributions.test.ts`, `dependence.test.ts`, `fit.test.ts` · frontend-engineer: `src/ui/state.ts:10, 148`, `src/ui/FitsPanel.tsx:1, 11, 35` · `types.ts` itself (`FitFamily`, `FitReport.dist`). A find-and-replace `DistributionV2 → Distribution` in each owner's files lets the architect delete them. |
+| `DistributionV1` | keep | names the v1 members; it becomes the base of the legacy input type |
+
+Order for the owners' follow-up:
+1. Stop emitting the deprecated fields. The matchup builder in `propose.ts` and `sports/specs.ts` emit `dependence: { method: "independent", source: "default" }`, `paramUncertainty: "off"` and `truncate: { lower: 0 }`. The statistician deletes `fitDistribution`.
+2. Update the readers and fixtures listed above.
+3. The architect then deletes the three deprecated fields, folds the aliases, makes the v2 fields required, adds a `LegacySpec` input type for `migrateSpec` (saved v1 JSON), and sets `type CanonicalSpec = ModelSpec`.
+
+`migrate.test.ts` proves the producers are ready: `migrateSpec` is a no-op on every heuristic proposal for the samples.
 
 ## 5. Dataset.meta (added 2026-11-29, additive)
 `Dataset.meta?: Record<string, unknown>` carries non-tabular source context. Producers set a `kind` string and keep it structured-cloneable (it travels to the simulation worker). Consumers ignore kinds they don't recognise. It is **not** sent to `/api/propose-model`. `prepare` copies it unchanged to the prepared dataset. Current kinds:
@@ -94,7 +107,7 @@ Sports-analytics entries (unchanged):
 
 ## 6. Rules
 - `src/engine/**` and `src/data/**` never import React or touch the DOM (except `parseFile`, which reads a `File`).
-- Pure engine modules never import `src/data/**`; only `worker.ts` and `src/services/*` orchestrate prepare → simulate.
+- Pure engine modules never import `src/data/**` except `src/data/dates.ts` (ADR 0007: it stays pure and imports `src/engine` with `import type` only). Only `worker.ts` and `src/services/*` orchestrate prepare → simulate.
 - Simulation, validation holdouts and stress runs execute in the Web Worker, never on the UI thread. `critique`, `gradeModel`, `fitInput` (single input) and `applyPatch` are cheap and may run on the main thread.
 - No `eval`, no `new Function`.
 - The browser never holds `ANTHROPIC_API_KEY`. Notes go to Claude only when the switch is on.

@@ -45,6 +45,9 @@ describe("parseCfbQuestion", () => {
     expect(parseCfbQuestion("Will Georgia win by at least 6.5?")).toEqual({ market: "margin", spreadTarget: 6.5, spreadDirection: "above", atLeast: 6.5 });
     expect(parseCfbQuestion("Will Georgia lose by at least 3?")).toEqual({ market: "margin", spreadTarget: -2.5, spreadDirection: "below", atLeast: 3 });
     expect(parseCfbQuestion("Will Georgia lose by 14 or more?")).toEqual({ market: "margin", spreadTarget: -13.5, spreadDirection: "below", atLeast: 14 });
+    // "N points or more" (statistician wave-4 re-review: previously fell through to the generic > N)
+    expect(parseCfbQuestion("Will Georgia win by 7 points or more?")).toEqual({ market: "margin", spreadTarget: 6.5, spreadDirection: "above", atLeast: 7 });
+    expect(parseCfbQuestion("Will Georgia lose by 3 points or more?")).toEqual({ market: "margin", spreadTarget: -2.5, spreadDirection: "below", atLeast: 3 });
     expect(parseCfbQuestion("Will Georgia lose to Alabama?")).toEqual({ market: "margin", spreadTarget: 0, spreadDirection: "below" });
     expect(parseCfbQuestion("Will they score fewer than 45 total points?")).toMatchObject({ market: "total", totalLine: 45, totalDirection: "below" });
     expect(parseCfbQuestion("Will the total be less than 50 points?")).toMatchObject({ market: "total", totalLine: 50, totalDirection: "below" });

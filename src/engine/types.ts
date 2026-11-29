@@ -4,10 +4,12 @@
  * Change only via the architect (bump SPEC_VERSION and update docs/architecture/contract.md).
  * Decision record: docs/architecture/adr/0004-robust-modeling-v2.md (and 0005 for the compound model kind).
  *
- * TRANSITION SHIMS (search for "v2-shim"): while modules migrate (build plan waves 1–3), new v2 fields are optional and
- * a few v1 fields survive as @deprecated so v1 producers still compile. Consumers never read a raw spec: they call
- * `migrateSpec()` (src/engine/migrate.ts), which returns a `CanonicalSpec` with every v2 field filled. Wave 4 makes the
- * fields required, deletes the deprecated ones and turns `CanonicalSpec` into an alias of `ModelSpec`.
+ * TRANSITION SHIMS (search for "v2-shim"): some v2 fields are still optional and a few v1 fields survive as @deprecated
+ * so that the remaining producers and fixtures compile. Consumers never read a raw spec. They call `migrateSpec()`
+ * (src/engine/migrate.ts), which returns a `CanonicalSpec` with every v2 field filled.
+ * Wave 4 status (2026-11-29): no shim can be removed yet without the owners' edits. contract.md §4 lists every remaining
+ * producer and reader by file:line, plus the removal order. After that: required fields, the deprecated fields deleted,
+ * `type CanonicalSpec = ModelSpec`, the *V2 aliases folded, and a legacy input type for `migrateSpec` (saved v1 models).
  */
 export const SPEC_VERSION = 2; // v2: robust modelling (prep, fits, time series, dependence, compound, validation, critic)
 
@@ -70,7 +72,7 @@ export interface ColumnProfile {
   topValues?: { value: string; count: number }[]; // categories/text
   roles: RoleHint[]; // best guess first; a user's ColumnSetting.role is moved to the front by applyColumnSettings
   sample: CellValue[]; // first few non-empty values
-  // v2 (v2-shim: optional until data-engineer wave 1 fills them; then required where marked)
+  // v2 (v2-shim: still optional; blockers in contract.md §4)
   /** Integer-valued with ≤ 30 distinct values (counts, days). Required after wave 1. */
   discrete?: boolean;
   /** Cells that are present but not numbers in an otherwise numeric column (UX flag "mixed"). */
@@ -218,7 +220,7 @@ export type DistributionV1 =
       mean: number;
       sd: number;
       truncate?: Truncate;
-      /** @deprecated v1 clamp max(0, x). v2-shim: migrateSpec turns it into truncate {lower: 0}; delete in wave 4. */
+      /** @deprecated v1 clamp max(0, x). v2-shim: migrateSpec turns it into truncate {lower: 0}; blockers in contract.md §4. */
       truncateAtZero?: boolean;
     }
   | { type: "lognormal"; mean: number; sd: number; truncate?: Truncate } // arithmetic mean/sd (friendlier sliders)
@@ -234,11 +236,11 @@ export type GammaDist = { type: "gamma"; shape: number; scale: number; truncate?
 export type StudentTDist = { type: "studentT"; mean: number; scale: number; df: number; logScale?: boolean; truncate?: Truncate };
 /** The full v2 family set (contract flip, start of wave 2). */
 export type Distribution = DistributionV1 | GammaDist | StudentTDist;
-/** v2-shim alias, folded in wave 4. */
+/** v2-shim alias; folded once its importers switch (contract.md §4). */
 export type DistributionV2 = Distribution;
 
 export type DistributionType = Distribution["type"];
-/** v2-shim alias, folded in wave 4. */
+/** v2-shim alias; folded once its importers switch (contract.md §4). */
 export type DistributionTypeV2 = DistributionType;
 /** Families the fitter can be pinned to ("Distribution per input" knob). */
 export type FitFamily = Exclude<DistributionTypeV2, "constant"> | "empirical-smooth";
@@ -294,7 +296,7 @@ export interface RowsModel {
   actualColumn?: string; // realised values for calibration (estimate bias / amount CV from data)
   threePointShape: "pert" | "triangular";
   probabilityMultiplier: number; // 1 = as recorded
-  // v2 (v2-shim: optional until ai-model-proposer wave 2 emits them; migrateSpec fills them)
+  // v2 (v2-shim: still optional; blockers in contract.md §4)
   dependence?: Dependence;
   boundsMeaning?: BoundsMeaning;
   estimateBias?: number; // multiplier on every three-point draw, 1 = unbiased (0.8–1.5)
@@ -304,7 +306,7 @@ export interface RowsModel {
   probabilityCalibration?: "as-recorded" | "stage-history";
   /**
    * @deprecated v1. v2-shim: optional since the wave-2 contract flip; migrateSpec → amountNoise {cv, discount 0,
-   * source "assumed"} and CanonicalSpec omits it. Deleted in wave 4.
+   * source "assumed"} and CanonicalSpec omits it. Blockers in contract.md §4.
    */
   amountCv?: number;
 }
@@ -348,11 +350,11 @@ export interface VariablesModel {
   horizon: number; // periods per trial (>= 1)
   periodLabel?: string; // "month", "day" …
   aggregate: "sum" | "mean" | "last" | "min" | "max"; // flow → sum, stock → last (§4.9)
-  // v2 (v2-shim: optional until wave 2)
+  // v2 (v2-shim: still optional; blockers in contract.md §4)
   dependence?: Dependence;
   timeSeries?: TimeSeriesSettings;
   paramUncertainty?: ParamUncertainty;
-  /** @deprecated v1. v2-shim: migrateSpec → dependence.method; delete in wave 4. */
+  /** @deprecated v1. v2-shim: migrateSpec → dependence.method; blockers in contract.md §4. */
   sampling?: "independent" | "bootstrapRows";
 }
 
@@ -376,7 +378,7 @@ export interface CompoundModel {
 
 /** Contract flip (start of wave 2): ModelDef includes the compound kind (ADR 0005). */
 export type ModelDef = RowsModel | VariablesModel | CompoundModel;
-/** v2-shim alias, folded in wave 4. */
+/** v2-shim alias; folded once its importers switch (contract.md §4). */
 export type ModelDefV2 = ModelDef;
 
 /** A UI knob bound to a scalar field of the spec via a dot path, e.g. "model.dependence.strength", "prep.outliers". */
@@ -413,7 +415,7 @@ export interface ModelSpec {
   trials: number;
   seed: number;
   parameters: ParameterDef[]; // global knobs; per-input distribution editors are generated from the inputs
-  // v2 (v2-shim: optional until wave 2; migrateSpec fills them)
+  // v2 (v2-shim: still optional; blockers in contract.md §4)
   prep?: PrepOptions;
   context?: SpecContext;
   autoTrials?: boolean; // extend trials until P(target) is ±1 pt (cap 100k)
@@ -592,7 +594,7 @@ export interface SimulationResult {
   histogram: { edges: number[]; counts: number[] }; // edges.length = counts.length + 1
   sensitivity: { label: string; rho: number }[]; // top inputs by |Spearman rho|, sorted desc (shared factor included)
   durationMs: number;
-  // v2 (v2-shim: optional until statistician wave 2; convergence becomes required)
+  // v2 (v2-shim: still optional; blockers in contract.md §4)
   probabilityCI?: [number, number]; // 95%
   percentileCI?: { p5: [number, number]; p50: [number, number]; p95: [number, number] }; // order-statistic 95%
   convergence?: { seMean: number; seP?: number; trialsForOnePt?: number; converged: boolean; extended: boolean };

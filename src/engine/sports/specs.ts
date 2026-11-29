@@ -121,14 +121,14 @@ export function parseCfbQuestion(question: string): CfbQuestion {
   // "lose by fewer than 7" → margin > −7; "lose by more than 7" / "lose by 7 or more" → margin < −7.
   // (The generic question parser would read these as "win by more than 7", the opposite event.)
   // "at least N" / "N or more" means ≥ N: with whole-number margins that is > N − 0.5.
-  const lose = /\bloses?\s+by\s+(fewer than|less than|under|more than|over|at least)?\s*(\d+(?:\.\d+)?)(\s*(?:\+|or more\b))?/.exec(q);
+  const lose = /\bloses?\s+by\s+(fewer than|less than|under|more than|over|at least)?\s*(\d+(?:\.\d+)?)(\s*(?:points?\s*)?(?:\+|or more\b))?/.exec(q);
   if (lose) {
     const n = Number(lose[2]);
     const fewer = lose[1] === "fewer than" || lose[1] === "less than" || lose[1] === "under";
     if (!fewer && (lose[1] === "at least" || lose[3])) return { market: "margin", spreadTarget: -atLeastCut(n), spreadDirection: "below", atLeast: n };
     return { market: "margin", spreadTarget: -n, spreadDirection: fewer ? "above" : "below" };
   }
-  const atl = /\bby\s+(?:at least\s+(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:\+|or more\b))/.exec(q);
+  const atl = /\bby\s+(?:at least\s+(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*(?:points?\s*)?(?:\+|or more\b))/.exec(q);
   if (atl) {
     const n = Number(atl[1] ?? atl[2]);
     return { market: "margin", spreadTarget: atLeastCut(n), spreadDirection: "above", atLeast: n };

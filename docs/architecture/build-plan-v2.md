@@ -6,10 +6,23 @@ Owner: architect · Date: 2026-11-29 · Contract: [`contract.md`](contract.md) �
 | Step | State |
 |---|---|
 | Wave 0: contract | **done** |
-| Wave 1: building blocks | **done** (committed; typecheck + 460 tests green) |
-| Contract flip | **done** (uncommitted change by the architect; typecheck + tests green). Wave-1 owners' contract questions decided in [`contract.md` §7](contract.md#7-contract-decisions-at-the-wave-2-start-2026-11-29-architect) and [ADR 0006](adr/0006-period-index-time-axis.md). |
-| Wave 2: engine on v2 | **next** |
-| Waves 3–4, acceptance gate | pending |
+| Wave 1: building blocks | **done** |
+| Contract flip | **done** (contract decisions in [`contract.md` §7](contract.md#7-contract-decisions-at-the-wave-2-start-2026-11-29-architect), [ADR 0006](adr/0006-period-index-time-axis.md)) |
+| Wave 2: engine on v2 | **done** |
+| Wave 3: integration | **done**. `src/engine/pipeline.test.ts` has no `it.todo` left: PP-1, LT-1, WP-1, WP-3, TP-2, PP-4, PP-2 (editing a distribution changes the result) and KAT-11 end to end (the notes reach prep, `notesUsed` and `assumptions`) are all real tests. |
+| Wave 4: cleanup | **done for the architect's part, pending the owners' follow-up.** Contract additions: `SimulationResult.stress.verdict`, `ValidationReport.details`. The dates-helper exception is recorded ([ADR 0007](adr/0007-shared-dates-helper.md)). No shim could be removed without editing other owners' files, so every remaining shim is **listed** with its readers by file:line in [`contract.md` §4](contract.md#4-transition-shims-tagged-v2-shim-in-typests-wave-4-status-2026-11-29), together with the removal order. |
+| Research status | `docs/research/robust-modeling.md` says **implemented** (statistician sign-off §13.4). Its "pending PP-2 / KAT-11" note is now stale: both have landed. |
+| Acceptance gate | **pending QA's final pass** (item 2). Architect review (item 3): see below. |
+
+### Architect review (acceptance gate item 3), 2026-11-29
+| Check | Result |
+|---|---|
+| No `v2-shim` left | **Not met yet (all shims listed).** Every shim is listed with its owner and file:line in contract.md §4. Removing them needs owner edits first: the matchup builder (`propose.ts`, `sports/specs.ts`) still emits `sampling` and `truncateAtZero`. |
+| No React or DOM in `src/engine` / `src/data` | **Pass.** No React imports and no `document`, `localStorage` or `navigator`. `fetch` appears only in `src/data/samples.ts` and `src/data/sources/collegeFootball.ts` (I/O loaders, not DOM). |
+| Only the worker and services import `prepare` | **Pass.** Outside tests, `src/engine/worker.ts` and `src/services/proposeModel.ts` are the only importers. `propose.ts` imports `src/data/dates.ts` only (ADR 0007). |
+| Simulation, holdout and stress run only in the worker | **Pass.** `simulate` and `validateModel` are called only in `worker.ts`. `services/runSimulation.ts` runs the same `execRun`/`execAssess` on the main thread only when `Worker` is undefined (tests, SSR). The UI imports cheap pure helpers only: `stressVerdict`, `MAX_TRIALS`/`MIN_TRIALS`, `holdoutVerdict`, `gradeModel`. Note: those imports pull `simulate.ts` and `validate.ts` into the main chunk (660 kB). Code-splitting the constants and helpers into a small module would shrink it. |
+| No secrets in the bundle | **Pass.** A production build has no `sk-ant`, `ANTHROPIC_API_KEY`, `service_role` or `api.anthropic.com`. There are no `VITE_*` secrets, and `.env*` is git-ignored. The key is read only in `netlify/functions/propose-model.mts`. |
+| Notes leave the browser only with the Claude switch | **Pass.** `proposeModelSmart` returns the local proposal before any POST when `useClaude` is false (`src/services/proposeModel.ts:77`). `context` (notes, non-dismissed hints, columns) is attached only to the Claude POST. No other `fetch` carries notes. Phase-2 note: `spec.context.hints` holds note-derived text, so `SupabaseRepository.saveModel` stores it. That is the user's own data under RLS, but the privacy copy should say so. |
 
 Statistician's wave-1 rule and tolerance changes (`docs/research/robust-modeling.md` §13.1: the lognormal/gamma AICc tie rule, the bimodality guard, Besag–Clifford GOF stopping, log-t only for non-negative quantities, the horizon overhang rule, the log-linear convexity guard, the sequential seasonal F-test, KAT-4.4a checked over replications, KAT-4.5's conditional variance, the empirical bank error, the new normCdf) are **acknowledged** by the architect and are the method of record. Acceptance gate 1 still requires the final §13 note to list every tolerance changed in waves 2–3.
 
