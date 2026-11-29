@@ -250,6 +250,8 @@ export interface TuneResult {
   totalMae: number;
   logScore: number;
   logScoreTotal: number;
+  /** Share of |total − μ_T| ≤ σ_T on the tuning weeks (decides `totalBiasDof`). */
+  coverageTotal: number;
   n: number;
 }
 
@@ -261,6 +263,7 @@ export interface TuneGrid {
   lambdaHfa?: number[];
   ratingVarScale?: number[];
   totalVarScale?: number[];
+  totalBiasDof?: boolean[];
 }
 
 export const DEFAULT_GRID: TuneGrid = {
@@ -271,16 +274,21 @@ export const DEFAULT_GRID: TuneGrid = {
   lambdaHfa: [10, 30, 100, 300, 1000],
   ratingVarScale: [0.25, 0.5, 0.75, 1, 1.5],
   totalVarScale: [0.25, 0.5, 0.75, 1, 1.5],
+  totalBiasDof: [false, true],
 };
+
+/** Minimum weeks 4–8 ±1σ totals coverage for adopting the shrinkage-bias dof term in σ_T (statistician C4). */
+export const TOTAL_BIAS_DOF_MIN_COVERAGE = 0.66;
 
 /** Brier differences smaller than this on ~290 tuning games are noise: treat as ties, break by margin MAE. */
 export const BRIER_TIE_BAND = 0.001;
 
 /**
  * Fixed starting point for tuning, independent of the committed defaults (so re-running the tuner is
- * reproducible): untuned fields come from DEFAULT_RATING_OPTIONS, κ starts at 1 (the exact Bayes-risk sandwich).
+ * reproducible): untuned fields come from DEFAULT_RATING_OPTIONS, κ starts at 1 (the exact Bayes-risk sandwich) and
+ * totals σ starts without the shrinkage-bias term.
  */
-export const TUNING_BASE: RatingOptions = { ...DEFAULT_RATING_OPTIONS, ratingVarScale: 1, totalVarScale: 1 };
+export const TUNING_BASE: RatingOptions = { ...DEFAULT_RATING_OPTIONS, ratingVarScale: 1, totalVarScale: 1, totalBiasDof: false };
 
 /**
  * Grid search scored on the tuning segment (weeks 4–8) only, in three stages from TUNING_BASE:
@@ -324,6 +332,12 @@ export function tune(games: readonly SeasonGame[], grid: TuneGrid = DEFAULT_GRID
         rows.map((r) => r.sdT),
         rows.map((r) => r.t),
       ),
+      coverageTotal: coverage(
+        rows.map((r) => r.muT),
+        rows.map((r) => r.sdT),
+        rows.map((r) => r.t),
+        1,
+      ),
     };
   };
   const margin: TuneResult[] = [];
@@ -336,14 +350,24 @@ export function tune(games: readonly SeasonGame[], grid: TuneGrid = DEFAULT_GRID
   const bestMargin = [...band].sort((a, b) => a.mae - b.mae)[0].options;
   const total: TuneResult[] = grid.lambdaTotal.map((lambdaTotal) => evalRows({ ...bestMargin, lambdaTotal }));
   total.sort((a, b) => a.totalMae - b.totalMae);
-  // σ calibration last: rating-variance scales by Gaussian log score (they barely move the means)
+  // σ calibration last: rating-variance scales by Gaussian log score (they barely move the means). Both totals σ
+  // variants (with / without the shrinkage-bias dof term) are scored; the bias term is adopted for totals only if
+  // its weeks 4–8 ±1σ total coverage at its best κ_T is at least TOTAL_BIAS_DOF_MIN_COVERAGE (statistician C4).
   const spread: TuneResult[] = [];
-  for (const ratingVarScale of grid.ratingVarScale ?? [base.ratingVarScale])
-    for (const totalVarScale of grid.totalVarScale ?? [base.totalVarScale])
-      spread.push(evalRows({ ...total[0].options, ratingVarScale, totalVarScale }));
+  for (const totalBiasDof of grid.totalBiasDof ?? [base.totalBiasDof])
+    for (const ratingVarScale of grid.ratingVarScale ?? [base.ratingVarScale])
+      for (const totalVarScale of grid.totalVarScale ?? [base.totalVarScale])
+        spread.push(evalRows({ ...total[0].options, ratingVarScale, totalVarScale, totalBiasDof }));
   const bestM = [...spread].sort((a, b) => a.logScore - b.logScore)[0].options.ratingVarScale;
-  const bestT = [...spread].sort((a, b) => a.logScoreTotal - b.logScoreTotal)[0].options.totalVarScale;
-  return { best: { ...total[0].options, ratingVarScale: bestM, totalVarScale: bestT }, margin, total, spread };
+  const bestTotal = (flag: boolean) => spread.filter((r) => r.options.totalBiasDof === flag).sort((a, b) => a.logScoreTotal - b.logScoreTotal)[0];
+  const withB = bestTotal(true);
+  const chosenT = withB && withB.coverageTotal >= TOTAL_BIAS_DOF_MIN_COVERAGE ? withB : (bestTotal(false) ?? withB);
+  return {
+    best: { ...total[0].options, ratingVarScale: bestM, totalVarScale: chosenT.options.totalVarScale, totalBiasDof: chosenT.options.totalBiasDof },
+    margin,
+    total,
+    spread,
+  };
 }
 
 function runBacktestLite(games: readonly SeasonGame[], o: RatingOptions, fbs: Set<string>) {

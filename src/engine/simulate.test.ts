@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type {
+  CanonicalSpec,
   CellValue,
   CompoundModel,
   ContextHint,
@@ -17,23 +18,36 @@ import type {
   VariablesModel,
 } from "./types";
 import { SPEC_VERSION } from "./types";
+import { defaultPrep, migrateSpec } from "./migrate";
 import { expectedRowsTotal, simulate, spearman, STRESS_VERDICT, stressVerdict, summarize, trialsNeeded, widenThreePoint } from "./simulate";
 import { createRng } from "./rng";
 
-function spec(model: ModelDef, extra: Partial<ModelSpec> = {}): ModelSpec {
-  return {
+/** Test input: the v2 model fields may be left out (they take the migrateSpec defaults); v1 fields drive the legacy tests. */
+type Loose<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
+type TestModel = Loose<RowsModel, "dependence" | "boundsMeaning" | "estimateBias" | "amountNoise"> | Loose<VariablesModel, "dependence" | "paramUncertainty"> | CompoundModel;
+
+/** A full v2 spec (prep, context, autoTrials and every v2 model field set), the shape simulate gets in production. */
+function full(template: TemplateId, model: TestModel, seed: number, extra: Partial<ModelSpec>): CanonicalSpec {
+  return migrateSpec({
     version: SPEC_VERSION,
-    template: model.kind === "rows" ? "uncertain-amount-rollup" : "period-projection",
+    template,
     title: "t",
     explanation: "e",
     assumptions: [],
-    model,
+    model: model as ModelDef,
     output: { label: "out", unit: "number" },
     trials: 50_000,
-    seed: 7,
+    seed,
     parameters: [],
+    prep: { ...defaultPrep(), duplicates: "keep" },
+    context: { asOf: "2026-11-29", hints: [] },
+    autoTrials: false,
     ...extra,
-  };
+  });
+}
+
+function spec(model: TestModel, extra: Partial<ModelSpec> = {}): CanonicalSpec {
+  return full(model.kind === "rows" ? "uncertain-amount-rollup" : "period-projection", model, 7, extra);
 }
 
 function ds(rows: Record<string, string | number | null>[]): Dataset {
@@ -137,7 +151,7 @@ describe("simulate — rows model", () => {
   });
 
   it("is reproducible, clamps trials and reports progress", () => {
-    const m: ModelDef = { kind: "rows", amountColumn: "v", probabilityColumn: "p", threePointShape: "pert", amountCv: 0.1, probabilityMultiplier: 1 };
+    const m: TestModel = { kind: "rows", amountColumn: "v", probabilityColumn: "p", threePointShape: "pert", amountCv: 0.1, probabilityMultiplier: 1 };
     const data = ds([{ v: 10, p: 0.5 }, { v: 20, p: 0.3 }]);
     const a = simulate(spec(m, { trials: 5000, seed: 3 }), data);
     const b = simulate(spec(m, { trials: 5000, seed: 3 }), data);
@@ -233,7 +247,7 @@ describe("simulate — variables model", () => {
   });
 
   it("P(target) for a known case", () => {
-    const m: ModelDef = {
+    const m: TestModel = {
       kind: "variables",
       inputs: [input("u", { type: "uniform", min: 0, max: 10 })],
       expression: "u",
@@ -254,7 +268,7 @@ describe("simulate — variables model", () => {
   });
 
   it("histogram has 40 bins covering every sample; degenerate output is widened", () => {
-    const m: ModelDef = { kind: "variables", inputs: [input("z", { type: "normal", mean: 5, sd: 1 })], expression: "z", horizon: 1, aggregate: "sum", sampling: "independent" };
+    const m: TestModel = { kind: "variables", inputs: [input("z", { type: "normal", mean: 5, sd: 1 })], expression: "z", horizon: 1, aggregate: "sum", sampling: "independent" };
     const r = simulate(spec(m), empty);
     expect(r.histogram.counts.length).toBe(40);
     expect(r.histogram.edges.length).toBe(41);
@@ -268,7 +282,7 @@ describe("simulate — variables model", () => {
   });
 
   it("reports unknown variables and non-finite results", () => {
-    const m: ModelDef = { kind: "variables", inputs: [input("a", { type: "constant", value: 1 })], expression: "a + q", horizon: 1, aggregate: "sum", sampling: "independent" };
+    const m: TestModel = { kind: "variables", inputs: [input("a", { type: "constant", value: 1 })], expression: "a + q", horizon: 1, aggregate: "sum", sampling: "independent" };
     expect(() => simulate(spec(m), empty)).toThrow("Unknown variable 'q'. Use one of: a");
     expect(() => simulate(spec({ ...m, expression: "a / 0" }), empty)).toThrow(/non-number/);
   });
@@ -311,8 +325,8 @@ function sampleDataset(file: string): Dataset {
   return { name: file, columns, rows, warnings: [] };
 }
 
-function v2(template: TemplateId, model: ModelDef, extra: Partial<ModelSpec> = {}): ModelSpec {
-  return { version: 2, template, title: "t", explanation: "e", assumptions: [], model, output: { label: "out", unit: "number" }, trials: 50_000, seed: 11, parameters: [], context: { asOf: "2026-11-29", hints: [] }, ...extra };
+function v2(template: TemplateId, model: TestModel, extra: Partial<ModelSpec> = {}): CanonicalSpec {
+  return full(template, model, 11, extra);
 }
 const rowsOf = (n: number, f: (i: number) => Record<string, CellValue>): Dataset => ({ name: "d", columns: Object.keys(f(0)), rows: Array.from({ length: n }, (_, i) => f(i)), warnings: [] });
 const month = (i: number, start = 2023) => `${start + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
@@ -342,7 +356,7 @@ const compound = (demand: VariableInput, leadTime: VariableInput, extra: Partial
 describe("simulate v2 — rows: factor dependence, bounds, bias, window (§5.3, §7)", () => {
   it("KAT-5.3a: 100 deals p = 0.5, ρ = 0.3 → sd of the count 22.47 ± 0.3; ρ = 0 → 5.00 ± 0.05", () => {
     const deals = rowsOf(100, () => ({ a: 1, p: 0.5 }));
-    const m = (rho: number): ModelDef => ({ kind: "rows", amountColumn: "a", probabilityColumn: "p", threePointShape: "pert", probabilityMultiplier: 1, dependence: factor(rho), amountNoise: noNoise });
+    const m = (rho: number): TestModel => ({ kind: "rows", amountColumn: "a", probabilityColumn: "p", threePointShape: "pert", probabilityMultiplier: 1, dependence: factor(rho), amountNoise: noNoise });
     const r3 = simulate(v2("weighted-pipeline", m(0.3)), deals);
     const r0 = simulate(v2("weighted-pipeline", m(0)), deals);
     expect(Math.abs(r3.stats.sd - Math.sqrt(25 + (9900 * Math.asin(0.3)) / (2 * Math.PI)))).toBeLessThan(0.3);
@@ -376,7 +390,7 @@ describe("simulate v2 — rows: factor dependence, bounds, bias, window (§5.3, 
     expect(r.stress!.independent.p5).toBeGreaterThan(r.stress!.strong.p5);
     expect(r.stress!.independent.p95).toBeLessThan(r.stress!.strong.p95);
     expect(r.stress!.independent.p).toBeLessThan(r.stress!.strong.p!); // P(> 140) grows with linkage
-    const plain: ModelDef = { kind: "rows", lowColumn: "optimistic_days", modeColumn: "most_likely_days", highColumn: "pessimistic_days", threePointShape: "pert", probabilityMultiplier: 1 };
+    const plain: TestModel = { kind: "rows", lowColumn: "optimistic_days", modeColumn: "most_likely_days", highColumn: "pessimistic_days", threePointShape: "pert", probabilityMultiplier: 1 };
     expect(simulate(v2("three-point-rollup", plain, { trials: 1000 }), pe, undefined, { stress: false }).stress).toBeUndefined();
   });
 
@@ -436,7 +450,7 @@ describe("simulate v2 — rows: factor dependence, bounds, bias, window (§5.3, 
 
   it("KAT-7.3: 24 amounts of 1 with CV 0.1 → sd 0.490 ± 0.01 at ρ = 0, 1.377 ± 0.03 at ρ = 0.3; the mean stays 24", () => {
     const rows = rowsOf(24, () => ({ a: 1 }));
-    const m = (rho: number): ModelDef => ({ kind: "rows", amountColumn: "a", threePointShape: "pert", probabilityMultiplier: 1, dependence: factor(rho), amountNoise: { cv: 0.1, discount: 0, source: "assumed" } });
+    const m = (rho: number): TestModel => ({ kind: "rows", amountColumn: "a", threePointShape: "pert", probabilityMultiplier: 1, dependence: factor(rho), amountNoise: { cv: 0.1, discount: 0, source: "assumed" } });
     const r0 = simulate(v2("uncertain-amount-rollup", m(0)), rows);
     const r3 = simulate(v2("uncertain-amount-rollup", m(0.3)), rows);
     expect(Math.abs(r0.stats.sd - 0.1 * Math.sqrt(24))).toBeLessThan(0.01);
@@ -448,7 +462,7 @@ describe("simulate v2 — rows: factor dependence, bounds, bias, window (§5.3, 
 
   it("amount discount: the noise has mean 1 − discount; expectedRowsTotal agrees", () => {
     const rows = rowsOf(10, (i) => ({ a: 100 * (i + 1), p: 0.5 }));
-    const m: ModelDef = { kind: "rows", amountColumn: "a", probabilityColumn: "p", threePointShape: "pert", probabilityMultiplier: 1, dependence: factor(0.15), amountNoise: { cv: 0.2, discount: 0.1, source: "data" } };
+    const m: TestModel = { kind: "rows", amountColumn: "a", probabilityColumn: "p", threePointShape: "pert", probabilityMultiplier: 1, dependence: factor(0.15), amountNoise: { cv: 0.2, discount: 0.1, source: "data" } };
     const r = simulate(v2("weighted-pipeline", m), rows);
     const expected = 0.5 * 0.9 * 5500;
     expect(expectedRowsTotal(m as RowsModel, rows)).toBeCloseTo(expected, 6);
@@ -457,7 +471,7 @@ describe("simulate v2 — rows: factor dependence, bounds, bias, window (§5.3, 
 
   it("group factor: rows sharing a group move together more than across groups", () => {
     const rows = rowsOf(40, (i) => ({ a: 1, p: 0.5, g: i % 2 ? "x" : "y" }));
-    const base: ModelDef = { kind: "rows", amountColumn: "a", probabilityColumn: "p", threePointShape: "pert", probabilityMultiplier: 1, amountNoise: noNoise };
+    const base: TestModel = { kind: "rows", amountColumn: "a", probabilityColumn: "p", threePointShape: "pert", probabilityMultiplier: 1, amountNoise: noNoise };
     const flat = simulate(v2("weighted-pipeline", { ...base, dependence: factor(0.1) }), rows);
     const grouped = simulate(v2("weighted-pipeline", { ...base, dependence: factor(0.1, { groupColumn: "g", withinGroup: 0.5 }) }), rows);
     expect(grouped.stats.sd).toBeGreaterThan(flat.stats.sd * 1.5);
@@ -477,9 +491,9 @@ describe("simulate v2 — rows: factor dependence, bounds, bias, window (§5.3, 
 
   it("window keeps rows closing by the end date; slip removes a share of the rest (WP-1 on the sample)", () => {
     const sp = sampleDataset("sales_pipeline.csv");
-    const m: ModelDef = { kind: "rows", labelColumn: "deal", amountColumn: "amount", probabilityColumn: "win_probability", threePointShape: "pert", probabilityMultiplier: 1, dependence: { method: "factor", strength: 0.15, source: "default" }, amountNoise: { cv: 0.1, discount: 0, source: "assumed" } };
+    const m: TestModel = { kind: "rows", labelColumn: "deal", amountColumn: "amount", probabilityColumn: "win_probability", threePointShape: "pert", probabilityMultiplier: 1, dependence: { method: "factor", strength: 0.15, source: "default" }, amountNoise: { cv: 0.1, discount: 0, source: "assumed" } };
     const all = simulate(v2("weighted-pipeline", m, { trials: 10_000, target: { value: 400_000, direction: "above" } }), sp);
-    const win: ModelDef = { ...m, window: { dateColumn: "close_month", end: "2026-12-31" } };
+    const win: TestModel = { ...m, window: { dateColumn: "close_month", end: "2026-12-31" } };
     const q = simulate(v2("weighted-pipeline", win, { trials: 10_000, target: { value: 400_000, direction: "above" } }), sp);
     const inWindow = sp.rows.filter((r) => String(r.close_month) <= "2026-12");
     const exp = inWindow.reduce((s, r) => s + (r.amount as number) * (r.win_probability as number), 0);
@@ -505,7 +519,7 @@ describe("simulate v2 — variables: parameter uncertainty, copula, series (§3.
     const mu = raw.reduce((a, b) => a + b) / 10;
     const s = Math.sqrt(raw.reduce((a, b) => a + (b - mu) ** 2, 0) / 9);
     const xs = raw.map((x) => (x - mu) / s); // x̄ = 0, s = 1 exactly
-    const m: ModelDef = { kind: "variables", inputs: [{ id: "x", label: "X", column: "x", dist: { type: "normal", mean: 0, sd: 1 }, range: { min: -5, max: 5 } }], expression: "x", horizon: 1, aggregate: "sum", paramUncertainty: "on", dependence: indep };
+    const m: TestModel = { kind: "variables", inputs: [{ id: "x", label: "X", column: "x", dist: { type: "normal", mean: 0, sd: 1 }, range: { min: -5, max: 5 } }], expression: "x", horizon: 1, aggregate: "sum", paramUncertainty: "on", dependence: indep };
     const r = simulate(v2("single-metric", m, { trials: 100_000 }), rowsOf(10, (i) => ({ x: xs[i] })));
     expect(Math.abs(r.stats.sd ** 2 - (9 / 7) * 1.1)).toBeLessThan(0.02);
     // auto = on for n < 30; off keeps the plain N(0, 1)
@@ -533,7 +547,7 @@ describe("simulate v2 — variables: parameter uncertainty, copula, series (§3.
       { id: "b", label: "B", dist: { type: "lognormal", mean: 10, sd: 5 }, range: { min: 0, max: 50 } },
     ];
     const dep: Dependence = { method: "copula", matrix: { ids: ["a", "b"], spearman: [[1, 0.6], [0.6, 1]] }, source: "data" };
-    const m = (expression: string): ModelDef => ({ kind: "variables", inputs, expression, horizon: 1, aggregate: "sum", paramUncertainty: "off", dependence: dep });
+    const m = (expression: string): TestModel => ({ kind: "variables", inputs, expression, horizon: 1, aggregate: "sum", paramUncertainty: "off", dependence: dep });
     const ra = simulate(v2("single-metric", m("a + 0 * b")), empty);
     const rb = simulate(v2("single-metric", m("b + 0 * a")), empty);
     expect(Math.abs(ra.sensitivity.find((s) => s.label === "B")!.rho - 0.6)).toBeLessThan(0.01);
@@ -556,7 +570,7 @@ describe("simulate v2 — variables: parameter uncertainty, copula, series (§3.
     // residuals 5·(+1, −1, −1, +1) are orthogonal to [1, t] and have no lag-1 correlation: OLS recovers 100 + 2t exactly
     const pat = [1, -1, -1, 1];
     const data = rowsOf(36, (t) => ({ month: month(t), y: 100 + 2 * t + 5 * pat[t % 4] }));
-    const m: ModelDef = { kind: "variables", inputs: [{ id: "y", label: "Y", column: "y", dist: { type: "normal", mean: 0, sd: 1 }, range: { min: 0, max: 1 } }], expression: "y", horizon: 12, aggregate: "sum", paramUncertainty: "auto", dependence: indep, timeSeries: tsSettings(["y"], { seasonality: "off" }) };
+    const m: TestModel = { kind: "variables", inputs: [{ id: "y", label: "Y", column: "y", dist: { type: "normal", mean: 0, sd: 1 }, range: { min: 0, max: 1 } }], expression: "y", horizon: 12, aggregate: "sum", paramUncertainty: "auto", dependence: indep, timeSeries: tsSettings(["y"], { seasonality: "off" }) };
     const r = simulate(v2("period-projection", m), data);
     expect(Math.abs(r.stats.mean - 2196)).toBeLessThan(3);
   });
@@ -570,7 +584,7 @@ describe("simulate v2 — variables: parameter uncertainty, copula, series (§3.
       const data = rowsOf(36, (t) => ({ month: month(t), y: 100 + 2 * t + 5 * rng.normal() }));
       let future = 0;
       for (let t = 36; t < 48; t++) future += 100 + 2 * t + 5 * rng.normal();
-      const m: ModelDef = { kind: "variables", inputs: [{ id: "y", label: "Y", column: "y", dist: { type: "normal", mean: 0, sd: 1 }, range: { min: 0, max: 1 } }], expression: "y", horizon: 12, aggregate: "sum", paramUncertainty: "auto", dependence: indep, timeSeries: tsSettings(["y"]) };
+      const m: TestModel = { kind: "variables", inputs: [{ id: "y", label: "Y", column: "y", dist: { type: "normal", mean: 0, sd: 1 }, range: { min: 0, max: 1 } }], expression: "y", horizon: 12, aggregate: "sum", paramUncertainty: "auto", dependence: indep, timeSeries: tsSettings(["y"]) };
       const r = simulate(v2("period-projection", m, { trials: 1000, seed: rep + 1 }), data, undefined, { stress: false });
       if (future >= r.stats.p10 && future <= r.stats.p90) hits++;
       meanSum += r.stats.mean / R;
@@ -588,7 +602,7 @@ describe("simulate v2 — variables: parameter uncertainty, copula, series (§3.
     });
     const data: Dataset = { name: "x", columns: ["month", "revenue", "expenses"], rows, warnings: [] };
     const inputs: VariableInput[] = ["revenue", "expenses"].map((c) => ({ id: c, label: c, column: c, dist: { type: "normal", mean: 0, sd: 1 }, range: { min: 0, max: 1 } }));
-    const m = (dep: Dependence, trendUncertainty: boolean): ModelDef => ({ kind: "variables", inputs, expression: "revenue - expenses", horizon: 12, aggregate: "sum", paramUncertainty: "off", dependence: dep, timeSeries: tsSettings(["revenue", "expenses"], { trend: "linear", seasonality: "off", trendUncertainty }) });
+    const m = (dep: Dependence, trendUncertainty: boolean): TestModel => ({ kind: "variables", inputs, expression: "revenue - expenses", horizon: 12, aggregate: "sum", paramUncertainty: "off", dependence: dep, timeSeries: tsSettings(["revenue", "expenses"], { trend: "linear", seasonality: "off", trendUncertainty }) });
     const fixed = simulate(v2("period-projection", m(indep, false)), data);
     expect(Math.abs(fixed.stats.sd - Math.sqrt(12) * 10 * Math.sqrt(2 - 1.8)) / 15.5).toBeLessThan(0.1);
     const apart = simulate(v2("period-projection", m({ method: "independent", source: "user" }, false)), data);
@@ -613,7 +627,7 @@ describe("simulate v2 — variables: parameter uncertainty, copula, series (§3.
   it("KAT-11 drift: +5%/year on a flat monthly series → the month-12 mean is ×1.05; level hints apply from their date", () => {
     const rng = createRng(9);
     const flat = rowsOf(36, (t) => ({ month: month(t), y: 100 + 3 * rng.normal() }));
-    const m: ModelDef = { kind: "variables", inputs: [{ id: "y", label: "Y", column: "y", dist: { type: "normal", mean: 0, sd: 1 }, range: { min: 0, max: 1 } }], expression: "y", horizon: 12, aggregate: "last", paramUncertainty: "off", dependence: indep, timeSeries: tsSettings(["y"]) };
+    const m: TestModel = { kind: "variables", inputs: [{ id: "y", label: "Y", column: "y", dist: { type: "normal", mean: 0, sd: 1 }, range: { min: 0, max: 1 } }], expression: "y", horizon: 12, aggregate: "last", paramUncertainty: "off", dependence: indep, timeSeries: tsSettings(["y"]) };
     const hint = (h: ContextHint): HintEntry => ({ ...h, id: "h", text: "", source: "notes" } as HintEntry);
     const base = simulate(v2("period-projection", m, { trials: 20_000 }), flat);
     const drift = simulate(v2("period-projection", m, { trials: 20_000, context: { asOf: "2026-01-01", hints: [hint({ kind: "drift", ratePerYear: 0.05 })] } }), flat);
@@ -756,7 +770,7 @@ describe("simulate v2 — convergence, intervals, auto-trials (§8.2)", () => {
   });
 
   it("auto-trials extend until the P(target) half-width is ≤ 1 point (capped at 100k)", () => {
-    const m: ModelDef = { kind: "variables", inputs: [{ id: "u", label: "U", dist: { type: "uniform", min: 0, max: 1 }, range: { min: 0, max: 1 } }], expression: "u", horizon: 1, aggregate: "sum", paramUncertainty: "off", dependence: indep };
+    const m: TestModel = { kind: "variables", inputs: [{ id: "u", label: "U", dist: { type: "uniform", min: 0, max: 1 }, range: { min: 0, max: 1 } }], expression: "u", horizon: 1, aggregate: "sum", paramUncertainty: "off", dependence: indep };
     const r = simulate(v2("single-metric", m, { trials: 2000, autoTrials: true, target: { value: 0.5, direction: "above" } }), empty);
     expect(r.convergence!.extended).toBe(true);
     expect(r.trials).toBeGreaterThanOrEqual(9000);
@@ -768,10 +782,20 @@ describe("simulate v2 — convergence, intervals, auto-trials (§8.2)", () => {
   });
 
   it("migrates v1 specs: truncateAtZero is now a proper truncation (no point mass at 0)", () => {
-    const r = simulate(
-      spec({ kind: "variables", inputs: [input("x", { type: "normal", mean: 1, sd: 1, truncateAtZero: true })], expression: "x", horizon: 1, aggregate: "sum", sampling: "independent" }),
-      empty,
-    );
+    // A raw saved-v1 spec (no prep/context/autoTrials, v1 fields only): simulate must migrate it itself.
+    const legacy = {
+      version: 1,
+      template: "period-projection",
+      title: "t",
+      explanation: "e",
+      assumptions: [],
+      model: { kind: "variables", inputs: [input("x", { type: "normal", mean: 1, sd: 1, truncateAtZero: true })], expression: "x", horizon: 1, aggregate: "sum", sampling: "independent" },
+      output: { label: "out", unit: "number" },
+      trials: 50_000,
+      seed: 7,
+      parameters: [],
+    } as unknown as ModelSpec;
+    const r = simulate(legacy, empty);
     expect(r.stats.min).toBeGreaterThan(0);
     expect(Math.abs(r.stats.mean - 1.2876)).toBeLessThan(0.006 * 2); // KAT-3.4 through the engine (v1 clamp: 1.0833)
   });

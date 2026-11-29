@@ -50,10 +50,12 @@ if (doTune) {
     console.log(`| ${r.options.lambda} | ${inf(r.options.halfLifeWeeks)} | ${inf(r.options.cap)} | ${r.options.lambdaHfa} | ${r.brier.toFixed(4)} | ${r.logLoss.toFixed(4)} | ${r.mae.toFixed(2)} |`);
   console.log("\n| λ_total | total MAE |\n|---:|---:|");
   for (const r of res.total) console.log(`| ${r.options.lambdaTotal} | ${r.totalMae.toFixed(2)} |`);
-  console.log("\n| κ_margin | κ_total | margin log score | total log score |\n|---:|---:|---:|---:|");
-  for (const r of res.spread) console.log(`| ${r.options.ratingVarScale} | ${r.options.totalVarScale} | ${r.logScore.toFixed(4)} | ${r.logScoreTotal.toFixed(4)} |`);
+  console.log("\n| totals dof + bias term | κ_margin | κ_total | margin log score | total log score | total ±1σ coverage |\n|---|---:|---:|---:|---:|---:|");
+  for (const r of res.spread)
+    console.log(`| ${r.options.totalBiasDof ? "yes" : "no"} | ${r.options.ratingVarScale} | ${r.options.totalVarScale} | ${r.logScore.toFixed(4)} | ${r.logScoreTotal.toFixed(4)} | ${(100 * r.coverageTotal).toFixed(1)}% |`);
+  console.log(`\nTotals σ: shrinkage-bias dof term ${options.totalBiasDof ? "adopted" : "NOT adopted"} (rule: adopt only if weeks 4–8 ±1σ total coverage ≥ ${100 * backtest.TOTAL_BIAS_DOF_MIN_COVERAGE}% at its best κ_T).`);
   const d = ratings.DEFAULT_RATING_OPTIONS;
-  const same = ["lambda", "halfLifeWeeks", "cap", "lambdaHfa", "lambdaTotal", "ratingVarScale", "totalVarScale"].every((k) => options[k] === d[k]);
+  const same = ["lambda", "halfLifeWeeks", "cap", "lambdaHfa", "lambdaTotal", "ratingVarScale", "totalVarScale", "totalBiasDof"].every((k) => options[k] === d[k]);
   console.log(`\nWinner: ${report.optionsText(options)}.`);
   console.log(same ? "Matches the committed DEFAULT_RATING_OPTIONS.\n" : "DIFFERS from the committed DEFAULT_RATING_OPTIONS — update src/engine/sports/ratings.ts if intended.\n");
 }
