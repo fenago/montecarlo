@@ -93,11 +93,13 @@ export interface CfbQuestion {
   /** Total-points line, if one was given. */
   totalLine?: number;
   totalDirection?: "above" | "below";
-  /** Team-A spread target (A must win by more than this), if a signed spread was given ("+7" → −7). */
+  /** Team-A margin threshold, if a signed spread ("+7" → −7) or a "lose by …" phrase was given. */
   spreadTarget?: number;
+  /** "above" (default): P(margin > target). "below": P(margin < target), e.g. "lose by more than 7" → margin < −7. */
+  spreadDirection?: "above" | "below";
 }
 
-const BY_MARGIN_RE = /\bby\s+(?:more than|over|at least|\d)/;
+const BY_MARGIN_RE = /\bby\s+(?:more than|over|under|fewer than|less than|at least|\d)/;
 const TOTAL_RE = /\b(totals?|combined|o\/u|over\/under|points scored|both teams score|total points)\b|\b(over|under)\s+\d/;
 
 export function parseCfbQuestion(question: string): CfbQuestion {
@@ -106,11 +108,27 @@ export function parseCfbQuestion(question: string): CfbQuestion {
   if (isTotal) {
     const m = /\b(over|under|total(?: points)?(?: of)?|o\/u)\s*(\d+(?:\.\d+)?)/.exec(q) ?? /(\d+(?:\.\d+)?)\s*(?:total\s*)?points/.exec(q);
     const line = m ? Number(m[2] ?? m[1]) : undefined;
-    return { market: "total", ...(line !== undefined && Number.isFinite(line) ? { totalLine: line } : {}), totalDirection: /\bunder\b/.test(q) && !/\bover\b/.test(q) ? "below" : "above" };
+    return { market: "total", ...(line !== undefined && Number.isFinite(line) ? { totalLine: line } : {}), totalDirection: totalDirection(q) };
   }
   const plus = /(?:^|[\s(])\+\s?(\d+(?:\.\d+)?)/.exec(q);
   if (plus) return { market: "margin", spreadTarget: -Number(plus[1]) };
+  // "lose by fewer than 7" → margin > −7; "lose by more than 7" / "lose by 7 or more" → margin < −7.
+  // (The generic question parser would read these as "win by more than 7", the opposite event.)
+  const lose = /\bloses?\s+by\s+(fewer than|less than|under|more than|over|at least)?\s*(\d+(?:\.\d+)?)/.exec(q);
+  if (lose) {
+    const n = Number(lose[2]);
+    const fewer = lose[1] === "fewer than" || lose[1] === "less than" || lose[1] === "under";
+    return { market: "margin", spreadTarget: -n, spreadDirection: fewer ? "above" : "below" };
+  }
+  if (/\bloses?\b/.test(q)) return { market: "margin", spreadTarget: 0, spreadDirection: "below" };
   return { market: "margin" };
+}
+
+/** Over unless the question only asks for fewer/less/under/at most ("over/under 52.5" stays over). */
+function totalDirection(q: string): "above" | "below" {
+  const below = /\b(under|fewer|less|below|at most)\b|\bno more than\b/.test(q);
+  const above = /\b(over|above|more than|at least)\b/.test(q.replace(/\bno more than\b/g, ""));
+  return below && !above ? "below" : "above";
 }
 
 // ---------- Choice + model builders ----------
@@ -176,6 +194,7 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
     };
   }
   const value = pq.spreadTarget ?? margin;
+  const direction = pq.spreadDirection ?? "above";
   const rel = ctx.a.rating - ctx.b.rating;
   return {
     ...base,
@@ -188,7 +207,22 @@ export function cfbChoice(question: string, meta: CfbMatchupMeta, teamA: string,
     ],
     expression: "rating_edge + home_edge + noise",
     output: { label: `${teamA} win margin`, unit: "number" },
-    target: { value, direction: "above", label: value === 0 ? "Win" : value > 0 ? `Win by more than ${value}` : `Lose by fewer than ${-value} (or win)` },
+    target: {
+      value,
+      direction,
+      label:
+        direction === "below"
+          ? value === 0
+            ? "Lose"
+            : value < 0
+              ? `Lose by more than ${-value}`
+              : `Win by less than ${value} (or lose)`
+          : value === 0
+            ? "Win"
+            : value > 0
+              ? `Win by more than ${value}`
+              : `Lose by fewer than ${-value} (or win)`,
+    },
     alternatives: [`Ask about the total ("over 52.5 total points") for an over/under, or flip the teams to see ${teamB}'s side.`],
   };
 }

@@ -8,113 +8,115 @@
 <body>
 <x-dc>
 <helmet>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
+@font-face{font-family:'Mona Sans';src:url(/_blob/48627e325b585360d37aee298916c40b) format('woff2');font-weight:200 900;font-style:normal;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Mona Sans';src:url(/_blob/59d9f186707f53703cd17d5f3ecb99a5) format('woff2');font-weight:200 900;font-style:normal;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
 body{margin:0}
-a{color:#0062CC}a:hover{color:#004A99}
+a{color:#544AE9}a:hover{color:#4339D0}
 </style>
 </helmet>
-<div style="width: 1440px; height: 1024px; box-sizing: border-box; position: relative; overflow: hidden; background: #EEF1F6; font-family: Inter, -apple-system, system-ui, sans-serif; color: #1D1D1F;">
-  <div aria-hidden="true" style="position: absolute; width: 720px; height: 720px; left: -160px; top: -220px; border-radius: 50%; background: #9CC8FF; filter: blur(120px); opacity: 0.7;"></div>
-  <div aria-hidden="true" style="position: absolute; width: 640px; height: 640px; right: -120px; top: 160px; border-radius: 50%; background: #D9C6FF; filter: blur(120px); opacity: 0.7;"></div>
-  <div aria-hidden="true" style="position: absolute; width: 560px; height: 560px; left: 420px; bottom: -260px; border-radius: 50%; background: #BFF0E0; filter: blur(120px); opacity: 0.6;"></div>
+<div style="width: 1440px; height: 1024px; box-sizing: border-box; position: relative; overflow: hidden; background: #F6F8FB; font-family: 'Mona Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif; color: #0D1117;">
+  <div aria-hidden="true" style="position: absolute; width: 760px; height: 760px; left: -200px; top: -260px; border-radius: 50%; background: #61D8FE; filter: blur(140px); opacity: 0.35;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 680px; height: 680px; right: -160px; top: 120px; border-radius: 50%; background: #7360A8; filter: blur(140px); opacity: 0.22;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 560px; height: 560px; left: 460px; bottom: -280px; border-radius: 50%; background: #FF5CAD; filter: blur(140px); opacity: 0.14;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 420px; height: 420px; right: 280px; bottom: -200px; border-radius: 50%; background: #E8458B; filter: blur(140px); opacity: 0.08;"></div>
 
   <div style="position: relative; height: 100%; box-sizing: border-box; padding: 24px 40px 40px; display: flex; flex-direction: column; gap: 24px;">
-    <header style="display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-radius: 18px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 32px rgba(31,38,64,0.08); backdrop-filter: blur(24px) saturate(180%);">
+    <header style="display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-radius: 18px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 32px rgba(13,17,23,0.08); backdrop-filter: blur(24px) saturate(180%);">
       <div style="display: flex; align-items: center; gap: 12px;">
-        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true"><rect x="2" y="16" width="4" height="10" rx="2" fill="#0A84FF"></rect><rect x="9" y="8" width="4" height="18" rx="2" fill="#0A84FF"></rect><rect x="16" y="4" width="4" height="22" rx="2" fill="#5E5CE6"></rect><rect x="23" y="12" width="4" height="14" rx="2" fill="#5E5CE6"></rect></svg>
-        <span style="font-size: 17px; font-weight: 600; letter-spacing: -0.01em;">Monte Carlo Studio</span>
+        <img src="/_blob/5e4efdfb04398caa24553b13bf4ee45a" alt="DrLee.ai" width="103" height="32" style="display: block; height: 32px; width: auto;">
+        <span aria-hidden="true" style="width: 1px; height: 24px; background: rgba(13,17,23,0.14);"></span>
+        <span style="font-size: 17px; font-weight: 600; letter-spacing: -0.015em;">Monte Carlo Studio</span>
       </div>
       <nav aria-label="Progress" style="display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500;">
-        <span style="padding: 6px 14px; border-radius: 999px; background: rgba(10,132,255,0.14); color: #0062CC;">1 · Data</span>
-        <span style="padding: 6px 14px; border-radius: 999px; color: #5C5C61;">2 · Question</span>
-        <span style="padding: 6px 14px; border-radius: 999px; color: #5C5C61;">3 · Model</span>
-        <span style="padding: 6px 14px; border-radius: 999px; color: #5C5C61;">4 · Simulate</span>
+        <span style="padding: 6px 14px; border-radius: 999px; background: rgba(84,74,233,0.10); color: #4339D0;">1 · Data</span>
+        <span style="padding: 6px 14px; border-radius: 999px; color: #4A5260;">2 · Question</span>
+        <span style="padding: 6px 14px; border-radius: 999px; color: #4A5260;">3 · Model</span>
+        <span style="padding: 6px 14px; border-radius: 999px; color: #4A5260;">4 · Simulate</span>
       </nav>
-      <a href="Main.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(0,0,0,0.08); background: rgba(255,255,255,0.7); font: 500 13px Inter, sans-serif; color: #1D1D1F; text-decoration: none;">Use a file instead</a>
+      <a href="Main.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(0,0,0,0.08); background: rgba(255,255,255,0.7); font: 500 13px 'Mona Sans', -apple-system, system-ui, sans-serif; color: #0D1117; text-decoration: none;">Use a file instead</a>
     </header>
 
     <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px;">
-      <section aria-label="Pick a matchup" style="display: flex; flex-direction: column; gap: 20px; padding: 28px; border-radius: 28px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.75); box-shadow: 0 12px 40px rgba(31,38,64,0.10); backdrop-filter: blur(30px) saturate(180%);">
+      <section aria-label="Pick a matchup" style="display: flex; flex-direction: column; gap: 20px; padding: 28px; border-radius: 28px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.75); box-shadow: 0 12px 40px rgba(13,17,23,0.10); backdrop-filter: blur(30px) saturate(180%);">
         <div style="display: flex; flex-direction: column; gap: 6px;">
-          <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5E5CE6;">Live data · ESPN</span>
-          <h2 style="margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.02em;">College football matchup</h2>
-          <p style="margin: 0; font-size: 15px; color: #5C5C61;">Pick two teams. We pull every completed game this season and simulate the matchup thousands of times.</p>
+          <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #544AE9;">Live data · ESPN</span>
+          <h2 style="margin: 0; font-size: 28px; font-weight: 680; letter-spacing: -0.045em;">College football matchup</h2>
+          <p style="margin: 0; font-size: 15px; color: #4A5260;">Pick two teams. We pull every completed game this season and simulate the matchup thousands of times.</p>
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 8px;">
           <label for="season" style="font-size: 13px; font-weight: 600;">Season</label>
-          <select id="season" style="height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.1); background: rgba(255,255,255,0.9); font: 500 15px Inter, sans-serif; color: #1D1D1F;"><option>2026</option><option>2025</option></select>
+          <select id="season" style="height: 44px; padding: 0 12px; border-radius: 12px; border: 1px solid rgba(0,0,0,0.1); background: rgba(255,255,255,0.9); font: 500 15px 'Mona Sans', -apple-system, system-ui, sans-serif; color: #0D1117;"><option>2026</option><option>2025</option></select>
         </div>
 
         <div style="display: grid; grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr); gap: 12px; align-items: end;">
           <div style="display: flex; flex-direction: column; gap: 8px;">
             <label for="ta" style="font-size: 13px; font-weight: 600;">Team A</label>
-            <input id="ta" type="text" value="Georgia Bulldogs" style="height: 52px; padding: 0 14px; border-radius: 14px; border: 2px solid #0A84FF; background: #FFFFFF; font: 600 16px Inter, sans-serif; color: #1D1D1F; box-sizing: border-box;">
+            <input id="ta" type="text" value="Georgia Bulldogs" style="height: 52px; padding: 0 14px; border-radius: 14px; border: 2px solid #544AE9; background: #FFFFFF; font: 600 16px 'Mona Sans', -apple-system, system-ui, sans-serif; color: #0D1117; box-sizing: border-box;">
           </div>
-          <span style="height: 52px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: #5C5C61;">VS</span>
+          <span style="height: 52px; display: flex; align-items: center; justify-content: center; font-size: 13px; font-weight: 700; color: #4A5260;">VS</span>
           <div style="display: flex; flex-direction: column; gap: 8px;">
             <label for="tb" style="font-size: 13px; font-weight: 600;">Team B</label>
-            <input id="tb" type="text" value="Alabama Crimson Tide" style="height: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid rgba(0,0,0,0.1); background: rgba(255,255,255,0.9); font: 600 16px Inter, sans-serif; color: #1D1D1F; box-sizing: border-box;">
+            <input id="tb" type="text" value="Alabama Crimson Tide" style="height: 52px; padding: 0 14px; border-radius: 14px; border: 1px solid rgba(0,0,0,0.1); background: rgba(255,255,255,0.9); font: 600 16px 'Mona Sans', -apple-system, system-ui, sans-serif; color: #0D1117; box-sizing: border-box;">
           </div>
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 8px;">
           <span style="font-size: 13px; font-weight: 600;">Where is the game?</span>
           <div role="group" aria-label="Venue" style="display: flex; gap: 6px; padding: 4px; border-radius: 14px; background: rgba(0,0,0,0.05);">
-            <button style="flex: 1; height: 40px; border-radius: 10px; border: none; background: #FFFFFF; box-shadow: 0 2px 8px rgba(0,0,0,0.08); font: 600 13px Inter, sans-serif; color: #1D1D1F;">Team A at home</button>
-            <button style="flex: 1; height: 40px; border-radius: 10px; border: none; background: transparent; font: 500 13px Inter, sans-serif; color: #1D1D1F;">Neutral site</button>
-            <button style="flex: 1; height: 40px; border-radius: 10px; border: none; background: transparent; font: 500 13px Inter, sans-serif; color: #1D1D1F;">Team B at home</button>
+            <button style="flex: 1; height: 40px; border-radius: 10px; border: none; background: #FFFFFF; box-shadow: 0 2px 8px rgba(0,0,0,0.08); font: 600 13px 'Mona Sans', -apple-system, system-ui, sans-serif; color: #0D1117;">Team A at home</button>
+            <button style="flex: 1; height: 40px; border-radius: 10px; border: none; background: transparent; font: 500 13px 'Mona Sans', -apple-system, system-ui, sans-serif; color: #0D1117;">Neutral site</button>
+            <button style="flex: 1; height: 40px; border-radius: 10px; border: none; background: transparent; font: 500 13px 'Mona Sans', -apple-system, system-ui, sans-serif; color: #0D1117;">Team B at home</button>
           </div>
-          <span style="font-size: 12px; color: #5C5C61;">Sets the starting home-field edge (±2.5 points). You can fine-tune it later.</span>
+          <span style="font-size: 12px; color: #4A5260;">Sets the starting home-field edge (±2.5 points). You can fine-tune it later.</span>
         </div>
 
         <div style="display: flex; flex-direction: column; gap: 10px; padding: 16px; border-radius: 18px; background: rgba(255,255,255,0.78);">
-          <div style="display: flex; justify-content: space-between; font-size: 14px;"><span style="font-weight: 600;">Georgia Bulldogs</span><span style="color: #5C5C61;">11 games · 34.2 scored · 15.1 allowed</span></div>
-          <div style="display: flex; justify-content: space-between; font-size: 14px;"><span style="font-weight: 600;">Alabama Crimson Tide</span><span style="color: #5C5C61;">12 games · 31.8 scored · 17.4 allowed</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 14px;"><span style="font-weight: 600;">Georgia Bulldogs</span><span style="color: #4A5260;">11 games · 34.2 scored · 15.1 allowed</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 14px;"><span style="font-weight: 600;">Alabama Crimson Tide</span><span style="color: #4A5260;">12 games · 31.8 scored · 17.4 allowed</span></div>
         </div>
 
         <div style="margin-top: auto; display: flex; gap: 12px; justify-content: flex-end; align-items: center;">
-          <span style="font-size: 13px; color: #5C5C61; margin-right: auto;">Only scores are fetched. Nothing you upload is sent.</span>
-          <a href="Simulate.dc.html" style="display: inline-flex; align-items: center; height: 48px; padding: 0 24px; border-radius: 999px; background: #0A84FF; font: 600 15px Inter, sans-serif; color: #FFFFFF; text-decoration: none; box-shadow: 0 6px 18px rgba(10,132,255,0.35);">Load games &amp; propose model</a>
+          <span style="font-size: 13px; color: #4A5260; margin-right: auto;">Only scores are fetched. Nothing you upload is sent.</span>
+          <a href="Simulate.dc.html" style="display: inline-flex; align-items: center; height: 48px; padding: 0 24px; border-radius: 999px; border: 1px solid rgba(4,18,27,0.10); background: #61D8FE; font: 640 15px 'Mona Sans', -apple-system, system-ui, sans-serif; color: #04121B; text-decoration: none; box-shadow: 0 6px 18px rgba(11,135,181,0.28);">Load games &amp; propose model</a>
         </div>
       </section>
 
       <section aria-label="Preview of the result" style="display: flex; flex-direction: column; gap: 20px;">
-        <div style="padding: 28px; border-radius: 28px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 16px 48px rgba(31,38,64,0.14); backdrop-filter: blur(30px) saturate(180%); display: flex; flex-direction: column; gap: 14px;">
-          <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #5E5CE6;">What you’ll get</span>
-          <div style="display: flex; align-items: baseline; gap: 12px;"><span style="font-size: 56px; font-weight: 700; letter-spacing: -0.03em; color: #0062CC;">61%</span><span style="font-size: 17px; font-weight: 600;">chance Georgia wins</span></div>
+        <div style="padding: 28px; border-radius: 28px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 16px 48px rgba(13,17,23,0.14); backdrop-filter: blur(30px) saturate(180%); display: flex; flex-direction: column; gap: 14px;">
+          <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #544AE9;">What you’ll get</span>
+          <div style="display: flex; align-items: baseline; gap: 12px;"><span style="font-size: 56px; font-weight: 700; letter-spacing: -0.03em; color: #544AE9;">61%</span><span style="font-size: 17px; font-weight: 600;">chance Georgia wins</span></div>
           <div style="display: flex; height: 14px; border-radius: 7px; overflow: hidden;" role="img" aria-label="Win probability bar: Georgia 61 percent, Alabama 39 percent">
-            <div style="width: 61%; background: #0A84FF;"></div>
-            <div style="width: 39%; background: #A9B4C6;"></div>
+            <div style="width: 61%; background: #61D8FE; box-shadow: inset 0 0 0 1.5px #0B87B5;"></div>
+            <div style="width: 39%; background: #D3D9E2;"></div>
           </div>
-          <div style="display: flex; justify-content: space-between; font-size: 13px; color: #5C5C61;"><span>Georgia 61%</span><span>Alabama 39%</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 13px; color: #4A5260;"><span>Georgia 61%</span><span>Alabama 39%</span></div>
         </div>
 
         <div style="flex: 1; display: flex; flex-direction: column; gap: 12px; padding: 24px; border-radius: 28px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.75); backdrop-filter: blur(30px) saturate(180%);">
           <h3 style="margin: 0; font-size: 17px; font-weight: 700;">Win margin across 10,000 simulated games</h3>
           <div role="img" aria-label="Histogram of Georgia's margin, centered near plus 4 points; bars right of zero are Georgia wins" style="flex: 1; display: flex; align-items: flex-end; gap: 5px; border-bottom: 1px solid rgba(0,0,0,0.12);">
-            <div style="flex: 1; height: 5%; border-radius: 5px 5px 2px 2px; background: #A9B4C6;"></div>
-            <div style="flex: 1; height: 11%; border-radius: 5px 5px 2px 2px; background: #A9B4C6;"></div>
-            <div style="flex: 1; height: 21%; border-radius: 5px 5px 2px 2px; background: #A9B4C6;"></div>
-            <div style="flex: 1; height: 36%; border-radius: 5px 5px 2px 2px; background: #A9B4C6;"></div>
-            <div style="flex: 1; height: 55%; border-radius: 5px 5px 2px 2px; background: #A9B4C6;"></div>
-            <div style="flex: 1; height: 74%; border-radius: 5px 5px 2px 2px; background: #0A84FF;"></div>
-            <div style="flex: 1; height: 92%; border-radius: 5px 5px 2px 2px; background: #0A84FF;"></div>
-            <div style="flex: 1; height: 98%; border-radius: 5px 5px 2px 2px; background: #0A84FF;"></div>
-            <div style="flex: 1; height: 86%; border-radius: 5px 5px 2px 2px; background: #0A84FF;"></div>
-            <div style="flex: 1; height: 66%; border-radius: 5px 5px 2px 2px; background: #0A84FF;"></div>
-            <div style="flex: 1; height: 44%; border-radius: 5px 5px 2px 2px; background: #0A84FF;"></div>
-            <div style="flex: 1; height: 26%; border-radius: 5px 5px 2px 2px; background: #0A84FF;"></div>
-            <div style="flex: 1; height: 13%; border-radius: 5px 5px 2px 2px; background: #0A84FF;"></div>
-            <div style="flex: 1; height: 6%; border-radius: 5px 5px 2px 2px; background: #0A84FF;"></div>
+            <div style="flex: 1; height: 5%; border-radius: 5px 5px 2px 2px; background: #D3D9E2;"></div>
+            <div style="flex: 1; height: 11%; border-radius: 5px 5px 2px 2px; background: #D3D9E2;"></div>
+            <div style="flex: 1; height: 21%; border-radius: 5px 5px 2px 2px; background: #D3D9E2;"></div>
+            <div style="flex: 1; height: 36%; border-radius: 5px 5px 2px 2px; background: #D3D9E2;"></div>
+            <div style="flex: 1; height: 55%; border-radius: 5px 5px 2px 2px; background: #D3D9E2;"></div>
+            <div style="flex: 1; height: 74%; border-radius: 5px 5px 2px 2px; background: #61D8FE; box-shadow: inset 0 0 0 1.5px #0B87B5;"></div>
+            <div style="flex: 1; height: 92%; border-radius: 5px 5px 2px 2px; background: #61D8FE; box-shadow: inset 0 0 0 1.5px #0B87B5;"></div>
+            <div style="flex: 1; height: 98%; border-radius: 5px 5px 2px 2px; background: #61D8FE; box-shadow: inset 0 0 0 1.5px #0B87B5;"></div>
+            <div style="flex: 1; height: 86%; border-radius: 5px 5px 2px 2px; background: #61D8FE; box-shadow: inset 0 0 0 1.5px #0B87B5;"></div>
+            <div style="flex: 1; height: 66%; border-radius: 5px 5px 2px 2px; background: #61D8FE; box-shadow: inset 0 0 0 1.5px #0B87B5;"></div>
+            <div style="flex: 1; height: 44%; border-radius: 5px 5px 2px 2px; background: #61D8FE; box-shadow: inset 0 0 0 1.5px #0B87B5;"></div>
+            <div style="flex: 1; height: 26%; border-radius: 5px 5px 2px 2px; background: #61D8FE; box-shadow: inset 0 0 0 1.5px #0B87B5;"></div>
+            <div style="flex: 1; height: 13%; border-radius: 5px 5px 2px 2px; background: #61D8FE; box-shadow: inset 0 0 0 1.5px #0B87B5;"></div>
+            <div style="flex: 1; height: 6%; border-radius: 5px 5px 2px 2px; background: #61D8FE; box-shadow: inset 0 0 0 1.5px #0B87B5;"></div>
           </div>
-          <div style="display: flex; justify-content: space-between; font-size: 12px; color: #5C5C61;"><span>Alabama by 25</span><span>Even</span><span>Georgia by 30</span></div>
+          <div style="display: flex; justify-content: space-between; font-size: 12px; color: #4A5260;"><span>Alabama by 25</span><span>Even</span><span>Georgia by 30</span></div>
           <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px;">
-            <div style="padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.8);"><div style="font-size: 12px; color: #5C5C61;">Most likely margin</div><div style="font-size: 22px; font-weight: 700; margin-top: 4px;">Georgia by 4</div></div>
-            <div style="padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.8);"><div style="font-size: 12px; color: #5C5C61;">Wins by 7+</div><div style="font-size: 22px; font-weight: 700; margin-top: 4px;">38%</div></div>
-            <div style="padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.8);"><div style="font-size: 12px; color: #5C5C61;">Close game (±3)</div><div style="font-size: 22px; font-weight: 700; margin-top: 4px;">24%</div></div>
+            <div style="padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.8);"><div style="font-size: 12px; color: #4A5260;">Most likely margin</div><div style="font-size: 22px; font-weight: 700; margin-top: 4px;">Georgia by 4</div></div>
+            <div style="padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.8);"><div style="font-size: 12px; color: #4A5260;">Wins by 7+</div><div style="font-size: 22px; font-weight: 700; margin-top: 4px;">38%</div></div>
+            <div style="padding: 14px; border-radius: 16px; background: rgba(255,255,255,0.8);"><div style="font-size: 12px; color: #4A5260;">Close game (±3)</div><div style="font-size: 22px; font-weight: 700; margin-top: 4px;">24%</div></div>
           </div>
         </div>
       </section>

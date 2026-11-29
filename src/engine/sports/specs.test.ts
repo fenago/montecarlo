@@ -6,6 +6,7 @@ import { simulate } from "../simulate";
 import { validateSpec, type ProposalChoice } from "../spec";
 import type { Dataset } from "../types";
 import fixture from "../../../data/cfb/2025-games.json";
+import { normCdf } from "../distributions";
 import { predictPair } from "./predict";
 import { fitRatings } from "./ratings";
 import { buildCfbMeta, cfbHomeEdge, cfbSpecInfo, orientContext, parseCfbQuestion, readCfbMeta, type CfbMatchupMeta } from "./specs";
@@ -32,6 +33,17 @@ describe("parseCfbQuestion", () => {
     expect(parseCfbQuestion("Will the total go over 52.5?")).toMatchObject({ market: "total", totalLine: 52.5, totalDirection: "above" });
     expect(parseCfbQuestion("Georgia vs Alabama under 48 points")).toMatchObject({ market: "total", totalLine: 48, totalDirection: "below" });
     expect(parseCfbQuestion("How many total points will be scored?")).toEqual({ market: "total", totalDirection: "above" });
+  });
+
+  it("reads 'lose' and 'fewer than' in the right direction (statistician review fix)", () => {
+    expect(parseCfbQuestion("Will Georgia lose by fewer than 7?")).toEqual({ market: "margin", spreadTarget: -7, spreadDirection: "above" });
+    expect(parseCfbQuestion("Will Georgia lose by under 3?")).toEqual({ market: "margin", spreadTarget: -3, spreadDirection: "above" });
+    expect(parseCfbQuestion("Will Georgia lose by more than 7?")).toEqual({ market: "margin", spreadTarget: -7, spreadDirection: "below" });
+    expect(parseCfbQuestion("Will Georgia lose to Alabama?")).toEqual({ market: "margin", spreadTarget: 0, spreadDirection: "below" });
+    expect(parseCfbQuestion("Will they score fewer than 45 total points?")).toMatchObject({ market: "total", totalLine: 45, totalDirection: "below" });
+    expect(parseCfbQuestion("Will the total be less than 50 points?")).toMatchObject({ market: "total", totalLine: 50, totalDirection: "below" });
+    expect(parseCfbQuestion("Will they score no more than 45 total points?")).toMatchObject({ totalDirection: "below" });
+    expect(parseCfbQuestion("over/under 52.5 total?")).toMatchObject({ totalLine: 52.5, totalDirection: "above" });
   });
 });
 
@@ -95,6 +107,21 @@ describe("proposeModel with a CFB season fit", () => {
     expect(s.model.inputs[1].dist).toEqual({ type: "constant", value: Math.round(fit.hfa * 100) / 100 });
     const plus = proposeModel("Georgia +3.5 vs Alabama", dataset, profiles).spec;
     expect(plus.target?.value).toBe(-3.5);
+  });
+
+  it("'lose by more than 7' simulates P(margin < −7) and matches the closed form", () => {
+    const { dataset, meta } = matchup(0);
+    const profiles = profileDataset(dataset);
+    const s = proposeModel("Will Georgia lose by more than 7?", dataset, profiles).spec;
+    expect(validateSpec(s, profiles).ok).toBe(true);
+    expect(s.target).toEqual({ value: -7, direction: "below", label: "Lose by more than 7" });
+    const { ctx, site } = orientContext(meta, "Georgia Bulldogs");
+    const p = predictPair(ctx, site);
+    const exact = normCdf((-7 - p.muMargin) / p.sigmaMargin);
+    const r = simulate({ ...s, trials: 100_000 }, dataset);
+    expect(Math.abs(r.probability! - exact)).toBeLessThan(3 * Math.sqrt((exact * (1 - exact)) / 100_000) + 1e-3);
+    const fewer = proposeModel("Will Georgia lose by fewer than 7?", dataset, profiles).spec;
+    expect(fewer.target).toMatchObject({ value: -7, direction: "above" });
   });
 
   it("builds a total-points spec for over/under questions", () => {

@@ -1,0 +1,270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Controls with How inputs behave</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:'Mona Sans';src:url(/_blob/48627e325b585360d37aee298916c40b) format('woff2');font-weight:200 900;font-style:normal;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Mona Sans';src:url(/_blob/59d9f186707f53703cd17d5f3ecb99a5) format('woff2');font-weight:200 900;font-style:normal;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+body{margin:0}
+a{color:#544AE9}a:hover{color:#4339D0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1100px; box-sizing: border-box; position: relative; overflow: hidden; background: #F6F8FB; font-family: 'Mona Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif; color: #0D1117; font-size: 15px; line-height: 1.55;">
+  <div aria-hidden="true" style="position: absolute; width: 760px; height: 760px; left: -200px; top: -260px; border-radius: 50%; background: #61D8FE; filter: blur(140px); opacity: 0.35;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 680px; height: 680px; right: -160px; top: 120px; border-radius: 50%; background: #7360A8; filter: blur(140px); opacity: 0.22;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 560px; height: 560px; left: 460px; bottom: -280px; border-radius: 50%; background: #FF5CAD; filter: blur(140px); opacity: 0.14;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 420px; height: 420px; right: 280px; bottom: -200px; border-radius: 50%; background: #E8458B; filter: blur(140px); opacity: 0.08;"></div>
+
+  <div style="position: relative; height: 100%; box-sizing: border-box; padding: 24px 40px 40px; display: flex; flex-direction: column; gap: 24px;">
+    <header style="display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-radius: 18px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 32px rgba(13,17,23,0.08); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <img src="/_blob/5e4efdfb04398caa24553b13bf4ee45a" alt="DrLee.ai" width="103" height="32" style="display: block; height: 32px; width: auto;">
+        <span aria-hidden="true" style="width: 1px; height: 24px; background: rgba(13,17,23,0.14);"></span>
+        <span style="font-size: 17px; font-weight: 600; letter-spacing: -0.015em;">Monte Carlo Studio</span>
+      </div>
+      <nav aria-label="Progress">
+        <ol style="display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; font-weight: 500; line-height: 1.2;">
+          <li style="padding: 6px 14px; border-radius: 999px; background: #0D1117; color: #FFFFFF;">1 · Data</li>
+          <li style="padding: 6px 14px; border-radius: 999px; background: #0D1117; color: #FFFFFF;">2 · Question</li>
+          <li style="padding: 6px 14px; border-radius: 999px; background: #0D1117; color: #FFFFFF;">3 · Model</li>
+          <li aria-current="step" style="padding: 6px 14px; border-radius: 999px; background: rgba(84,74,233,0.10); color: #4339D0;">4 · Simulate</li>
+        </ol>
+      </nav>
+      <a href="ModelQuality.dc.html" style="display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(13,17,23,0.10); background: rgba(255,255,255,0.8); font-size: 13px; font-weight: 500; color: #0D1117; text-decoration: none;">Back to model</a>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: flex; gap: 24px;">
+
+      <!-- Controls sidebar -->
+      <aside aria-labelledby="c-h" style="width: 400px; flex-shrink: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 24px; border-radius: 28px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 12px 40px rgba(13,17,23,0.10); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);">
+        <div style="display: flex; flex-direction: column; gap: 2px;">
+          <h2 id="c-h" style="margin: 0; font-size: 22px; font-weight: 680; letter-spacing: -0.035em;">Assumptions</h2>
+          <p style="margin: 0; font-size: 13px; color: #4A5260;">These defaults already work. Change anything you disagree with, then run.</p>
+        </div>
+
+        <button aria-expanded="false" style="min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 14px; border: 1px solid rgba(13,17,23,0.06); background: rgba(255,255,255,0.78); font-family: inherit; color: #0D1117; text-align: left;">
+          <span style="flex: 1; font-size: 14px; font-weight: 600;">Your target</span>
+          <span style="font-size: 13px; color: #4A5260; font-variant-numeric: tabular-nums;">More than $400k</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+        <button aria-expanded="false" style="min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 14px; border: 1px solid rgba(13,17,23,0.06); background: rgba(255,255,255,0.78); font-family: inherit; color: #0D1117; text-align: left;">
+          <span style="flex: 1; font-size: 14px; font-weight: 600;">Uncertain inputs</span>
+          <span style="font-size: 13px; color: #4A5260;">2 per deal</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+
+        <!-- How inputs behave (expanded) -->
+        <section aria-labelledby="b-h" style="display: flex; flex-direction: column; gap: 14px; padding: 14px; border-radius: 18px; background: rgba(255,255,255,0.78); border: 1px solid rgba(84,74,233,0.25); box-shadow: 0 0 0 3px rgba(84,74,233,0.06);">
+          <button aria-expanded="true" aria-controls="b-body" style="min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0; border: none; background: none; font-family: inherit; color: #0D1117; text-align: left;">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px;">
+              <span id="b-h" style="font-size: 15px; font-weight: 600;">How inputs behave</span>
+              <span style="font-size: 12px; color: #4A5260;">Linked: moderately · Limited data: accounted for</span>
+            </span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg>
+          </button>
+
+          <div id="b-body" style="display: flex; flex-direction: column; gap: 16px;">
+            <fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 8px;">
+              <legend style="padding: 0 0 8px; font-size: 14px; font-weight: 600;">Inputs move together</legend>
+              <div role="radiogroup" aria-label="Inputs move together" style="display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(13,17,23,0.05);">
+                <button role="radio" aria-checked="false" style="flex: 1.6; height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">Auto (from your data)</button>
+                <button role="radio" aria-checked="false" style="flex: 1.1; height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">Independent</button>
+                <button role="radio" aria-checked="true" style="flex: 0.9; height: 32px; border-radius: 10px; border: none; background: #0D1117; color: #FFFFFF; font-family: inherit; font-size: 12px; font-weight: 500;">Linked</button>
+              </div>
+              <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">Linked inputs rise and fall together, which widens the range. Auto measures this from your history.</span>
+
+              <div style="display: flex; flex-direction: column; gap: 2px; padding-top: 6px;">
+                <div style="display: flex; justify-content: space-between; align-items: baseline;">
+                  <label for="strength" style="font-size: 13px; font-weight: 600;">How strongly</label>
+                  <output for="strength" style="font-size: 14px; font-weight: 600; color: #544AE9;">Moderately</output>
+                </div>
+                <div style="position: relative; height: 44px;">
+                  <input id="strength" type="range" min="0" max="0.95" step="0.05" value="0.5" aria-valuetext="moderately linked, 0.5" style="position: absolute; inset: 0; width: 100%; height: 44px; margin: 0; opacity: 0;">
+                  <div aria-hidden="true" style="position: absolute; left: 0; right: 0; top: 19px; height: 6px; border-radius: 999px; background: rgba(13,17,23,0.10);"></div>
+                  <div aria-hidden="true" style="position: absolute; left: 0; width: 52.6%; top: 19px; height: 6px; border-radius: 999px; background: #0B87B5;"></div>
+                  <div aria-hidden="true" style="position: absolute; left: calc(52.6% - 11px); top: 11px; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF; border: 1px solid rgba(13,17,23,0.22); box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 3px 8px rgba(0,0,0,0.16); box-sizing: border-box;"></div>
+                </div>
+                <div aria-hidden="true" style="display: flex; justify-content: space-between; font-size: 12px; color: #4A5260;"><span>Slightly</span><span>Moderately</span><span>Strongly</span></div>
+                <span style="font-size: 12px; line-height: 1.45; color: #4A5260; padding-top: 4px;">Stronger links mean good and bad outcomes bunch together.</span>
+              </div>
+            </fieldset>
+
+            <div style="display: flex; flex-direction: column; gap: 6px;">
+              <label for="grp" style="font-size: 14px; font-weight: 600;">Group that moves together</label>
+              <div style="position: relative;">
+                <select id="grp" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 30px 0 12px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 14px; color: #0D1117;"><option>stage</option><option>None</option></select>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 12px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg>
+              </div>
+              <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">Deals in the same group tend to win or lose together, like deals in one industry.</span>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 4px;">
+              <button role="switch" aria-checked="true" style="min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0; border: none; background: none; font-family: inherit; font-size: 14px; font-weight: 600; color: #0D1117; text-align: left;">
+                <span style="flex: 1;">Account for limited data</span>
+                <span aria-hidden="true" style="position: relative; display: block; width: 40px; height: 24px; border-radius: 999px; background: #0B87B5;"><span style="position: absolute; top: 2px; left: 18px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 3px 8px rgba(0,0,0,0.16);"></span></span>
+              </button>
+              <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">With only 24 values, even the average is uncertain. On widens the range to reflect that. Recommended under 30 values.</span>
+            </div>
+          </div>
+        </section>
+
+        <button aria-expanded="false" style="min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 14px; border-radius: 14px; border: 1px solid rgba(13,17,23,0.06); background: rgba(255,255,255,0.78); font-family: inherit; color: #0D1117; text-align: left;">
+          <span style="flex: 1; font-size: 14px; font-weight: 600;">More options</span>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </button>
+
+        <button style="margin-top: auto; height: 52px; border-radius: 999px; border: 1px solid rgba(4,18,27,0.10); background: #61D8FE; color: #04121B; font-family: inherit; font-size: 17px; font-weight: 640; letter-spacing: -0.01em; box-shadow: 0 8px 24px rgba(11,135,181,0.28);">Run simulation</button>
+      </aside>
+
+      <!-- Results -->
+      <section aria-label="Results" style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px;">
+        <dl aria-live="polite" style="margin: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px;">
+          <div style="padding: 16px 20px; border-radius: 18px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 16px 48px rgba(13,17,23,0.10); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);">
+            <dt style="font-size: 13px; color: #4A5260;">Chance of more than $400k</dt>
+            <dd style="margin: 4px 0 0; font-size: 40px; font-weight: 690; letter-spacing: -0.04em; line-height: 1.1; color: #544AE9; font-variant-numeric: tabular-nums;">37%</dd>
+          </div>
+          <div style="padding: 16px 20px; border-radius: 18px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 16px 48px rgba(13,17,23,0.10); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);">
+            <dt style="font-size: 13px; color: #4A5260;">Most likely</dt>
+            <dd style="margin: 4px 0 0; font-size: 40px; font-weight: 690; letter-spacing: -0.04em; line-height: 1.1; font-variant-numeric: tabular-nums;">$352k</dd>
+          </div>
+          <div style="padding: 16px 20px; border-radius: 18px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 16px 48px rgba(13,17,23,0.10); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);">
+            <dt style="font-size: 13px; color: #4A5260;">Downside (1 in 20)</dt>
+            <dd style="margin: 4px 0 0; font-size: 40px; font-weight: 690; letter-spacing: -0.04em; line-height: 1.1; font-variant-numeric: tabular-nums;">$118k</dd>
+          </div>
+          <div style="padding: 16px 20px; border-radius: 18px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); box-shadow: 0 16px 48px rgba(13,17,23,0.10); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);">
+            <dt style="font-size: 13px; color: #4A5260;">Upside (1 in 20)</dt>
+            <dd style="margin: 4px 0 0; font-size: 40px; font-weight: 690; letter-spacing: -0.04em; line-height: 1.1; font-variant-numeric: tabular-nums;">$724k</dd>
+          </div>
+        </dl>
+
+        <section aria-labelledby="h-title" style="display: flex; flex-direction: column; gap: 12px; padding: 20px 24px; border-radius: 28px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.75); box-shadow: 0 12px 40px rgba(13,17,23,0.10); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);">
+          <div style="display: flex; justify-content: space-between; align-items: baseline;">
+            <h2 id="h-title" style="margin: 0; font-size: 20px; font-weight: 680; letter-spacing: -0.03em;">Range of total closed</h2>
+            <span style="font-size: 12px; color: #4A5260; font-variant-numeric: tabular-nums;">10,000 simulated futures · run #42</span>
+          </div>
+          <div role="img" aria-label="Bar chart of 10,000 simulated futures. Values range from $0 to $900k, peaking near $300k. 37% of futures are above the target of $400k." style="position: relative; height: 210px; display: flex; align-items: flex-end; gap: 2px; border-bottom: 1px solid rgba(13,17,23,0.14);">
+            <sc-for list="{{ bars }}" as="b" hint-placeholder-count="40">
+              <div style="flex: 1; box-sizing: border-box; height: {{ b.h }}%; border-radius: 6px 6px 2px 2px; background: {{ b.fill }}; border: {{ b.border }}; border-bottom: none;"></div>
+            </sc-for>
+            <div aria-hidden="true" style="position: absolute; left: 44.4%; top: 0; bottom: 0; width: 2px; background: #0D1117;"></div>
+            <span aria-hidden="true" style="position: absolute; left: calc(44.4% + 8px); top: 0; font-size: 12px; font-weight: 600; color: #0D1117; font-variant-numeric: tabular-nums;">Target $400k</span>
+          </div>
+          <div aria-hidden="true" style="position: relative; height: 16px; font-size: 12px; color: #4A5260; font-variant-numeric: tabular-nums;">
+            <span style="position: absolute; left: 0;">$0</span>
+            <span style="position: absolute; left: 22.2%; transform: translateX(-50%);">$200k</span>
+            <span style="position: absolute; left: 44.4%; transform: translateX(-50%);">$400k</span>
+            <span style="position: absolute; left: 66.7%; transform: translateX(-50%);">$600k</span>
+            <span style="position: absolute; left: 88.9%; transform: translateX(-50%);">$800k</span>
+          </div>
+        </section>
+
+        <div style="flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 20px; border-radius: 18px; background: rgba(255,255,255,0.62); border: 1px solid rgba(255,255,255,0.8); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);">
+          <h3 style="margin: 0; font-size: 15px; font-weight: 600;">What drives the result</h3>
+          <ul style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums;">
+            <sc-for list="{{ drivers }}" as="d" hint-placeholder-count="6">
+              <li style="display: grid; grid-template-columns: 150px minmax(0, 1fr) 44px; align-items: center; gap: 10px;">
+                <span style="white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">{{ d.label }}</span>
+                <span style="height: 10px; border-radius: 999px; background: rgba(13,17,23,0.06);"><span style="display: block; height: 10px; width: {{ d.w }}%; border-radius: 999px; background: #544AE9;"></span></span>
+                <span style="text-align: right; font-weight: 600;">{{ d.v }}</span>
+              </li>
+            </sc-for>
+          </ul>
+          <p style="margin: 4px 0 0; font-size: 14px; line-height: 1.5; color: #2B323C;">You have roughly a 2-in-5 chance of reaching more than $400k. Most likely you'll land near $352k; 9 in 10 futures fall between $118k and $724k.</p>
+        </div>
+      </section>
+
+      <!-- Time-series state of the same group -->
+      <aside aria-labelledby="ts-h" style="width: 340px; flex-shrink: 0; box-sizing: border-box; display: flex; flex-direction: column; gap: 14px; padding: 24px 20px; border-radius: 28px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 12px 40px rgba(13,17,23,0.10); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);">
+        <span style="font-size: 12px; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; color: #544AE9;">Same group · Monthly financials</span>
+        <section aria-labelledby="ts-h" style="display: flex; flex-direction: column; gap: 14px; padding: 14px; border-radius: 18px; background: rgba(255,255,255,0.78); border: 1px solid rgba(13,17,23,0.06);">
+          <button aria-expanded="true" style="min-height: 44px; display: flex; align-items: center; gap: 10px; padding: 0; border: none; background: none; font-family: inherit; color: #0D1117; text-align: left;">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px;">
+              <span id="ts-h" style="font-size: 15px; font-weight: 600;">How inputs behave</span>
+              <span style="font-size: 12px; color: #4A5260; font-variant-numeric: tabular-nums;">Linked: auto (moderate) · Growth: +1.2%/month · Seasonal: auto</span>
+            </span>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg>
+          </button>
+
+          <fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 6px;">
+            <legend style="padding: 0 0 6px; font-size: 14px; font-weight: 600;">Inputs move together</legend>
+            <div role="radiogroup" aria-label="Inputs move together" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 12px; background: rgba(13,17,23,0.05);">
+              <button role="radio" aria-checked="true" style="height: 32px; border-radius: 10px; border: none; background: #0D1117; color: #FFFFFF; font-family: inherit; font-size: 12px; font-weight: 500;">Auto</button>
+              <button role="radio" aria-checked="false" style="height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">Independent</button>
+              <button role="radio" aria-checked="false" style="height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">Linked</button>
+            </div>
+            <span style="font-size: 13px; font-weight: 500; color: #544AE9;">Auto — moderately (revenue and expenses)</span>
+          </fieldset>
+
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <button role="switch" aria-checked="false" style="min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0; border: none; background: none; font-family: inherit; font-size: 14px; font-weight: 600; color: #0D1117; text-align: left;">
+              <span style="flex: 1;">Account for limited data</span>
+              <span aria-hidden="true" style="position: relative; display: block; width: 40px; height: 24px; border-radius: 999px; background: #7C7C82;"><span style="position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 3px 8px rgba(0,0,0,0.16);"></span></span>
+            </button>
+            <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">With only 36 values, even the average is uncertain. On widens the range to reflect that. Recommended under 30 values.</span>
+          </div>
+
+          <fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 6px;">
+            <legend style="padding: 0 0 6px; font-size: 14px; font-weight: 600;">Growth over time</legend>
+            <div role="radiogroup" aria-label="Growth over time" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 12px; background: rgba(13,17,23,0.05);">
+              <button role="radio" aria-checked="true" style="height: 32px; border-radius: 10px; border: none; background: #0D1117; color: #FFFFFF; font-family: inherit; font-size: 12px; font-weight: 500;">Auto</button>
+              <button role="radio" aria-checked="false" style="height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">No growth</button>
+              <button role="radio" aria-checked="false" style="height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">By a steady amount</button>
+              <button role="radio" aria-checked="false" style="height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">By a steady percentage</button>
+            </div>
+            <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: #544AE9; font-variant-numeric: tabular-nums;"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#544AE9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M15 7h6v6"></path></svg>about 1.2% per month</span>
+            <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">Same setting as in Data preparation.</span>
+          </fieldset>
+
+          <fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 6px;">
+            <legend style="padding: 0 0 6px; font-size: 14px; font-weight: 600;">Seasonal pattern</legend>
+            <div role="radiogroup" aria-label="Seasonal pattern" style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 3px; border-radius: 12px; background: rgba(13,17,23,0.05);">
+              <button role="radio" aria-checked="true" style="height: 32px; border-radius: 10px; border: none; background: #0D1117; color: #FFFFFF; font-family: inherit; font-size: 12px; font-weight: 500;">Auto</button>
+              <button role="radio" aria-checked="false" style="height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">Off</button>
+              <button role="radio" aria-checked="false" style="height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">On</button>
+            </div>
+            <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">Same setting as in Data preparation.</span>
+          </fieldset>
+        </section>
+      </aside>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+renderVals() {
+  var k = 4.69, theta = 80.8, w = 22.5, raw = [], max = 0, i;
+  for (i = 0; i < 40; i++) {
+    var x = (i + 0.5) * w;
+    var y = Math.pow(x, k - 1) * Math.exp(-x / theta);
+    raw.push(y);
+    if (y > max) max = y;
+  }
+  var bars = raw.map(function (y, j) {
+    var hit = (j + 0.5) * w >= 400;
+    return {
+      h: Math.max(1.5, Math.round((y / max) * 960) / 10),
+      fill: hit ? '#61D8FE' : '#D3D9E2',
+      border: hit ? '1.5px solid #0B87B5' : '0'
+    };
+  });
+  var drivers = [
+    { label: 'Wayne Enterprises', v: '+0.46' },
+    { label: 'Initech platform', v: '+0.43' },
+    { label: 'Gringotts compliance', v: '+0.35' },
+    { label: 'Massive Dynamic', v: '+0.33' },
+    { label: 'Globex expansion', v: '+0.31' },
+    { label: 'Blue Sun logistics', v: '+0.27' }
+  ].map(function (d) { return { label: d.label, v: d.v, w: Math.round(parseFloat(d.v) * 100) }; });
+  return { bars: bars, drivers: drivers };
+}
+}
+</script>
+</body>
+</html>

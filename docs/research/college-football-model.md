@@ -1,6 +1,6 @@
 # College-football matchup model
 
-Owner: sports-analytics-modeler · Last updated: 2026-11-29 · Status: **ready for statistical review** (monte-carlo-statistician has not signed off yet; see the last section)
+Owner: sports-analytics-modeler · Last updated: 2026-11-29 · Status: **approved with conditions** by monte-carlo-statistician on 2026-11-29 (see "Statistician review" at the end)
 
 ## Summary for Dr. Lee
 
@@ -364,3 +364,100 @@ HFA 3.01 pts · σ_margin 16.18 · σ_total 16.37 · ρ(margin, total residuals)
 Monte Carlo cross-check (Indiana Hoosiers vs Georgia Bulldogs, neutral, 100,000 trials, seed 2025): closed form 0.8421, MC 0.8435 ± 0.0011 → within 3 SE.
 
 Gate (headline segment): Brier beats naive yes, MAE beats naive yes; vs naive + home edge: Brier yes, MAE yes → SHIP.
+
+## Statistician review
+
+Reviewer: monte-carlo-statistician · 2026-11-29 · Independent re-run of `npm run backtest:cfb`. It reproduces every committed number; only the `generated` timestamp changes. I also wrote scratch scripts outside the repo: perturbation tests, an independent metric recomputation, dense-matrix diagnostics, and a 60-replication synthetic season on the real 2025 schedule.
+
+### Verdict: **APPROVED WITH CONDITIONS**
+
+The model ships. There is no leakage, and the metrics are computed correctly. The gate against the old model holds on untouched test weeks under every clustering I tried. The stated limits are honest. One user-facing bug in question parsing was fixed during the review. Two statistical defects remain: the σ estimator is biased upward, and the variance in weeks 1–3 is too small. Both are conservative or disclosed, so they don't block shipping. They must be fixed on the schedule below.
+
+### What I checked and found
+
+| # | Severity | Issue | Resolution |
+|---|---|---|---|
+| 1 | **Major (fixed)** | Question parsing answered the **opposite event** in several cases. "Will Georgia lose by fewer than 7?" and "…lose by more than 7?" both became *win by more than 7*. "Will Georgia lose to Alabama?" became *Georgia wins*. "fewer than 45 total points", "less than 50" and "no more than 45" became *over*. "lose by under 3" was read as a total. | Fixed in `src/engine/sports/specs.ts`. `parseCfbQuestion` now returns `spreadDirection`: "lose by fewer/less than/under N" gives margin > −N, "lose by more than/over/at least N" gives margin < −N, and bare "lose" gives margin < 0. `totalDirection()` recognises fewer/less/below/at most/no more than, and "over/under N" still means over. `cfbChoice` passes the direction and labels it ("Lose by more than 7"). Tests were added in `specs.test.ts`, including an end-to-end `simulate()` check that P(margin < −7) matches Φ within 3 SE. All 242 tests pass, and `tsc` is clean. Model numbers are unchanged. |
+| 2 | **Moderate (condition C1)** | **σ_ε is biased upward.** The dof correction Σw − tr H is not the expectation of a weighted RSS. In a synthetic season on the real schedule (true σ = 15, no rating drift), the shipped estimator averaged 15.4 at week 5, 15.8 at week 9, 16.1 at the first bowl window and **17.3 after the bowl lull**. The bias grows when no games are played, because Σw decays while tr H barely moves. On the real data the season-end σ_margin of 16.18 compares with about 14.3 from the exact formula. This is the main reason σ is "slightly too wide" in weeks 4+ (test coverage 70.6% / 82.7%, logistic recalibration slope 1.20, all 52 favourites at p ≥ 0.9 won). | See Q1 for the exact formula. Diagnostic only, with κ_M = 0.5 still the best value on weeks 4–8 under the corrected σ: test coverage becomes 68.6% / 80.0%, Gaussian log score 4.1392 vs 4.1420, and Brier 0.1812 vs 0.1814. The same fix applies to σ_T. |
+| 3 | **Moderate (condition C2)** | **Weeks 1–3 under-dispersion is mostly mean bias, not σ.** The standardised margin error has mean +0.73 when a team has 0 games played, +0.37 at 1 and +0.23 at 2. About half the week-1 games are FBS hosting FCS, and the pooled FCS rating starts at 0 when it should be about −25 to −30. Second, κ = 0.5 also halves the **prior** variance, so with no data the rating-difference SD is 15 rather than 21. | See Q3. Until fixed, keep the disclosure. `cfbConfidence` already returns "low" when the fewest games played is under 3. |
+| 4 | Minor | "Win by at least 10" and "by 7 or more" are simulated as margin > N. Integer margins make ≥ N differ by P(M = N), about 2–3% of probability near 3 and 7. | Use N − 0.5 for "at least" and "or more" (continuity correction), or word the label "more than". This is a follow-up and was not changed. |
+| 5 | Minor (doc) | "With equal ridge on o and d this splits exactly". The shipped λ_T = 5 ≠ λ = 1, so the equivalent offence/defence model has a **correlated prior**, corr(o, d) = (1/λ − 1/λ_T)/(1/λ + 1/λ_T) = +0.67 ("good teams tend to be good at both"). It also assumes equal-variance, independent team-score noise. That is roughly supported (σ_M 16.2 vs σ_T 16.4, ρ = 0.12). | Say so in "Totals". The model is still valid. |
+| 6 | Minor (doc) | "The fitted home edge is 3.0" is about half prior. On the full season the data alone give 3.6 (λ_H → 0), and λ_H = 300 pulls it to 3.0. | Say "3.0 (data alone: 3.6, shrunk towards 2.5)". |
+| 7 | Minor | A team's displayed SE includes the variance of the common rating level. That level is not identified, adds about 1 point in quadrature at κ = 0.5, and never affects predictions. | Report the SE of r_i − mean(r_FBS) instead. This only affects display. |
+| 8 | Info | The calibration sentence in the summary uses the home-perspective table (70–80% → 70%). The in-app `BACKTEST_NOTE` uses the favourite table (72%). | Use the folded table in both places (72% / 90% / 100%). |
+| 9 | Info | κ_T = 0.25 sits on the grid floor, so the totals rating uncertainty is effectively assumed. | This is already disclosed. The Q2 sandwich removes the need for it. |
+
+**Leakage (checklist passed).**
+- I randomised every score with kickoff ≥ cutoff for rounds W2, W4, W9, W13, P1 and P3. The predictions (p, μ, σ for margin and total) and both baselines' forecasts stayed **bit-for-bit** identical. Each round's train count equals the number of games before the cutoff.
+- Rounds are cut by kickoff time. Week 1 includes the week-0 games, so all of week 1 is predicted from nothing, which is conservative.
+- The tuning set is exactly the 537 games before the week-9 cutoff: max week 8, no postseason. Weeks 9+ were never used for a choice. My own diagnostics below that touch test weeks were computed after the tuning-week choice and are labelled as diagnostics.
+- FBS membership comes from conference ids, which is pre-season knowledge.
+
+**Metrics.** I recomputed Brier, log loss (clip 1e−4), accuracy (½ at p = 0.5), MAE, ECE (10 equal-width bins), coverage and PIT independently. They match the report to four decimal places. Wilson intervals and bootstrap percentile indices are correct.
+
+**Baselines.** They are fair. The old model is reproduced with its own small-sample SD blending, quadrature for the clamped normals, and train-only averages. The stronger variant with +2.5 home edge is the one the gate is quoted against.
+
+**"Accuracy not better, calibration better".** This framing is honest and, if anything, modest. On the test weeks the two models disagree on 49 picks, and the ratings model is right on 26 of them. The accuracy difference is +0.7 points with SE 1.4. The gains are in probability sizing (ECE 0.074 → 0.041, Brier −0.017) and margins (MAE −1.3).
+
+**Simulation.**
+- Sign conventions are correct:
+  - "+7" means A loses by fewer than 7 or wins, so the target is margin > −7.
+  - "−7" means margin > 7.
+  - In `lineProbabilities`, a whole-number line L covers when M ≥ L + 1 and pushes at L, which is the right continuity correction.
+  - The orientation swap mirrors `varEdge` correctly: var(x′, s′) = var(x, −s′).
+- Drawing `rating_edge` and `noise` independently is right, because the two variance parts are independent by construction.
+- Slider ranges do not clip draws. Nothing is truncated: P(total < 0) ≈ 6e−4 and P(|noise| > 50) ≈ 0.2%.
+- Monte Carlo matches the closed form within 3 SE, and I checked the new "below" path end to end.
+- Ties cannot occur: cleanGames rejects equal scores, and the fixture has none.
+
+### Answers to the review questions
+
+**Q1. Should Σw be replaced by Kish N in the dof?** No. Kish N, (Σw)²/Σw², is the effective sample size for the *variance of a weighted mean*. It is not the expectation of a weighted residual sum of squares. Here noise is homoscedastic and the weights only discount stale information, so E[Σ w e²] ≈ σ²·Σw minus the fitted degrees of freedom. Substituting Kish N (W9: 509 vs Σw = 370) would bias σ̂ **down** by about 17%. The current Σw − tr H, with tr H = tr(A⁻¹XᵀWX), also has the wrong parameter count, and it biases σ̂ **up** (see finding 2). The exact homoscedastic denominator is
+
+```
+ν_eff = Σw − 2·tr(A⁻¹XᵀW²X) + tr(A⁻¹XᵀW²X·A⁻¹XᵀWX)
+```
+
+That is O(N³) at N ≈ 138, so it is negligible. I verified it in the synthetic season: it gives 15.2–15.6 against a true 15. The small remaining excess is the ridge-bias term, which is acceptable. Kish N is a reasonable *weight of the data against ν₀* in the prior blend, but that is a second-order choice. **C1:** implement ν_eff for both σ_M and σ_T, re-run `--tune` (weeks 4–8 only), and regenerate this document. Do it before the 2027 season, and in any case the next time the headline numbers are regenerated.
+
+**Q2. Sandwich vs the tuned κ?** Use the **Bayes-risk sandwich**, not the pure frequentist one:
+
+```
+Var(β̂ − β) ≈ s²·A⁻¹(XᵀW²X + Λ)A⁻¹
+```
+
+This is the exact MSE of weighted ridge when the noise is homoscedastic and β follows the ridge prior. The data-only form A⁻¹XᵀW²XA⁻¹ ignores shrinkage bias and collapses early: burn-in coverage drops to 51%. Evidence:
+- **It explains κ.** In the synthetic season the true estimation MSE divided by s²xᵀA⁻¹x was 0.56–0.69 through the regular season. The sandwich tracked it (W9: 66 vs a true 54 pts²; W13: 47 vs 42), and the tuned κ = 0.5 lands in the same place.
+- **On weeks 4–8** it is close to the tuned scalar but not better: Gaussian log score 4.2329 vs 4.2262. This is because 2025 also has rating drift, which neither form models.
+- **In weeks 1–3** it fixes coverage (70.1% / 80.5% against 59.4% / 74.9%) and improves the log score (4.538 vs 4.569).
+
+Recommendation: adopt it together with C1. If weeks 4–8 still prefer a scale, keep one multiplier on the *data* part only. Never scale Λ.
+
+**Q3. Make κ depend on games played?** Not as a step function. The sandwich already gives full prior variance when a team has no games and shrinks smoothly as games accrue, which is what "κ = 1 until 4 games" approximates. With it, the RMS z-score in weeks 1–3 is 1.03 at 0 games, 1.01 at 1 game and 0.93 at 2 games. Under the current method it is 1.27, 1.16 and 1.04. The larger problem is the **mean**:
+- Give the pooled FCS team a prior mean from pre-season knowledge, for example the previous season's final FCS rating, or −25 as a general CFB figure. It must not come from 2025's −30.5.
+- Wire up the previous-season prior in `fitCore(…, priors)` once 2024 data is available.
+
+**C2:** do this before the app serves 2027 week 1–3 predictions. Until then the disclosure stands. Disclosure is acceptable for now because the live 2026 season is past week 4.
+
+**Q4 (samplers).** Confirmed. Only the existing `normal`/`constant` samplers and `createRng` (mulberry32 + Box–Muller) are used, so no new sampler needs a 50k-draw test.
+
+**Q5. Bootstrap cluster: rounds or teams?** Rounds are the right and conservative choice. I compared analytic cluster-robust SEs of the test-segment loss differences against the old model with +2.5 home edge:
+
+| Loss difference | iid SE | team SE (dyadic: games sharing a team) | round SE | round ∪ team SE |
+|---|---:|---:|---:|---:|
+| Brier | 0.0041 | 0.0043 | 0.0058 | 0.0059 |
+| Margin MAE | 0.30 | 0.31 | 0.48 | 0.48 |
+
+Clustering by team adds almost nothing beyond iid, while rounds capture the shared-information and same-weekend correlation. One caveat: the test segment has only 13 round clusters, some with 1–2 games, so percentile intervals can under-cover slightly. Using t₁₂ intervals instead, the gate still holds:
+
+| Comparison | Brier diff, t₁₂ 95% CI | Margin MAE diff, t₁₂ 95% CI |
+|---|---|---|
+| vs old model + 2.5 home edge | −0.030 to −0.004 | −2.36 to −0.28 |
+| vs old model, no venue | −0.036 to −0.002 | −2.66 to −0.31 |
+
+Keep rounds and add a "t₁₂" note, or use a wild-cluster bootstrap if more seasons become available.
+
+### Conditions
+- **C1:** exact effective-dof σ (Q1) for margin and total, re-tuned on weeks 4–8 only, with this document regenerated. Due before the 2027 season or the next headline regeneration, whichever comes first.
+- **C2:** early-season variance via the Bayes-risk sandwich (Q2/Q3) plus an FCS prior mean. Due before 2027 week 1.
+- **C3 (documentation, at the next edit):** findings 5–8.

@@ -1,0 +1,393 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Data step with columns, notes and preparation</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:'Mona Sans';src:url(/_blob/48627e325b585360d37aee298916c40b) format('woff2');font-weight:200 900;font-style:normal;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Mona Sans';src:url(/_blob/59d9f186707f53703cd17d5f3ecb99a5) format('woff2');font-weight:200 900;font-style:normal;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+body{margin:0}
+a{color:#544AE9}a:hover{color:#4339D0}
+</style>
+</helmet>
+<div style="width: 1440px; height: 1240px; box-sizing: border-box; position: relative; overflow: hidden; background: #F6F8FB; font-family: 'Mona Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif; color: #0D1117; font-size: 15px; line-height: 1.55;">
+  <div aria-hidden="true" style="position: absolute; width: 760px; height: 760px; left: -200px; top: -260px; border-radius: 50%; background: #61D8FE; filter: blur(140px); opacity: 0.35;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 680px; height: 680px; right: -160px; top: 120px; border-radius: 50%; background: #7360A8; filter: blur(140px); opacity: 0.22;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 560px; height: 560px; left: 460px; bottom: -280px; border-radius: 50%; background: #FF5CAD; filter: blur(140px); opacity: 0.14;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 420px; height: 420px; right: 280px; bottom: -200px; border-radius: 50%; background: #E8458B; filter: blur(140px); opacity: 0.08;"></div>
+
+  <div style="position: relative; height: 100%; box-sizing: border-box; padding: 24px 40px 40px; display: flex; flex-direction: column; gap: 24px;">
+    <header style="display: flex; align-items: center; justify-content: space-between; padding: 12px 20px; border-radius: 18px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 32px rgba(13,17,23,0.08); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);">
+      <div style="display: flex; align-items: center; gap: 12px;">
+        <img src="/_blob/5e4efdfb04398caa24553b13bf4ee45a" alt="DrLee.ai" width="103" height="32" style="display: block; height: 32px; width: auto;">
+        <span aria-hidden="true" style="width: 1px; height: 24px; background: rgba(13,17,23,0.14);"></span>
+        <span style="font-size: 17px; font-weight: 600; letter-spacing: -0.015em;">Monte Carlo Studio</span>
+      </div>
+      <nav aria-label="Progress">
+        <ol style="display: flex; align-items: center; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 13px; font-weight: 500; line-height: 1.2;">
+          <li aria-current="step" style="padding: 6px 14px; border-radius: 999px; background: rgba(84,74,233,0.10); color: #4339D0;">1 · Data</li>
+          <li><a href="ModelQuality.dc.html" style="display: inline-block; padding: 6px 14px; border-radius: 999px; color: #4A5260; text-decoration: none;">2 · Question</a></li>
+          <li style="padding: 6px 14px; border-radius: 999px; color: #4A5260;">3 · Model</li>
+          <li style="padding: 6px 14px; border-radius: 999px; color: #4A5260;">4 · Simulate</li>
+        </ol>
+      </nav>
+      <button style="height: 36px; padding: 0 16px; border-radius: 999px; border: 1px solid rgba(0,0,0,0.08); background: rgba(255,255,255,0.8); font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Start over</button>
+    </header>
+
+    <div style="flex: 1; min-height: 0; display: grid; grid-template-columns: 7fr 6fr; gap: 24px;">
+
+      <!-- LEFT: Your data + columns -->
+      <section aria-labelledby="data-h" style="display: flex; flex-direction: column; gap: 20px; padding: 28px; border-radius: 28px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 12px 40px rgba(13,17,23,0.10); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%); min-width: 0;">
+        <div style="display: flex; flex-direction: column; gap: 4px;">
+          <h2 id="data-h" style="margin: 0; font-size: 28px; font-weight: 680; letter-spacing: -0.045em; line-height: 1.2;">Your data</h2>
+          <p style="margin: 0; font-size: 15px; color: #4A5260;">CSV, Excel or JSON. Everything stays in your browser.</p>
+        </div>
+
+        <div style="display: flex; align-items: center; gap: 16px; padding: 16px; border-radius: 14px; background: rgba(255,255,255,0.78); border: 1px solid rgba(0,0,0,0.06);">
+          <span style="width: 44px; height: 44px; flex-shrink: 0; border-radius: 12px; background: rgba(48,209,88,0.16); display: flex; align-items: center; justify-content: center;">
+            <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="#1F8A3B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+          </span>
+          <div style="flex: 1; display: flex; flex-direction: column; gap: 2px; min-width: 0;">
+            <span style="font-size: 15px; font-weight: 600;">monthly_financials.csv</span>
+            <span style="font-size: 13px; color: #4A5260; font-variant-numeric: tabular-nums;">37 rows · 4 columns · 2 currency, 1 number, 1 date</span>
+          </div>
+          <button style="height: 36px; padding: 0 14px; border-radius: 999px; border: none; background: rgba(0,0,0,0.05); font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Replace</button>
+        </div>
+
+        <!-- Data health line -->
+        <div role="status" style="display: flex; flex-direction: column; gap: 8px;">
+          <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#544AE9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5"></path><path d="M12 8h.01"></path></svg>
+            <span style="font-size: 15px; color: #2B323C;">3 things to check below. The defaults already handle them.</span>
+            <button style="height: 44px; padding: 0 4px; border: none; background: none; font-family: inherit; font-size: 15px; font-weight: 600; color: #544AE9;">Fix all with recommended settings</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 12px; padding: 8px 8px 8px 14px; border-radius: 14px; background: rgba(255,255,255,0.78); border: 1px solid rgba(0,0,0,0.06);">
+            <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: rgba(255,159,10,0.16); color: #8A5100;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A5100" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"></path></svg>
+              1 row appears twice
+            </span>
+            <span style="flex: 1; font-size: 13px; color: #4A5260; font-variant-numeric: tabular-nums;">2025-06 is listed two times.</span>
+            <button style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(0,0,0,0.10); background: rgba(255,255,255,0.8); font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Remove duplicates</button>
+            <button style="height: 36px; padding: 0 12px; border-radius: 999px; border: none; background: transparent; font-family: inherit; font-size: 13px; font-weight: 500; color: #2B323C;">Keep</button>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px;">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#1F8A3B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+            <span style="flex: 1; font-size: 13px; color: #4A5260;">1 fix applied to a working copy. Your file is unchanged.</span>
+            <button role="switch" aria-checked="false" style="height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0; border: none; background: none; font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">
+              <span aria-hidden="true" style="position: relative; display: block; width: 40px; height: 24px; border-radius: 999px; background: #7C7C82;"><span style="position: absolute; top: 2px; left: 2px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 3px 8px rgba(0,0,0,0.16);"></span></span>
+              Show original values
+            </button>
+          </div>
+        </div>
+
+        <!-- Your columns -->
+        <div style="display: flex; flex-direction: column; gap: 10px;">
+          <div style="display: flex; flex-direction: column; gap: 2px;">
+            <h3 style="margin: 0; font-size: 17px; font-weight: 600;">Your columns</h3>
+            <p style="margin: 0; font-size: 13px; color: #4A5260;">We guessed how to use each one. Change anything that's wrong.</p>
+          </div>
+          <div style="border-radius: 18px; background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.06); overflow: hidden;">
+            <table style="width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 13px; line-height: 1.4;">
+              <colgroup><col style="width: 124px;"><col><col style="width: 168px;"><col style="width: 132px;"><col style="width: 60px;"></colgroup>
+              <thead>
+                <tr style="text-align: left; color: #4A5260; background: rgba(250,251,253,0.96);">
+                  <th scope="col" style="padding: 10px 12px 10px 16px; font-weight: 600;">Column</th>
+                  <th scope="col" style="padding: 10px 12px; font-weight: 600;">What it looks like</th>
+                  <th scope="col" style="padding: 10px 12px; font-weight: 600;">Use as</th>
+                  <th scope="col" style="padding: 10px 12px; font-weight: 600;">Unit</th>
+                  <th scope="col" style="padding: 10px 12px; font-weight: 600;">Use</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- month -->
+                <tr style="border-top: 1px solid rgba(0,0,0,0.05);">
+                  <td style="padding: 10px 12px 10px 16px;"><code style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,0.05);">month</code></td>
+                  <td style="padding: 10px 12px;"><span style="font-weight: 600;">Date</span><span style="display: block; color: #4A5260; font-variant-numeric: tabular-nums;">2023-01, 2023-02, 2023-03</span></td>
+                  <td style="padding: 6px 12px;">
+                    <div style="position: relative;">
+                      <select aria-label="How to use month" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 28px 0 10px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 13px; color: #0D1117;"><option>Date</option><option>Name of each row</option><option>Don't use this column</option></select>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 10px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg>
+                    </div>
+                  </td>
+                  <td style="padding: 6px 12px; color: #4A5260;">Month</td>
+                  <td style="padding: 0 12px;">
+                    <button role="switch" aria-checked="true" aria-label="Use month in the model" style="height: 44px; display: inline-flex; align-items: center; padding: 0; border: none; background: none;"><span aria-hidden="true" style="position: relative; display: block; width: 40px; height: 24px; border-radius: 999px; background: #0B87B5;"><span style="position: absolute; top: 2px; left: 18px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 3px 8px rgba(0,0,0,0.16);"></span></span></button>
+                  </td>
+                </tr>
+
+                <!-- revenue -->
+                <tr style="border-top: 1px solid rgba(0,0,0,0.05);">
+                  <td style="padding: 10px 12px 4px 16px;"><code style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,0.05);">revenue</code></td>
+                  <td style="padding: 10px 12px 4px;"><span style="font-weight: 600;">Amount (money)</span><span style="display: block; color: #4A5260; font-variant-numeric: tabular-nums;">$206,300, $180,000, $199,100</span></td>
+                  <td style="padding: 6px 12px 4px;">
+                    <div style="position: relative;">
+                      <select aria-label="How to use revenue" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 28px 0 10px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 13px; color: #0D1117;"><option>Amount (money)</option><option>Count or quantity</option><option>Low estimate</option><option>Likely estimate</option><option>High estimate</option><option>Don't use this column</option></select>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 10px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg>
+                    </div>
+                  </td>
+                  <td style="padding: 6px 12px 4px;">
+                    <div style="position: relative;">
+                      <select aria-label="Unit for revenue" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 28px 0 10px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 13px; color: #0D1117;"><option>Currency ($)</option><option>Currency (€)</option><option>Currency (£)</option><option>Other currency…</option><option>Percent</option><option>Plain number</option></select>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 10px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg>
+                    </div>
+                  </td>
+                  <td style="padding: 0 12px;">
+                    <button role="switch" aria-checked="true" aria-label="Use revenue in the model" style="height: 44px; display: inline-flex; align-items: center; padding: 0; border: none; background: none;"><span aria-hidden="true" style="position: relative; display: block; width: 40px; height: 24px; border-radius: 999px; background: #0B87B5;"><span style="position: absolute; top: 2px; left: 18px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 3px 8px rgba(0,0,0,0.16);"></span></span></button>
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="5" style="padding: 2px 12px 12px 16px;">
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                      <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: rgba(255,159,10,0.16); color: #8A5100;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A5100" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19L12 4z"></path><path d="M12 10v4"></path><path d="M12 17h.01"></path></svg>
+                        1 unusual value
+                      </span>
+                      <span style="flex: 1; min-width: 120px; font-size: 13px; color: #4A5260; font-variant-numeric: tabular-nums;">2024-09: $305,800</span>
+                      <button style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(0,0,0,0.10); background: rgba(255,255,255,0.8); font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Leave them out</button>
+                      <button style="height: 36px; padding: 0 12px; border-radius: 999px; border: none; background: transparent; font-family: inherit; font-size: 13px; font-weight: 500; color: #2B323C;">Cap them</button>
+                      <button style="height: 36px; padding: 0 12px; border-radius: 999px; border: none; background: transparent; font-family: inherit; font-size: 13px; font-weight: 500; color: #2B323C;">Keep</button>
+                    </div>
+                  </td>
+                </tr>
+
+                <!-- expenses -->
+                <tr style="border-top: 1px solid rgba(0,0,0,0.05);">
+                  <td style="padding: 10px 12px 4px 16px;"><code style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,0.05);">expenses</code></td>
+                  <td style="padding: 10px 12px 4px;"><span style="font-weight: 600;">Amount (money)</span><span style="display: block; color: #4A5260; font-variant-numeric: tabular-nums;">$157,100, $141,400, $151,200</span></td>
+                  <td style="padding: 6px 12px 4px;">
+                    <div style="position: relative;">
+                      <select aria-label="How to use expenses" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 28px 0 10px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 13px; color: #0D1117;"><option>Amount (money)</option><option>Count or quantity</option><option>Don't use this column</option></select>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 10px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg>
+                    </div>
+                  </td>
+                  <td style="padding: 6px 12px 4px;">
+                    <div style="position: relative;">
+                      <select aria-label="Unit for expenses" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 28px 0 10px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 13px; color: #0D1117;"><option>Currency ($)</option><option>Other currency…</option><option>Plain number</option></select>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 10px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg>
+                    </div>
+                  </td>
+                  <td style="padding: 0 12px;">
+                    <button role="switch" aria-checked="true" aria-label="Use expenses in the model" style="height: 44px; display: inline-flex; align-items: center; padding: 0; border: none; background: none;"><span aria-hidden="true" style="position: relative; display: block; width: 40px; height: 24px; border-radius: 999px; background: #0B87B5;"><span style="position: absolute; top: 2px; left: 18px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 3px 8px rgba(0,0,0,0.16);"></span></span></button>
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="5" style="padding: 2px 12px 12px 16px;">
+                    <div style="display: flex; align-items: center; gap: 10px; flex-wrap: wrap;">
+                      <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: rgba(255,159,10,0.16); color: #8A5100;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A5100" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19L12 4z"></path><path d="M12 10v4"></path><path d="M12 17h.01"></path></svg>
+                        1 unusual value
+                      </span>
+                      <span style="flex: 1; min-width: 120px; font-size: 13px; color: #4A5260; font-variant-numeric: tabular-nums;">2024-09: $246,100</span>
+                      <button style="height: 36px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(0,0,0,0.10); background: rgba(255,255,255,0.8); font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Cap them</button>
+                      <button style="height: 36px; padding: 0 12px; border-radius: 999px; border: none; background: transparent; font-family: inherit; font-size: 13px; font-weight: 500; color: #2B323C;">Leave them out</button>
+                      <button style="height: 36px; padding: 0 12px; border-radius: 999px; border: none; background: transparent; font-family: inherit; font-size: 13px; font-weight: 500; color: #2B323C;">Keep</button>
+                    </div>
+                  </td>
+                </tr>
+
+                <!-- new_customers (fixed) -->
+                <tr style="border-top: 1px solid rgba(0,0,0,0.05);">
+                  <td style="padding: 10px 12px 4px 16px;"><code style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 12px; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,0.05);">new_customers</code></td>
+                  <td style="padding: 10px 12px 4px;"><span style="font-weight: 600;">Number</span><span style="display: block; color: #4A5260; font-variant-numeric: tabular-nums;">31, 25, 34</span></td>
+                  <td style="padding: 6px 12px 4px;">
+                    <div style="position: relative;">
+                      <select aria-label="How to use new_customers" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 28px 0 10px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 13px; color: #0D1117;"><option>Quantity</option><option>Amount (money)</option><option>Don't use this column</option></select>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 10px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg>
+                    </div>
+                  </td>
+                  <td style="padding: 6px 12px 4px;">
+                    <div style="position: relative;">
+                      <select aria-label="Unit for new_customers" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 28px 0 10px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 13px; color: #0D1117;"><option>Units</option><option>Plain number</option><option>Percent</option></select>
+                      <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 10px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg>
+                    </div>
+                  </td>
+                  <td style="padding: 0 12px;">
+                    <button role="switch" aria-checked="true" aria-label="Use new_customers in the model" style="height: 44px; display: inline-flex; align-items: center; padding: 0; border: none; background: none;"><span aria-hidden="true" style="position: relative; display: block; width: 40px; height: 24px; border-radius: 999px; background: #0B87B5;"><span style="position: absolute; top: 2px; left: 18px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 3px 8px rgba(0,0,0,0.16);"></span></span></button>
+                  </td>
+                </tr>
+                <tr>
+                  <td colspan="5" style="padding: 2px 12px 10px 16px;">
+                    <div role="status" style="display: flex; align-items: center; gap: 8px;">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1F8A3B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+                      <span style="font-size: 13px; color: #1A6B2E; font-weight: 500; font-variant-numeric: tabular-nums;">Filled 2 blanks with 36.</span>
+                      <button style="height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 10px; border-radius: 999px; border: none; background: transparent; font-family: inherit; font-size: 13px; font-weight: 600; color: #544AE9;">
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#544AE9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 14 4 9l5-5"></path><path d="M4 9h11a5 5 0 0 1 0 10h-3"></path></svg>
+                        Undo
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Preview rows (exists, header type labels now smaller) -->
+        <div style="display: flex; flex-direction: column; gap: 8px; min-height: 0;">
+          <div style="display: flex; align-items: center; justify-content: space-between;">
+            <h3 style="margin: 0; font-size: 13px; font-weight: 600; color: #4A5260;">Preview</h3>
+            <button style="height: 36px; padding: 0 14px; border-radius: 999px; border: none; background: rgba(0,0,0,0.05); font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Show all 37 rows</button>
+          </div>
+          <div role="region" aria-label="Data preview" tabindex="0" style="border-radius: 18px; background: rgba(255,255,255,0.8); border: 1px solid rgba(0,0,0,0.06); overflow: hidden;">
+            <table style="width: 100%; border-collapse: collapse; font-size: 13px; line-height: 1.3; font-variant-numeric: tabular-nums;">
+              <thead>
+                <tr style="text-align: left; color: #4A5260; background: rgba(250,251,253,0.96);">
+                  <th scope="col" style="padding: 8px 16px; font-weight: 600;">month <span style="font-weight: 500; font-size: 11px; color: #59616E;">date</span></th>
+                  <th scope="col" style="padding: 8px 16px; font-weight: 600; text-align: right;">revenue <span style="font-weight: 500; font-size: 11px; color: #59616E;">currency</span></th>
+                  <th scope="col" style="padding: 8px 16px; font-weight: 600; text-align: right;">expenses <span style="font-weight: 500; font-size: 11px; color: #59616E;">currency</span></th>
+                  <th scope="col" style="padding: 8px 16px; font-weight: 600; text-align: right;">new_customers <span style="font-weight: 500; font-size: 11px; color: #59616E;">number</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr style="border-top: 1px solid rgba(0,0,0,0.05);"><td style="padding: 8px 16px;">2023-01</td><td style="padding: 8px 16px; text-align: right;">$206,300</td><td style="padding: 8px 16px; text-align: right;">$157,100</td><td style="padding: 8px 16px; text-align: right;">31</td></tr>
+                <tr style="border-top: 1px solid rgba(0,0,0,0.05);"><td style="padding: 8px 16px;">2023-02</td><td style="padding: 8px 16px; text-align: right;">$180,000</td><td style="padding: 8px 16px; text-align: right;">$141,400</td><td style="padding: 8px 16px; text-align: right;">25</td></tr>
+                <tr style="border-top: 1px solid rgba(0,0,0,0.05);"><td style="padding: 8px 16px;">2023-03</td><td style="padding: 8px 16px; text-align: right;">$199,100</td><td style="padding: 8px 16px; text-align: right;">$151,200</td><td style="padding: 8px 16px; text-align: right;">34</td></tr>
+                <tr style="border-top: 1px solid rgba(0,0,0,0.05);"><td style="padding: 8px 16px;">2023-04</td><td style="padding: 8px 16px; text-align: right;">$216,300</td><td style="padding: 8px 16px; text-align: right;">$168,400</td><td style="padding: 8px 16px; text-align: right;">26</td></tr>
+                <tr style="border-top: 1px solid rgba(0,0,0,0.05);"><td style="padding: 8px 16px;">2023-05</td><td style="padding: 8px 16px; text-align: right;">$197,800</td><td style="padding: 8px 16px; text-align: right;">$156,700</td><td style="padding: 8px 16px; text-align: right;">34</td></tr>
+                <tr style="border-top: 1px solid rgba(0,0,0,0.05);"><td style="padding: 8px 16px;">2023-06</td><td style="padding: 8px 16px; text-align: right;">$230,600</td><td style="padding: 8px 16px; text-align: right;">$178,000</td><td style="padding: 8px 16px; text-align: right;">37</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <!-- RIGHT: context + preparation -->
+      <div style="display: flex; flex-direction: column; gap: 24px; min-width: 0;">
+
+        <section aria-labelledby="ctx-label" style="display: flex; flex-direction: column; gap: 12px; padding: 24px; border-radius: 28px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 12px 40px rgba(13,17,23,0.10); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);">
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <div style="display: flex; align-items: center; gap: 10px;">
+              <label id="ctx-label" for="ctx" style="font-size: 20px; font-weight: 700; line-height: 1.3;">Tell us about this data</label>
+              <span style="font-size: 12px; font-weight: 500; padding: 3px 10px; border-radius: 999px; background: rgba(0,0,0,0.06); color: #2B323C;">Optional</span>
+            </div>
+            <p id="ctx-hint" style="margin: 0; font-size: 13px; color: #4A5260;">Anything a colleague would need to know: what a row is, units, what's unusual, what moves together.</p>
+          </div>
+          <textarea id="ctx" rows="3" aria-describedby="ctx-hint ctx-privacy" placeholder="e.g. Each row is a month. Amounts are in USD. December is always our busiest month, and revenue has grown steadily." style="resize: none; padding: 14px 16px; border-radius: 16px; border: 1px solid rgba(0,0,0,0.08); background: rgba(255,255,255,0.85); font-family: inherit; font-size: 15px; line-height: 1.5; color: #0D1117; white-space: pre-wrap;">Amounts are in USD. Revenue includes a one-time bulk order in September 2024.
+Each row is one month.
+Values tend to grow over time.</textarea>
+
+          <div role="group" aria-label="Quick add" style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px;">
+            <span style="font-size: 13px; color: #4A5260;">Quick add:</span>
+            <button aria-pressed="true" style="height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(84,74,233,0.35); background: rgba(84,74,233,0.10); font-family: inherit; font-size: 13px; font-weight: 500; color: #4339D0;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4339D0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Each row is a period</button>
+            <button aria-pressed="false" style="height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(0,0,0,0.08); background: rgba(255,255,255,0.7); font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Each row is a deal / task / item</button>
+            <button aria-pressed="false" style="height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(0,0,0,0.08); background: rgba(255,255,255,0.7); font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Contains a one-off spike</button>
+            <button aria-pressed="true" style="height: 32px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(84,74,233,0.35); background: rgba(84,74,233,0.10); font-family: inherit; font-size: 13px; font-weight: 500; color: #4339D0;"><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4339D0" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>Values grow over time</button>
+            <button aria-pressed="false" style="height: 32px; padding: 0 12px; border-radius: 10px; border: 1px solid rgba(0,0,0,0.08); background: rgba(255,255,255,0.7); font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Seasonal business</button>
+            <button aria-expanded="false" style="height: 32px; display: inline-flex; align-items: center; gap: 4px; padding: 0 10px; border-radius: 999px; border: none; background: transparent; font-family: inherit; font-size: 13px; font-weight: 600; color: #544AE9;">More<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#544AE9" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg></button>
+          </div>
+
+          <div style="display: flex; flex-direction: column; gap: 6px; padding: 12px 8px 8px 16px; border-radius: 14px; background: rgba(255,255,255,0.78); border: 1px solid rgba(0,0,0,0.06);">
+            <h4 id="understood-h" style="margin: 0; font-size: 14px; font-weight: 600;">We'll use this:</h4>
+            <ul aria-labelledby="understood-h" style="margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; font-size: 14px; line-height: 1.35; color: #2B323C;">
+              <li style="display: flex; align-items: center; gap: 4px; min-height: 44px;"><span style="width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: #4A5260;"></span><span style="flex: 1; padding-left: 6px;">Each row is one month, in order of month.</span><button aria-label="Remove &quot;Each row is one month, in order of month.&quot;" style="width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 999px; background: transparent;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></li>
+              <li style="display: flex; align-items: center; gap: 4px; min-height: 44px;"><span style="width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: #4A5260;"></span><span style="flex: 1; padding-left: 6px;">Amounts are in US dollars ($).</span><button aria-label="Remove &quot;Amounts are in US dollars ($).&quot;" style="width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 999px; background: transparent;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></li>
+              <li style="display: flex; align-items: center; gap: 4px; min-height: 44px;"><span style="width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: #4A5260;"></span><span style="flex: 1; padding-left: 6px;">Look for one-off spikes and suggest leaving them out.</span><button aria-label="Remove &quot;Look for one-off spikes and suggest leaving them out.&quot;" style="width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 999px; background: transparent;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></li>
+              <li style="display: flex; align-items: center; gap: 4px; min-height: 44px;"><span style="width: 5px; height: 5px; flex-shrink: 0; border-radius: 50%; background: #4A5260;"></span><span style="flex: 1; padding-left: 6px;">Check for growth over time.</span><button aria-label="Remove &quot;Check for growth over time.&quot;" style="width: 44px; height: 44px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; border: none; border-radius: 999px; background: transparent;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"></path></svg></button></li>
+            </ul>
+          </div>
+
+          <div style="display: flex; align-items: center; justify-content: space-between; gap: 12px;">
+            <span id="ctx-privacy" style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #4A5260;">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></svg>
+              Your notes stay in this browser unless you turn on Claude in the next step.
+            </span>
+            <button aria-expanded="false" style="height: 36px; flex-shrink: 0; padding: 0 4px; border: none; background: none; font-family: inherit; font-size: 13px; font-weight: 600; color: #544AE9;">How is this used?</button>
+          </div>
+        </section>
+
+        <section aria-labelledby="prep-h" style="flex: 1; display: flex; flex-direction: column; gap: 16px; padding: 20px 24px 24px; border-radius: 28px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 12px 40px rgba(13,17,23,0.10); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);">
+          <button aria-expanded="true" aria-controls="prep-body" style="min-height: 44px; display: flex; align-items: center; gap: 12px; padding: 0; border: none; background: none; text-align: left; font-family: inherit; color: #0D1117;">
+            <span style="flex: 1; display: flex; flex-direction: column; gap: 2px;">
+              <span id="prep-h" style="font-size: 17px; font-weight: 600;">Data preparation</span>
+              <span style="font-size: 12px; color: #4A5260;">Blanks: skipped · Unusual values: kept · Time: monthly (from month) · Growth: auto · Seasonal: auto</span>
+            </span>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 15 6-6 6 6"></path></svg>
+          </button>
+
+          <div id="prep-body" style="display: flex; flex-direction: column; gap: 16px;">
+            <fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 6px;">
+              <legend style="padding: 0 0 6px; font-size: 14px; font-weight: 600;">Blank cells</legend>
+              <div role="radiogroup" aria-label="Blank cells" style="display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(0,0,0,0.05);">
+                <button role="radio" aria-checked="true" style="flex: 1; height: 32px; border-radius: 10px; border: none; background: #0D1117; color: #FFFFFF; font-family: inherit; font-size: 12px; font-weight: 500;">Skip just the blank cells</button>
+                <button role="radio" aria-checked="false" style="flex: 1; height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">Fill with the typical value</button>
+                <button role="radio" aria-checked="false" style="flex: 1; height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">Remove the whole row</button>
+              </div>
+              <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">Skipping uses every value you have. Removing whole rows keeps rows consistent across columns.</span>
+            </fieldset>
+
+            <fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 6px;">
+              <legend style="padding: 0 0 6px; font-size: 14px; font-weight: 600;">Unusual values</legend>
+              <div role="radiogroup" aria-label="Unusual values" style="display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(0,0,0,0.05);">
+                <button role="radio" aria-checked="true" style="flex: 1; height: 32px; border-radius: 10px; border: none; background: #0D1117; color: #FFFFFF; font-family: inherit; font-size: 12px; font-weight: 500;">Keep them</button>
+                <button role="radio" aria-checked="false" style="flex: 1.6; height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">Cap them at a sensible limit</button>
+                <button role="radio" aria-checked="false" style="flex: 1; height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">Leave them out</button>
+              </div>
+              <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">Capping keeps the row but pulls extreme values in. Leave them out only if they really won't happen again.</span>
+            </fieldset>
+
+            <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px;">
+              <div style="display: flex; flex-direction: column; gap: 6px;">
+                <label for="time-col" style="font-size: 14px; font-weight: 600;">Time column</label>
+                <div style="position: relative;">
+                  <select id="time-col" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 30px 0 12px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 14px; color: #0D1117;"><option>month</option><option>None — rows aren't in time order</option></select>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 12px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg>
+                </div>
+                <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">Tells us the order of your rows, so we can spot growth and seasons.</span>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 6px;">
+                <label for="gran" style="font-size: 14px; font-weight: 600;">Each row covers</label>
+                <div style="position: relative;">
+                  <select id="gran" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 30px 0 12px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 14px; color: #0D1117;"><option>Auto (Monthly)</option><option>Day</option><option>Week</option><option>Month</option><option>Quarter</option><option>Year</option></select>
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 12px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg>
+                </div>
+                <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">Detected from the gaps between your dates.</span>
+              </div>
+            </div>
+
+            <fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 6px;">
+              <legend style="padding: 0 0 6px; font-size: 14px; font-weight: 600;">Values grow over time</legend>
+              <div role="radiogroup" aria-label="Values grow over time" style="display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(0,0,0,0.05);">
+                <button role="radio" aria-checked="true" style="flex: 0.7; height: 32px; border-radius: 10px; border: none; background: #0D1117; color: #FFFFFF; font-family: inherit; font-size: 12px; font-weight: 500;">Auto</button>
+                <button role="radio" aria-checked="false" style="flex: 1; height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">No growth</button>
+                <button role="radio" aria-checked="false" style="flex: 1.5; height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">By a steady amount</button>
+                <button role="radio" aria-checked="false" style="flex: 1.7; height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">By a steady percentage</button>
+              </div>
+              <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 500; color: #544AE9; font-variant-numeric: tabular-nums;">
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#544AE9" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 17l6-6 4 4 8-8"></path><path d="M15 7h6v6"></path></svg>
+                We see growth of about 1.2% per month.
+              </span>
+              <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">Auto checks your history and only adds growth if it's clearly there.</span>
+            </fieldset>
+
+            <fieldset style="margin: 0; padding: 0; border: none; display: flex; flex-direction: column; gap: 6px;">
+              <legend style="padding: 0 0 6px; font-size: 14px; font-weight: 600;">Seasonal pattern</legend>
+              <div role="radiogroup" aria-label="Seasonal pattern" style="display: flex; gap: 4px; padding: 3px; border-radius: 12px; background: rgba(0,0,0,0.05); width: 60%;">
+                <button role="radio" aria-checked="true" style="flex: 1; height: 32px; border-radius: 10px; border: none; background: #0D1117; color: #FFFFFF; font-family: inherit; font-size: 12px; font-weight: 500;">Auto</button>
+                <button role="radio" aria-checked="false" style="flex: 1; height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">Off</button>
+                <button role="radio" aria-checked="false" style="flex: 1; height: 32px; border-radius: 10px; border: none; background: transparent; color: #0D1117; font-family: inherit; font-size: 12px; font-weight: 500;">On</button>
+              </div>
+              <span style="font-size: 12px; line-height: 1.45; color: #4A5260;">A pattern that repeats every 12 months. We need at least two full cycles of history to spot one.</span>
+            </fieldset>
+
+            <div style="display: flex; justify-content: flex-end;">
+              <button style="height: 36px; padding: 0 14px; border-radius: 999px; border: none; background: rgba(0,0,0,0.05); font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Reset preparation</button>
+            </div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1240}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

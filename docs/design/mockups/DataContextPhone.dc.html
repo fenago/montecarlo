@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Data step on a phone</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<style>
+@font-face{font-family:'Mona Sans';src:url(/_blob/48627e325b585360d37aee298916c40b) format('woff2');font-weight:200 900;font-style:normal;font-display:swap;unicode-range:U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD}
+@font-face{font-family:'Mona Sans';src:url(/_blob/59d9f186707f53703cd17d5f3ecb99a5) format('woff2');font-weight:200 900;font-style:normal;font-display:swap;unicode-range:U+0100-02BA,U+02BD-02C5,U+02C7-02CC,U+02CE-02D7,U+02DD-02FF,U+0304,U+0308,U+0329,U+1D00-1DBF,U+1E00-1E9F,U+1EF2-1EFF,U+2020,U+20A0-20AB,U+20AD-20C0,U+2113,U+2C60-2C7F,U+A720-A7FF}
+body{margin:0}
+a{color:#544AE9}a:hover{color:#4339D0}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; position: relative; overflow: hidden; background: #F6F8FB; font-family: 'Mona Sans', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif; color: #0D1117; font-size: 15px; line-height: 1.5;">
+  <div aria-hidden="true" style="position: absolute; width: 420px; height: 420px; left: -160px; top: -160px; border-radius: 50%; background: #61D8FE; filter: blur(100px); opacity: 0.35;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 360px; height: 360px; right: -180px; top: 320px; border-radius: 50%; background: #7360A8; filter: blur(100px); opacity: 0.22;"></div>
+  <div aria-hidden="true" style="position: absolute; width: 300px; height: 300px; left: 40px; bottom: -160px; border-radius: 50%; background: #FF5CAD; filter: blur(100px); opacity: 0.14;"></div>
+
+  <div style="position: relative; height: 100%; box-sizing: border-box; padding: 16px 16px 0; display: flex; flex-direction: column; gap: 12px;">
+    <header style="display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; border-radius: 18px; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); box-shadow: 0 8px 32px rgba(13,17,23,0.08); backdrop-filter: blur(24px) saturate(180%); -webkit-backdrop-filter: blur(24px) saturate(180%);">
+      <div style="display: flex; align-items: center; gap: 10px;">
+        <img src="/_blob/5e4efdfb04398caa24553b13bf4ee45a" alt="DrLee.ai" width="90" height="28" style="display: block; height: 28px; width: auto;">
+        <span aria-hidden="true" style="width: 1px; height: 20px; background: rgba(13,17,23,0.14);"></span>
+        <span style="flex: 1; font-size: 15px; font-weight: 600; letter-spacing: -0.015em;">Monte Carlo Studio</span>
+      </div>
+      <nav aria-label="Progress" style="overflow: hidden;">
+        <ol style="display: flex; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; font-weight: 500; line-height: 1.2; white-space: nowrap;">
+          <li aria-current="step" style="padding: 6px 12px; border-radius: 999px; background: rgba(84,74,233,0.10); color: #4339D0;">1 · Data</li>
+          <li style="padding: 6px 12px; border-radius: 999px; color: #4A5260;">2 · Question</li>
+          <li style="padding: 6px 12px; border-radius: 999px; color: #4A5260;">3 · Model</li>
+          <li style="padding: 6px 12px; border-radius: 999px; color: #4A5260;">4 · Simulate</li>
+        </ol>
+      </nav>
+    </header>
+
+    <section aria-labelledby="pd-h" style="flex: 1; display: flex; flex-direction: column; gap: 14px; padding: 20px 16px; border-radius: 28px 28px 0 0; background: rgba(255,255,255,0.55); border: 1px solid rgba(255,255,255,0.7); border-bottom: none; box-shadow: 0 12px 40px rgba(13,17,23,0.10); backdrop-filter: blur(30px) saturate(180%); -webkit-backdrop-filter: blur(30px) saturate(180%);">
+      <h2 id="pd-h" style="margin: 0; font-size: 26px; font-weight: 680; letter-spacing: -0.045em; line-height: 1.15;">Your data</h2>
+
+      <div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 14px; background: rgba(255,255,255,0.78); border: 1px solid rgba(13,17,23,0.06);">
+        <span style="width: 40px; height: 40px; flex-shrink: 0; border-radius: 10px; background: rgba(48,209,88,0.16); display: flex; align-items: center; justify-content: center;"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#1F8A3B" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg></span>
+        <div style="flex: 1; min-width: 0; display: flex; flex-direction: column;">
+          <span style="font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;">monthly_financials.csv</span>
+          <span style="font-size: 12px; color: #4A5260; font-variant-numeric: tabular-nums;">37 rows · 4 columns</span>
+        </div>
+        <button style="height: 44px; padding: 0 12px; border-radius: 999px; border: none; background: rgba(13,17,23,0.05); font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Replace</button>
+      </div>
+
+      <div role="status" style="display: flex; flex-direction: column; gap: 2px;">
+        <div style="display: flex; align-items: flex-start; gap: 8px;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#544AE9" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="flex-shrink: 0; margin-top: 2px;"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5"></path><path d="M12 8h.01"></path></svg>
+          <span style="font-size: 14px; color: #2B323C;">3 things to check below. The defaults already handle them.</span>
+        </div>
+        <button style="align-self: flex-start; height: 44px; margin-left: 22px; padding: 0 4px; border: none; background: none; font-family: inherit; font-size: 14px; font-weight: 600; color: #544AE9;">Fix all with recommended settings</button>
+      </div>
+
+      <div style="display: flex; flex-direction: column; gap: 2px;">
+        <h3 style="margin: 0; font-size: 17px; font-weight: 600;">Your columns</h3>
+        <p style="margin: 0; font-size: 13px; color: #4A5260;">We guessed how to use each one. Change anything that's wrong.</p>
+      </div>
+
+      <!-- Column card: revenue (flagged) -->
+      <article aria-label="revenue" style="display: flex; flex-direction: column; gap: 10px; padding: 14px; border-radius: 14px; background: rgba(255,255,255,0.8); border: 1px solid rgba(13,17,23,0.06);">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <code style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; padding: 2px 6px; border-radius: 6px; background: rgba(13,17,23,0.05);">revenue</code>
+          <span style="flex: 1;"></span>
+          <button role="switch" aria-checked="true" style="height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0; border: none; background: none; font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Use<span aria-hidden="true" style="position: relative; display: block; width: 40px; height: 24px; border-radius: 999px; background: #0B87B5;"><span style="position: absolute; top: 2px; left: 18px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 3px 8px rgba(0,0,0,0.16);"></span></span></button>
+        </div>
+        <div style="font-size: 13px; line-height: 1.4;"><span style="font-weight: 600;">Amount (money)</span> <span style="color: #4A5260; font-variant-numeric: tabular-nums;">· $206,300, $180,000, $199,100</span></div>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px;">
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <label for="ph-role" style="font-size: 12px; font-weight: 600; color: #4A5260;">Use as</label>
+            <div style="position: relative;"><select id="ph-role" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 26px 0 10px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 14px; color: #0D1117;"><option>Amount (money)</option><option>Don't use this column</option></select><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 10px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg></div>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px;">
+            <label for="ph-unit" style="font-size: 12px; font-weight: 600; color: #4A5260;">Unit</label>
+            <div style="position: relative;"><select id="ph-unit" style="appearance: none; -webkit-appearance: none; width: 100%; height: 44px; padding: 0 26px 0 10px; border-radius: 10px; border: 1px solid rgba(13,17,23,0.12); background: #FFFFFF; font-family: inherit; font-size: 14px; color: #0D1117;"><option>Currency ($)</option><option>Plain number</option></select><svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="#4A5260" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="position: absolute; right: 10px; top: 16px; pointer-events: none;"><path d="m6 9 6 6 6-6"></path></svg></div>
+          </div>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px; padding-top: 10px; border-top: 1px solid rgba(13,17,23,0.06);">
+          <div style="display: flex; align-items: center; gap: 8px;">
+            <span style="display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 4px 10px; border-radius: 999px; background: rgba(255,159,10,0.16); color: #8A5100;"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="#8A5100" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4 2.5 20h19L12 4z"></path><path d="M12 10v4"></path><path d="M12 17h.01"></path></svg>1 unusual value</span>
+            <span style="font-size: 13px; color: #4A5260; font-variant-numeric: tabular-nums;">2024-09: $305,800</span>
+          </div>
+          <div style="display: flex; gap: 4px; flex-wrap: wrap;">
+            <button style="height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid rgba(13,17,23,0.10); background: #FFFFFF; font-family: inherit; font-size: 13px; font-weight: 600; color: #0D1117;">Leave them out</button>
+            <button style="height: 44px; padding: 0 10px; border-radius: 999px; border: none; background: transparent; font-family: inherit; font-size: 13px; font-weight: 500; color: #2B323C;">Cap them</button>
+            <button style="height: 44px; padding: 0 10px; border-radius: 999px; border: none; background: transparent; font-family: inherit; font-size: 13px; font-weight: 500; color: #2B323C;">Keep</button>
+          </div>
+        </div>
+      </article>
+
+      <!-- Column card: new_customers (fixed) -->
+      <article aria-label="new_customers" style="display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 14px; background: rgba(255,255,255,0.8); border: 1px solid rgba(13,17,23,0.06);">
+        <div style="display: flex; align-items: center; gap: 8px;">
+          <code style="font-family: ui-monospace, 'SF Mono', Menlo, monospace; font-size: 13px; padding: 2px 6px; border-radius: 6px; background: rgba(13,17,23,0.05);">new_customers</code>
+          <span style="flex: 1;"></span>
+          <button role="switch" aria-checked="true" style="height: 44px; display: inline-flex; align-items: center; gap: 8px; padding: 0; border: none; background: none; font-family: inherit; font-size: 13px; font-weight: 500; color: #0D1117;">Use<span aria-hidden="true" style="position: relative; display: block; width: 40px; height: 24px; border-radius: 999px; background: #0B87B5;"><span style="position: absolute; top: 2px; left: 18px; width: 20px; height: 20px; border-radius: 50%; background: #FFFFFF; box-shadow: 0 1px 2px rgba(0,0,0,0.12), 0 3px 8px rgba(0,0,0,0.16);"></span></span></button>
+        </div>
+        <div style="font-size: 13px; line-height: 1.4;"><span style="font-weight: 600;">Number</span> <span style="color: #4A5260; font-variant-numeric: tabular-nums;">· 31, 25, 34</span> <span style="color: #4A5260;">· Quantity · Units</span></div>
+        <div role="status" style="display: flex; align-items: center; gap: 6px;">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#1F8A3B" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"></path></svg>
+          <span style="flex: 1; font-size: 13px; font-weight: 500; color: #1A6B2E;">Filled 2 blanks with 36.</span>
+          <button style="height: 44px; padding: 0 10px; border: none; border-radius: 999px; background: transparent; font-family: inherit; font-size: 13px; font-weight: 600; color: #544AE9;">Undo</button>
+        </div>
+      </article>
+
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

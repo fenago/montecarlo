@@ -217,9 +217,26 @@ svg {
   text-decoration: none;
 }
 
+/* DrLee.ai signature (img src="/brand/drleeai-signature-void.svg", 770×240).
+   Never redrawn or retyped. Clear space = badge height (≈ 4px at 32px). */
 .topbar__logo {
-  width: 28px;
-  height: 28px;
+  display: block;
+  width: auto;
+  height: var(--logo-h);
+}
+
+.topbar__divider {
+  width: 1px;
+  height: 24px;
+  background: var(--color-divider);
+}
+
+@media (prefers-color-scheme: dark) {
+  /* The void signature is the light-ground ink; on void use the cyan file
+     (/brand/drleeai-signature-cyan.svg) via <picture>, or invert as a fallback. */
+  .topbar__logo:not([data-variant="dark"]) {
+    filter: invert(1) hue-rotate(180deg);
+  }
 }
 
 .topbar__title {
@@ -456,9 +473,9 @@ svg {
 
 .btn--primary {
   background: var(--color-accent-strong);
-  border-color: transparent;
+  border-color: var(--color-cta-border);
   color: var(--color-on-accent);
-  font-weight: var(--weight-semibold);
+  font-weight: var(--weight-cta);
   box-shadow: var(--shadow-accent);
 }
 
@@ -567,7 +584,7 @@ svg {
   min-height: var(--control-h-xs);
   padding: 0 var(--space-4);
   border: 1px solid var(--color-border);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-sm);
   background: var(--surface-chip);
   color: var(--color-ink);
   font-size: var(--text-caption);
@@ -930,7 +947,7 @@ select.input,
 }
 
 .switch[aria-checked="true"] .switch__track {
-  background: var(--color-accent-strong);
+  background: var(--color-switch-on);
 }
 
 .switch[aria-checked="true"] .switch__thumb {
@@ -1005,7 +1022,7 @@ select.input,
   height: var(--touch-min);
   border-radius: var(--radius-input);
   background: var(--color-accent-tint);
-  color: var(--color-accent-text);
+  color: var(--color-accent-text-strong);
 }
 
 .dropzone__icon svg {
@@ -1488,6 +1505,9 @@ select.input,
 
 .hist-bar--hit {
   fill: var(--color-chart-hit);
+  stroke: var(--color-chart-hit-stroke);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
 }
 
 .target-line {
@@ -1760,7 +1780,7 @@ select.input,
   height: 56px;
   border-radius: 50%;
   background: var(--color-accent-tint);
-  color: var(--color-accent-text);
+  color: var(--color-accent-text-strong);
 }
 
 .empty-state__icon svg {

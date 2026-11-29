@@ -1,14 +1,13 @@
----
-name: glass-design-system
-description: Apple-inspired glassmorphism design tokens and rules for Monte Carlo Studio. Use when styling anything.
----
-
-# Glass design system (tokens live in `src/styles/tokens.css`)
-- **Backdrop**: soft light field `#EEF1F6` with 3 large blurred color fields (blue `#9CC8FF`, lavender `#D9C6FF`, mint `#BFF0E0`), fixed behind content.
-- **Glass surface**: `background: rgba(255,255,255,.55)`; `backdrop-filter: blur(30px) saturate(180%)`; `border: 1px solid rgba(255,255,255,.7)`; `box-shadow: 0 12px 40px rgba(31,38,64,.10)`; radius 28 (panels) / 20 (cards) / 12 (inputs) / 999 (pills).
-- **Elevation**: higher = more opaque (.5 → .62 → .8) and larger shadow; the proposed-model card is the most elevated.
-- **Type**: `-apple-system, "SF Pro Display", "SF Pro Text", Inter, system-ui`; display 28/700 −0.02em, title 20/700, body 15/400 1.55, caption 13/500, metric 40/700 −0.03em tabular-nums.
-- **Color**: ink `#1D1D1F`, secondary `#5C5C61`, accent blue `#0A84FF` (text `#0062CC`), indigo `#5E5CE6`, success `#1F7A35` on `rgba(48,209,88,.16)`, warning `#9A5B00`, danger `#C4271B`.
-- **Motion**: 200–300ms `cubic-bezier(.2,.8,.2,1)`; spring-like scale .98 on press; none under reduced-motion.
-- **Dark mode**: backdrop `#0B0D12`, glass `rgba(28,30,38,.55)`, border `rgba(255,255,255,.08)`, ink `#F5F5F7`.
-- Fallback when `backdrop-filter` unsupported or `prefers-reduced-transparency`: solid `rgba(255,255,255,.92)`.
+# Glass design system: DrLee.ai brand, light by default (tokens live in `src/styles/tokens.css`)
+- **Brand**: DrLee.ai (design system https://claude.ai/artifact/8rCw8VdKaUT6kbkzLPR6Gm; colours borrowed from behmn). Name is always "DrLee.ai". behmn's wordmark is never used.
+- **Logo**: the DrLee.ai signature file only, `/brand/drleeai-signature-void.svg` on light grounds (770×240, 32px tall in the top bar), then a 1px divider `rgba(13,17,23,.14)`, then "Monte Carlo Studio" 17/600. Never redraw or retype it. Clear space = badge height.
+- **Backdrop**: cool white `#F6F8FB` with aurora glows, blur 140px: cyan `#61D8FE` .35, lavender `#7360A8` .22, human `#FF5CAD` .14 (mockups add magenta `#E8458B` .08).
+- **Glass surface**: `background: rgba(255,255,255,.55)`; `backdrop-filter: blur(30px) saturate(180%)`; `border: 1px solid rgba(255,255,255,.7)`; `box-shadow: 0 12px 40px rgba(13,17,23,.10)`. Radius 28 (panels) / 18 (topbar, tiles, media) / 14 (cards) / 10 (chips, inputs, segmented) / 999 (buttons, pills).
+- **Elevation**: higher = more opaque (.55 → .62 → .82) and larger shadow; the proposed-model card is the most elevated.
+- **Type**: Mona Sans only (variable 200–900, `/fonts/mona-sans-latin(-ext)-standard-normal.woff2`), system-ui fallback. Display 28/680 −0.045em, title 20–24/680 −0.03 to −0.035em, body 15/400 1.55, caption 13/500, metric 40/690 −0.04em tabular-nums.
+- **Color (light)**: ink void `#0D1117`, ink-2 `#2B323C`, secondary `#4A5260`, tertiary `#59616E`. Accent text indigo `#544AE9`; on indigo tints use `#4339D0`. **Primary CTA: cyan `#61D8FE` fill + deep `#04121B` text** (11.5:1). Dark button: void fill + white. Non-text marks (slider, progress, switch-on, hit-bar outline, fitted curves): cyan-strong `#0B87B5`. Human pink: marks `#E0388F`, text `#B81F66`. Cyan is never text on light. Success `#1A6B2E`, warning `#8A5100`, danger `#B3241A`.
+- **Charts**: hit bars cyan `#61D8FE` + 1.5px `#0B87B5` outline, neutral bars `#D3D9E2`, target line void, tornado positive indigo `#544AE9` / negative human `#E0388F` (striped), mint `#A3E7E6` third series only.
+- **Motion**: 200–300ms `cubic-bezier(.2,.8,.2,1)`; press scale .98; none under reduced-motion.
+- **Dark mode (brand native)**: void `#0D1117` ground, night glass `rgba(22,27,34,.55)` / night-2 `rgba(28,35,48,.62)`, hairlines `rgba(240,246,252,.08–.20)`, text `#E6EDF3` / `#C3CBD4` / `#9FA8B3`, accent text cyan `#61D8FE`, eyebrows cyan-2 `#A5E9FF` (indigo is never text on dark), human `#FF5CAD`.
+- **Fallback** when `backdrop-filter` is unsupported or `prefers-reduced-transparency`: solid `rgba(255,255,255,.92)`; dark `#161B22` / `#1C2330`.
+- **Contrast**: check every text colour against white .50 over the lavender glow peak (L .819). Ratios are in `docs/design/design-system.md` §3.

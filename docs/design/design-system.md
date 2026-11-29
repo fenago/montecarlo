@@ -2,6 +2,8 @@
 
 Glass UI that takes its principles from Apple's Human Interface Guidelines: **clarity** (content and numbers first), **deference** (the glass gets out of the way of the data) and **depth** (elevation tells you what matters most). It does not copy any proprietary Apple UI, icon or asset.
 
+**Brand: DrLee.ai, light theme by default** (2026-11-29, Dr. Lee). Colours come from the DrLee.ai design system (https://claude.ai/artifact/8rCw8VdKaUT6kbkzLPR6Gm), which borrows them from behmn on purpose: void ink, **cyan for building/AI, numbers and CTAs**, **human pink for the learner**, and indigo as the accent *text* on light grounds. The font is Mona Sans only. The logo is the DrLee.ai signature (`/brand/drleeai-signature-void.svg` on light). It is never redrawn or retyped, and the name is always written "DrLee.ai". behmn's own wordmark is never used. Dark mode is the brand's native look: a void ground, night glass and cyan accents.
+
 - Tokens: [`src/styles/tokens.css`](../../src/styles/tokens.css). Every value lives here as a CSS custom property.
 - Components: [`src/styles/app.css`](../../src/styles/app.css). Plain CSS, BEM-style class names, no preprocessor.
 - Mockups: [`docs/design/mockups/`](./mockups/) and the Claude Design canvas linked from [`README.md`](./README.md).
@@ -14,40 +16,45 @@ Import order: `import "./styles/tokens.css"; import "./styles/app.css";`. You bu
 
 ### Color (light / dark)
 
-| Token | Light | Dark | Use |
+| Token | Light (default) | Dark (brand native) | Use |
 |---|---|---|---|
-| `--color-backdrop` | `#EEF1F6` | `#0B0D12` | page field behind blobs |
-| `--blob-1/2/3` | `#9CC8FF` / `#D9C6FF` / `#BFF0E0` (opacity .7/.7/.6) | `#1E4E8C` / `#4A3A8C` / `#1F6B57` (.55/.5/.45) | backdrop color fields, blur 120px |
-| `--color-ink` | `#1D1D1F` | `#F5F5F7` | primary text |
-| `--color-ink-2` | `#3A3A3E` | `#D1D1D6` | long-form body on glass |
-| `--color-secondary` | `#5C5C61` | `#A1A1A8` | captions, hints, labels |
-| `--color-tertiary` | `#636368` | `#A8A8AE` | table type sub-labels |
-| `--color-accent` | `#0A84FF` | `#0A84FF` | **non-text only**: slider fill, progress, hit bars |
-| `--color-accent-strong` | `#0066D6` | `#0066D6` | filled primary buttons (white text), switch on |
-| `--color-accent-text` | `#0062CC` | `#64B0FF` | accent text on glass (values, links, metric) |
-| `--color-accent-text-strong` | `#0058B8` | `#7DBDFF` | accent text on accent tints (chip, stepper) |
-| `--color-indigo` / `--color-indigo-text` | `#5E5CE6` / `#4B49C8` | `#7D7BFF` / `#A5A3FF` | tornado bars / eyebrow text |
+| `--color-backdrop` | `#F6F8FB` | void `#0D1117` | page field behind the aurora |
+| `--blob-1/2/3` | cyan `#61D8FE` .35 / lavender `#7360A8` .22 / human `#FF5CAD` .14 | cyan .12 / lavender .28 / magenta `#E8458B` .15 | aurora glows, blur 140px |
+| `--color-ink` | void `#0D1117` | text `#E6EDF3` | primary text |
+| `--color-ink-2` | `#2B323C` | text-2 `#C3CBD4` | long-form body on glass |
+| `--color-secondary` | `#4A5260` | text-2 `#C3CBD4` | captions, hints, labels |
+| `--color-tertiary` | `#59616E` | text-3 `#9FA8B3` | table type sub-labels |
+| `--color-accent` | cyan-strong `#0B87B5` | cyan `#61D8FE` | **non-text only**: slider fill, progress, dropzone border |
+| `--color-accent-strong` (+ `-hover`) | cyan `#61D8FE` (`#3FC6F5`) | cyan (`#A5E9FF`) | **primary CTA fill**, always with `--color-on-accent` |
+| `--color-on-accent` | deep `#04121B` | deep `#04121B` | text on cyan (11.5:1) |
+| `--color-accent-text` | indigo `#544AE9` | cyan `#61D8FE` | links, values, metric highlight. Cyan is never text on light. |
+| `--color-accent-text-strong` | `#4339D0` | cyan-2 `#A5E9FF` | accent text on accent tints (chip, stepper, info badge) |
+| `--color-accent-tint` / `-border` | `rgba(84,74,233,.10)` / `.35` | `rgba(97,216,254,.14)` / `.40` | active chip, current step |
+| `--color-indigo` / `--color-indigo-text` | `#544AE9` / `#544AE9` | indigo-2 `#7D75F2` / cyan-2 `#A5E9FF` | tornado bars / eyebrow (indigo is never text on dark) |
+| `--color-human` / `--color-human-text` | `#E0388F` / `#B81F66` | `#FF5CAD` / `#FF74BC` | learner highlights, sparkle, negative tornado bars |
 | `--color-success-text` + `--color-success-tint` | `#1A6B2E` on `rgba(48,209,88,.16)` | `#5FD37A` | badge, file-card icon |
 | `--color-warning-text` + `-tint` | `#8A5100` on `rgba(255,159,10,.16)` | `#FFB648` | warning badge, note |
 | `--color-danger-text` + `-tint` | `#B3241A` on `rgba(255,69,58,.10)` | `#FF7A70` | errors |
-| `--color-inverse-bg` / `-fg` | `#1D1D1F` / `#FFF` | `#F5F5F7` / `#1D1D1F` | dark buttons, done steps, active segment |
-| `--color-focus` | `#0066D6` | `#64B0FF` | focus ring |
-| `--color-chart-neutral` / `-hit` | `#A9B4C6` / `#0A84FF` | `#5A6478` / `#3A8DFF` | histogram bars |
-| `--color-tornado-pos` / `-neg` | `#5E5CE6` / `#C2661B` (striped) | `#8E8CFF` / `#E08A3C` | sensitivity bars |
+| `--color-inverse-bg` / `-fg` | void `#0D1117` / `#FFF` | `#E6EDF3` / `#0D1117` | dark buttons, done steps, active segment |
+| `--color-focus` | `#544AE9` | `#61D8FE` | focus ring |
+| `--color-switch-on` / `-off` | `#0B87B5` / `#7C7C82` | `#61D8FE` / `#7C7C85` | switch track |
+| `--color-chart-neutral` / `-hit` / `-hit-stroke` | `#D3D9E2` / `#61D8FE` / `#0B87B5` | `#3A4352` / `#61D8FE` / `#A5E9FF` | histogram bars (hit bars get a 1.5px stroke) |
+| `--color-chart-target` | void `#0D1117` | `#E6EDF3` | target line |
+| `--color-tornado-pos` / `-neg` | indigo `#544AE9` / human `#E0388F` (striped) | `#7D75F2` / `#FF5CAD` | sensitivity bars |
+| `--color-chart-series-3` | mint `#A3E7E6` | mint | third data series only |
+| `--color-divider` | `rgba(13,17,23,.14)` | `rgba(240,246,252,.20)` | logo, divider, "Monte Carlo Studio" |
 
-**Changes from the mockup, made for contrast** (the mockup values failed 4.5:1 in the worst case):
+**Light-theme translation of the brand** (the brand ships dark-only, so these were derived and checked here):
 
-| Mockup | Shipped | Why |
+| Brand token | Light use | Why |
 |---|---|---|
-| Primary button fill `#0A84FF` | `#0066D6` (hover `#0058B8`) | white on `#0A84FF` is 3.65:1. 15/17px semibold text is not "large", so it needs 4.5:1. `#0066D6` gives 5.42:1. |
-| Eyebrow `#5E5CE6` | `#4B49C8` | 4.13:1 on e1 glass over the blue blob |
-| Success `#1F7A35` | `#1A6B2E` | 4.18:1 on its own tint |
-| Warning `#9A5B00` | `#8A5100` | 4.43:1 on e1/blue |
-| Danger `#C4271B` | `#B3241A` | below 4.5:1 on danger tint |
-| Table sub-label `#6E6E73` | `#636368` | 4.14:1 on e1/blue |
-| Chip/stepper active text `#0062CC` | `#0058B8` | 4.16 to 4.26:1 on accent tint |
-
-`#0A84FF` is still the brand accent for every non-text mark.
+| text-2 `#C3CBD4` / text-3 `#9FA8B3` | replaced by `#2B323C` / `#4A5260` / `#59616E` (cool greys from void) | the brand greys are dark-ground values (about 1.6:1 on white) |
+| cyan `#61D8FE` | CTA fill, chart hit fill, logo and glow only, never text | 1.4:1 on the light ground |
+| cyan-strong `#0B87B5` (new) | slider, progress, switch, hit-bar stroke, fitted-curve line | 3.38:1 vs e1, which meets the 3:1 rule for non-text |
+| indigo `#544AE9` | accent text, eyebrows, focus | 4.92:1 worst case |
+| indigo `#4339D0` (new) | text on indigo tints | `#544AE9` drops to 4.30:1 on its own tint |
+| human `#FF5CAD` | aurora glow, sparkle. Marks use `#E0388F`, text uses `#B81F66` | `#FF5CAD` is 2.66:1 vs a card |
+| magenta `#E8458B` | aurora glow only (≤ 8% light, 15% dark) | brand rule: never text |
 
 ### Glass and elevation
 
@@ -55,41 +62,45 @@ Higher elevation means a more opaque surface and a larger shadow. The proposal c
 
 | Level | Background | Border | Shadow | Used by |
 |---|---|---|---|---|
-| e1 | `--glass-bg-e1` `rgba(255,255,255,.50)` | `rgba(255,255,255,.70)` | `--shadow-e1` `0 12px 40px rgba(31,38,64,.10)` | `.panel`, `.controls`, `.glass` |
-| raised | `--glass-bg-raised` `.55` | `.70` | topbar: `0 8px 32px rgba(31,38,64,.08)` | `.topbar`, `.chart` |
-| e2 | `--glass-bg-e2` `.62` | `.80` | `--shadow-e2` `0 16px 48px rgba(31,38,64,.14)` | `.proposal`, `.metric`, `.card--glass` (no shadow) |
-| e3 | `--glass-bg-e3` `.80` | `.90` | `--shadow-e3` `0 24px 64px rgba(31,38,64,.18)` | `.note--toast`, popovers |
-| inset | `--surface-inset` `.78` / `--surface-inset-strong` `.80` | hairline `rgba(0,0,0,.06)` | none | `.card`, `.control`, `.file-card`, `.fact`, `.table-wrap` |
+| e1 | `--glass-bg-e1` `rgba(255,255,255,.55)` | `rgba(255,255,255,.70)` | `--shadow-e1` `0 12px 40px rgba(13,17,23,.10)` | `.panel`, `.controls`, `.glass` |
+| raised | `--glass-bg-raised` `.58` | `.70` | topbar: `0 8px 32px rgba(13,17,23,.08)` | `.topbar`, `.chart` |
+| e2 | `--glass-bg-e2` `.62` | `.80` | `--shadow-e2` `0 16px 48px rgba(13,17,23,.14)` | `.proposal`, `.metric`, `.card--glass` (no shadow) |
+| e3 | `--glass-bg-e3` `.82` | `.90` | `--shadow-e3` `0 24px 64px rgba(13,17,23,.18)` | `.note--toast`, popovers |
+| inset | `--surface-inset` `.78` / `--surface-inset-strong` `.80` | hairline `rgba(13,17,23,.06)` | none | `.card`, `.control`, `.file-card`, `.fact`, `.table-wrap` |
 
-Filter: `--glass-filter: blur(30px) saturate(180%)`. Small surfaces (topbar, metric tiles) use `--glass-filter-sm`, which is 24px. Dark glass is `rgba(28,30,38,.55)` with a border of `rgba(255,255,255,.08)`.
+Filter: `--glass-filter: blur(30px) saturate(180%)`. Small surfaces (topbar, metric tiles) use `--glass-filter-sm`, which is 24px. Dark glass is night `rgba(22,27,34,.55)` (e1) and night-2 `rgba(28,35,48,.62)` (e2), with brand hairlines `rgba(240,246,252,.08–.14)`.
 
-**Fallbacks.** With `@media (prefers-reduced-transparency: reduce)`, or when `backdrop-filter` is unsupported (`@supports not (...)`), the glass tokens switch to solid surfaces: light `rgba(255,255,255,.92)` to `#FFF`, dark `#1C1E26` to `#282A36`. `--glass-filter` becomes `none`. Under reduced transparency the blobs also drop to 35% opacity. Components need no changes because they read only the tokens.
+**Fallbacks.** With `@media (prefers-reduced-transparency: reduce)`, or when `backdrop-filter` is unsupported (`@supports not (...)`), the glass tokens switch to solid surfaces: light `rgba(255,255,255,.92)` to `#FFF`, dark night `#161B22` to night-2 `#1C2330` and `#232B3A`. `--glass-filter` becomes `none`. Under reduced transparency the aurora also drops to 35% opacity. Components need no changes because they read only the tokens.
 
 ### Radius
 
 | Token | px | Use |
 |---|---|---|
+Brand radii are 10 chips, 14 cards, 18 media and 28 panels.
+
+| Token | px | Use |
+|---|---|---|
 | `--radius-xs` | 6 | chart bars, skeleton text |
-| `--radius-sm` | 10 | segmented options |
-| `--radius-input` | 12 | inputs, selects, icon wells |
-| `--radius-md` | 16 | textarea, fact tiles, notes, `.btn--lg` |
+| `--radius-sm` | 10 | chips, segmented options |
+| `--radius-input` | 10 | inputs, selects, icon wells |
+| `--radius-md` | 14 | textarea, fact tiles, notes, `.btn--lg` |
 | `--radius-lg` | 18 | topbar, control cards, table |
-| `--radius-card` | 20 | cards, file card, dropzone |
-| `--radius-tile` | 22 | metric tiles, result cards |
+| `--radius-card` | 14 | cards, file card, dropzone |
+| `--radius-tile` | 18 | metric tiles, result cards |
 | `--radius-panel` | 28 | panels, proposal, chart |
-| `--radius-pill` | 999 | buttons, chips, badges, stepper |
+| `--radius-pill` | 999 | buttons, badges, stepper |
 
 ### Type scale
 
-Font stack: `-apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", Inter, "Segoe UI", system-ui, sans-serif`. The app loads no web fonts. Every number in metrics, tables, control values, axes and progress uses `font-variant-numeric: tabular-nums`.
+Font: **Mona Sans** (variable 200–900), self-hosted from `/fonts/mona-sans-latin-standard-normal.woff2` and `/fonts/mona-sans-latin-ext-standard-normal.woff2` via `@font-face` in `tokens.css`. The stack is `"Mona Sans", -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", system-ui, sans-serif`, so the system font shows while Mona Sans loads (`font-display: swap`). Display text uses weights 640–700 with tight tracking (−0.045em at 28px). Every number in metrics, tables, control values, axes and progress uses `font-variant-numeric: tabular-nums`.
 
 | Token | Size / weight / tracking | Use |
 |---|---|---|
-| `--text-metric` | 40 / 700 / -0.03em, line-height 1.1 | metric values |
-| `--text-display` | 28 / 700 / -0.02em | panel titles, question label |
-| `--text-title-lg` | 24 / 700 / -0.015em | proposal title |
-| `--text-title-md` | 22 / 700 / -0.015em | controls title |
-| `--text-title` | 20 / 700 | chart titles |
+| `--text-metric` | 40 / 690 / -0.04em, line-height 1.1 | metric values |
+| `--text-display` | 28 / 680 / -0.045em | panel titles, question label |
+| `--text-title-lg` | 24 / 680 / -0.035em | proposal title |
+| `--text-title-md` | 22 / 680 / -0.035em | controls title |
+| `--text-title` | 20 / 680 / -0.03em | chart titles |
 | `--text-headline` | 17 / 600 | brand, textarea, Run button |
 | `--text-body` | 15 / 400-500, line-height 1.55 | body, buttons |
 | `--text-callout` | 14 / 600 for labels | control labels, lists, notes |
@@ -129,7 +140,10 @@ Blobs are positioned by `:nth-child`. The `--blue`, `--lavender` and `--mint` mo
 
 ```html
 <header class="topbar">
-  <a class="topbar__brand" href="/"><svg class="topbar__logo" aria-hidden="true">…</svg><span class="topbar__title">Monte Carlo Studio</span></a>
+  <a class="topbar__brand" href="/">
+    <img class="topbar__logo" src="/brand/drleeai-signature-void.svg" alt="DrLee.ai" width="103" height="32">
+    <span class="topbar__divider" aria-hidden="true"></span>
+    <span class="topbar__title">Monte Carlo Studio</span></a>
   <nav class="topbar__nav" aria-label="Progress">
     <ol class="stepper">
       <li class="stepper__item stepper__item--done"><span class="stepper__num">1</span> · Data</li>
@@ -141,6 +155,7 @@ Blobs are positioned by `:nth-child`. The `--blue`, `--lavender` and `--mint` mo
   <div class="topbar__actions"><button class="btn btn--secondary btn--sm">Start over</button></div>
 </header>
 ```
+- Logo: the DrLee.ai signature file only (770×240, shown 32px tall), never redrawn, retyped or recoloured by hand. Clear space is the badge height. In dark mode, use `<picture><source media="(prefers-color-scheme: dark)" srcset="/brand/drleeai-signature-cyan.svg">…</picture>` with `data-variant="dark"` on the img once the cyan file is in `public/brand/`. Until then, CSS inverts the void file.
 - Step states: done uses `--done` or `data-state="done"`, current uses `aria-current="step"`, and upcoming needs no class.
 - Navigable steps: wrap the label in `<button class="stepper__link">` or `<a class="stepper__link">`. The pill becomes a 44px hit target.
 - Below 960px the stepper moves onto its own row and scrolls horizontally.
@@ -422,66 +437,69 @@ Other variants are `--metric` and `--circle`. The shimmer is turned off under re
 
 1. **Text contrast is at least 4.5:1 on glass. Large text (24px bold or more) needs 3:1.** Every text color is checked against the *worst case* behind the glass, which is the darkest blob at full strength. Each ratio uses the glass opacity composited over that blob. The table below lists all of them.
 2. **Touch targets are at least 44px.** Default buttons, inputs, sliders, switches and disclosure summaries are 44px tall. Compact controls (`.btn--sm` 36px, `.chip` and `.segmented__option` 32px) extend their hit area to 44px with an invisible `::after`, and become a full 44px under `@media (pointer: coarse)`.
-3. **The focus ring is always visible.** It is 2px `--color-focus` with a 2px offset on every interactive element. That is 4.42:1 against e1 glass over the blue blob, and 6.86:1 in dark mode. Inputs draw the ring flush, sliders draw it on the thumb, switches draw it on the track, and the dropzone draws it on the whole zone.
+3. **The focus ring is always visible.** It is 2px `--color-focus` with a 2px offset on every interactive element. With indigo `#544AE9` that is 4.92:1 against e1 glass over the lavender glow, and 9.7:1 with cyan in dark mode. Inputs draw the ring flush, sliders draw it on the thumb, switches draw it on the track, and the dropzone draws it on the whole zone.
 4. **Semantics.** Use real `<button>` and `<label for>` elements. Sliders carry an `aria-valuetext` with the formatted value. The stepper is an `<ol>` with `aria-current="step"`. The switch is `role="switch"` with `aria-checked`. Charts are `role="img"` with an `aria-label` summary. Run progress and the result headline sit in `aria-live="polite"` regions.
 5. **User preferences.** `prefers-color-scheme` switches to the dark tokens. `prefers-reduced-transparency` and missing `backdrop-filter` switch to solid surfaces. `prefers-reduced-motion` removes transitions, the shimmer and the press scale. `forced-colors` adds borders and system colors.
-6. **Never use color alone.** Hit bars differ from other bars in lightness and are labelled by the target line. Negative tornado bars are striped and signed. Badges carry words.
+6. **Never use color alone.** Hit bars carry a 1.5px cyan-strong outline (cyan and the neutral grey are close in lightness, at 1.16:1) and are labelled by the target line. Negative tornado bars are striped and signed. Badges carry words.
 
 ### Computed contrast ratios (WCAG 2.x relative luminance)
 
-The ratios come from compositing. Each blob is mixed onto `#EEF1F6` at its opacity. The glass white is then mixed on top at the surface's alpha. That gives the effective background, which is tested against the text color. The backdrop under the glass is blurred, so the blob's peak color is the extreme case. Light mode backdrops: blue blob `#B5D4FC` (L .641, the darkest, so the **worst case for dark text**), lavender `#DFD3FC` (L .693), mint `#D2F0E9` (L .821, the lightest blob), plain `#EEF1F6` (L .877).
+The ratios come from compositing. Each aurora glow is mixed onto the ground at its opacity. The glass white is then mixed on top at the surface's alpha. That gives the effective background, which is tested against the text color. The backdrop under the glass is blurred, so the glow's peak colour is the extreme case. Light ground `#F6F8FB` (L .937). Glow peaks are cyan .35 → `#C2EDFC` (L .790), human .14 → about `#F8DCED`, and lavender at .25 → `#D5D2E6` (L .659). Lavender is the darkest, so it is the **worst case for dark text**. It is computed at .25, above the shipped .22, as a margin.
 
-**Light mode**: glass e1 (white .50), the most transparent surface text sits on
+**Light mode**: worst case is glass white .50 over the lavender peak (L .819). The shipped e1 is .55, so real values are slightly higher.
 
-| Text token | over blue (worst) | over lavender | over mint (lightest) | on e2 (.62) over blue | on inset (.78) |
-|---|---|---|---|---|---|
-| ink `#1D1D1F` | 13.73 | 14.23 | 15.34 | 14.43 | 16.11 |
-| ink-2 `#3A3A3E` | 9.24 | 9.57 | 10.32 | 9.71 | 10.84 |
-| secondary `#5C5C61` | 5.42 | 5.62 | 6.06 | 5.70 | 6.36 |
-| tertiary `#636368` | 4.87 | — | 5.44 | 5.12 | ≥ 5.5 |
-| accent-text `#0062CC` | 4.73 | 4.91 | 5.29 | 4.98 | 5.55 |
-| indigo-text `#4B49C8` | 5.55 | 5.75 | 6.20 | 5.84 | 6.51 |
-| success `#1A6B2E` | 5.38 | — | 6.01 | 5.65 | — |
-| warning `#8A5100` | 5.26 | — | 5.88 | 5.53 | — |
-| danger `#B3241A` | 5.38 | — | 6.01 | 5.66 | — |
+| Text token | e1 over lavender (worst) | e2 (.62) over lavender | inset (.78) |
+|---|---|---|---|
+| ink (void) `#0D1117` | 15.66 | 16.40 | 17.50 |
+| ink-2 `#2B323C` | 10.70 | 11.20 | 11.95 |
+| secondary `#4A5260` | 6.51 | 6.82 | 7.27 |
+| tertiary `#59616E` | 5.17 | 5.42 | 5.77 |
+| accent-text (indigo) `#544AE9` | 4.92 | 5.16 | 5.50 |
+| accent-text-strong `#4339D0` | 6.36 | 6.66 | 7.10 |
+| human-text `#B81F66` | 5.08 | 5.32 | 5.67 |
+| success `#1A6B2E` | 5.46 | 5.71 | 6.09 |
+| warning `#8A5100` | 5.33 | 5.58 | 5.95 |
+| danger `#B3241A` | 5.46 | 5.71 | 6.09 |
 
-**Light mode**: tinted components (worst-case blob)
+**Light mode**: tinted components (worst case)
 
 | Pair | Ratio |
 |---|---|
-| white on primary `#0066D6` | 5.42 (hover `#0058B8`: 6.80) |
-| white on dark button / done step `#1D1D1F` | 16.83 |
-| chip active `#0058B8` on accent tint .12 over e1 | 4.88 |
-| stepper current `#0058B8` on tint .14 over topbar | 4.87 |
-| badge success `#1A6B2E` on tint over e2 | 5.11 |
-| badge warning `#8A5100` on tint over e2 | 4.99 |
-| badge neutral `#3A3A3E` on fill over e2 | 8.51 |
-| note body ink on info tint | 12.93 |
-| note warning title `#8A5100` / error title `#B3241A` on tint | 5.06 / 5.02 |
-| segmented idle ink on quiet fill | 14.43 |
+| deep `#04121B` on cyan CTA `#61D8FE` | 11.5 (hover `#3FC6F5`: about 9.6) |
+| white on void button / done step / active segment `#0D1117` | 18.9 |
+| chip active / stepper current `#4339D0` on indigo tint .10 over e1 | 5.55 |
+| `#544AE9` on its own tint (why the `-strong` token exists) | 4.30, which fails |
+| badge info `#4339D0` on tint over e2 | about 5.8 |
+| badge success `#1A6B2E` on tint over e2 | 5.15 |
+| badge warning `#8A5100` on tint over e2 | 5.05 |
+| badge neutral `#2B323C` on fill over e2 | about 10.5 |
+| note error title `#B3241A` on danger tint over e1 | 4.86 |
+| segmented idle ink on quiet fill | over 14 |
 
-**Dark mode**: glass `rgba(28,30,38,.55)` over the *lightest* dark blob (lavender `#2B2450`), and the inset white .06 on top of it
+**Dark mode** (brand native): night glass `rgba(22,27,34,.55)` over the *lightest* dark glow (lavender .28 on void, about `#2A273F`), giving L about .016. The inset adds white .05 on top (L about .022).
 
 | Text token | on glass | on inset |
 |---|---|---|
-| ink `#F5F5F7` | 14.40 | 12.08 |
-| ink-2 `#D1D1D6` | 10.30 | 8.64 |
-| secondary `#A1A1A8` | 6.11 | 5.12 |
-| tertiary `#A8A8AE` | 6.63 | 5.56 |
-| accent-text `#64B0FF` | 6.86 | 5.76 |
-| eyebrow `#A5A3FF` | 6.93 | 5.81 |
-| success / warning / danger | 8.28 / 8.99 / 6.17 | 6.94 / 7.54 / 5.18 |
-| ink `#1D1D1F` on inverse `#F5F5F7` | 15.46 | — |
+| text `#E6EDF3` | 13.5 | 12.3 |
+| text-2 `#C3CBD4` (ink-2, secondary) | 9.76 | 8.9 |
+| text-3 `#9FA8B3` (tertiary) | 6.64 | 6.06 |
+| cyan `#61D8FE` (accent-text) | 9.71 | 8.86 |
+| cyan-2 `#A5E9FF` (accent-text-strong, eyebrow) | 11.9 | 10.9 |
+| human `#FF5CAD` / human-text `#FF74BC` | 5.62 / 6.45 | 5.13 / 5.88 |
+| success / warning / danger | about 8.2 / 9.3 / 6.2 | about 7.5 / 8.5 / 5.6 |
+| deep on cyan CTA | 11.5 | — |
+| void on inverse `#E6EDF3` | 15.9 | — |
 
 **Non-text (WCAG 1.4.11, 3:1)**
 
 | Mark | Ratio |
 |---|---|
-| focus ring `#0066D6` vs e1 over blue | 4.42 (dark `#64B0FF`: 6.86) |
-| slider fill `#0A84FF` vs control card | 3.49 (dark 3.61) |
-| switch off-track `#7C7C82` vs control card / e1 | 3.97 / 3.38 (dark `#7C7C85`: 3.18 / 3.79) |
-| tornado pos `#5E5CE6` / neg `#C2661B` vs card | 4.69 / 3.74 |
-| histogram hit `#0A84FF` vs chart glass | about 3.0 |
-| histogram neutral `#A9B4C6` | 1.74. This is deliberate: neutral bars are context, and the shape and answer are carried by the hit bars, the target line and the `aria-label`. |
+| focus ring indigo `#544AE9` vs e1 worst | 4.92 (dark cyan: 9.7) |
+| slider fill / progress cyan-strong `#0B87B5` vs e1 / control card | 3.38 / 3.77 (dark cyan: 9.7) |
+| switch on `#0B87B5` / off `#7C7C82` vs control card | 3.77 / 3.83 (off vs e1: 3.43) |
+| tornado pos indigo `#544AE9` / neg human `#E0388F` vs card | 5.50 / 3.82 (dark `#7D75F2` / `#FF5CAD`: 3.96 / 5.1) |
+| histogram hit outline `#0B87B5` vs chart glass | 3.46. The cyan fill alone is about 1.4, so the outline carries the edge. |
+| histogram neutral `#D3D9E2` | about 1.3. This is deliberate: neutral bars are context, and the shape and answer are carried by the hit bars, the target line and the `aria-label`. |
+| cyan CTA edge vs glass | about 1.4. The button is identified by its label, and it carries a `rgba(4,18,27,.10)` hairline plus a shadow. |
 
 To re-check a color, composite with `mix(fg, alpha, bg) = fg·α + bg·(1−α)` per channel, then compute the WCAG ratio `(L1 + .05) / (L2 + .05)`.
