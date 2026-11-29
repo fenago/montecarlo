@@ -1,9 +1,9 @@
 /**
  * Spec migration and v2 defaults (owner: architect). Pure; no imports beyond the contract.
  *
- * `migrateSpec` turns any v1 spec, or a v2 spec with fields missing, into a `CanonicalSpec` (every v2 field present,
- * deprecated v1 fields removed). Every v2 consumer (simulate, validate, critic, worker) calls it on entry, so producers
- * and consumers could migrate independently, and saved v1 models keep re-running.
+ * `migrateSpec` turns any `LegacySpec` (a v1 spec, or a v2 spec with fields missing) into a `CanonicalSpec` (= ModelSpec
+ * since wave 4: every v2 field present, the v1 fields removed). Every consumer (simulate, validate, critic, worker)
+ * calls it on entry, so saved v1 models keep re-running.
  *
  * Policy (ADR 0004): migration PRESERVES v1 modelling judgements (independence, absolute three-point bounds, no
  * parameter uncertainty, the requested trial count) so a saved model re-runs the same, and the critic then flags them.
@@ -14,12 +14,17 @@
  */
 import { SPEC_VERSION } from "./types";
 import type {
-  CanonicalModel,
   CanonicalSpec,
   CompoundModel,
   Dependence,
   Distribution,
-  ModelSpec,
+  LegacyCompoundModel,
+  LegacyDistribution,
+  LegacyRowsModel,
+  LegacySpec,
+  LegacyVariableInput,
+  LegacyVariablesModel,
+  ModelDef,
   PrepOptions,
   RowsModel,
   TemplateId,
@@ -60,19 +65,18 @@ function today(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function migrateDist(d: Distribution): Distribution {
-  if (d.type !== "normal" || d.truncateAtZero === undefined) return d;
+function migrateDist(d: LegacyDistribution): Distribution {
+  if (d.type !== "normal" || !("truncateAtZero" in d)) return d;
   const { truncateAtZero, ...rest } = d;
   if (!truncateAtZero) return rest;
   return { ...rest, truncate: { ...(rest.truncate ?? {}), lower: rest.truncate?.lower ?? 0 } };
 }
 
-function migrateInput(i: VariableInput): VariableInput {
-  const dist = migrateDist(i.dist);
-  return dist === i.dist ? { ...i } : { ...i, dist };
+function migrateInput(i: LegacyVariableInput): VariableInput {
+  return { ...i, dist: migrateDist(i.dist) };
 }
 
-function migrateRows(m: RowsModel): CanonicalModel {
+function migrateRows(m: LegacyRowsModel): RowsModel {
   const { amountCv, ...rest } = m;
   return {
     ...rest,
@@ -86,12 +90,12 @@ function migrateRows(m: RowsModel): CanonicalModel {
 const LEAD_RE = /lead|wait|delivery|days/i;
 
 /** v1 lead-time-demand was `a * b` over two column inputs; return the compound equivalent, or null if it isn't that shape. */
-function leadTimeToCompound(m: VariablesModel): CompoundModel | null {
+function leadTimeToCompound(m: LegacyVariablesModel): CompoundModel | null {
   const match = /^\s*([a-z_][a-z0-9_]*)\s*\*\s*([a-z_][a-z0-9_]*)\s*$/.exec(m.expression);
   if (!match || m.inputs.length !== 2) return null;
   const [a, b] = [m.inputs.find((i) => i.id === match[1]), m.inputs.find((i) => i.id === match[2])];
   if (!a || !b || a === b) return null;
-  const isLead = (i: VariableInput) => i.unit === "days" || LEAD_RE.test(i.id) || LEAD_RE.test(i.column ?? "");
+  const isLead = (i: LegacyVariableInput) => i.unit === "days" || LEAD_RE.test(i.id) || LEAD_RE.test(i.column ?? "");
   const [leadTime, demand] = isLead(b) && !isLead(a) ? [b, a] : isLead(a) && !isLead(b) ? [a, b] : [b, a];
   return {
     kind: "compound",
@@ -104,7 +108,7 @@ function leadTimeToCompound(m: VariablesModel): CompoundModel | null {
   };
 }
 
-function migrateVariables(m: VariablesModel, template: TemplateId): CanonicalModel {
+function migrateVariables(m: LegacyVariablesModel, template: TemplateId): ModelDef {
   if (template === "lead-time-demand" && !m.timeSeries) {
     const c = leadTimeToCompound(m);
     if (c) return c;
@@ -114,21 +118,23 @@ function migrateVariables(m: VariablesModel, template: TemplateId): CanonicalMod
     method: sampling === "bootstrapRows" ? "bootstrapRows" : "independent",
     source: "default",
   };
-  return { ...rest, inputs: m.inputs.map(migrateInput), dependence, paramUncertainty: m.paramUncertainty ?? "off" };
+  const out: VariablesModel = { ...rest, inputs: m.inputs.map(migrateInput), dependence, paramUncertainty: m.paramUncertainty ?? "off" };
+  return out;
 }
 
-function migrateCompound(m: CompoundModel): CompoundModel {
+function migrateCompound(m: LegacyCompoundModel): CompoundModel {
   return { ...m, demand: migrateInput(m.demand), leadTime: migrateInput(m.leadTime) };
 }
 
 /**
- * Any spec (v1, or v2 with fields missing) → CanonicalSpec. Pure apart from defaulting `context.asOf` to today when
- * neither the spec nor `opts.asOf` has one. Never mutates its input. Idempotent: migrateSpec(migrateSpec(s)) deep-equals
- * migrateSpec(s). A no-op on current proposals (migrate.test.ts); it stays permanently for saved v1 models.
+ * Any spec ever saved (`LegacySpec`: v1, partial v2, or a current `ModelSpec`) → `CanonicalSpec` (= ModelSpec). Pure
+ * apart from defaulting `context.asOf` to today when neither the spec nor `opts.asOf` has one. Never mutates its input.
+ * Idempotent: migrateSpec(migrateSpec(s)) deep-equals migrateSpec(s). A no-op on current proposals (migrate.test.ts);
+ * it stays permanently for saved v1 models.
  */
-export function migrateSpec(spec: ModelSpec | CanonicalSpec, opts: { asOf?: string } = {}): CanonicalSpec {
-  const m = spec.model as RowsModel | VariablesModel | CompoundModel;
-  const model: CanonicalModel =
+export function migrateSpec(spec: LegacySpec, opts: { asOf?: string } = {}): CanonicalSpec {
+  const m = spec.model;
+  const model: ModelDef =
     m.kind === "rows" ? migrateRows(m) : m.kind === "compound" ? migrateCompound(m) : migrateVariables(m, spec.template);
   const prep: PrepOptions = spec.prep ?? { ...defaultPrep(), duplicates: "keep" }; // v1 never dropped duplicates
   return {

@@ -2,12 +2,12 @@ import { describe, expect, it } from "vitest";
 import { defaultPrep, migrateSpec, V2_DEFAULTS } from "./migrate";
 import { proposeModel } from "./propose";
 import { inventoryDemand, monthlyFinancials, projectEstimates, salesPipeline } from "./propose.fixtures";
-import type { CompoundModel, ModelSpec } from "./types";
+import type { CompoundModel, LegacySpec } from "./types";
 import { SPEC_VERSION } from "./types";
 
 const AS_OF = "2026-11-29";
 
-function v1Pipeline(): ModelSpec {
+function v1Pipeline(): LegacySpec {
   return {
     version: 1,
     template: "weighted-pipeline",
@@ -32,7 +32,7 @@ function v1Pipeline(): ModelSpec {
 }
 
 /** A v1 period projection as the v1 heuristic emitted it (profit = revenue − expenses, bootstrapped rows). */
-function v1Financials(): ModelSpec {
+function v1Financials(): LegacySpec {
   return {
     version: 1,
     template: "period-projection",
@@ -60,7 +60,7 @@ function v1Financials(): ModelSpec {
 }
 
 /** A v1 lead-time-demand spec: one daily draw times one lead-time draw (the LT-1 audit defect). */
-function v1LeadTime(): ModelSpec {
+function v1LeadTime(): LegacySpec {
   return {
     version: 1,
     template: "lead-time-demand",
@@ -113,10 +113,10 @@ describe("migrateSpec", () => {
 
   it("keeps v2 fields a producer already set", () => {
     const v1 = v1Pipeline();
-    const v2: ModelSpec = {
+    const v2: LegacySpec = {
       ...v1,
       version: 2,
-      model: { ...v1.model, kind: "rows", amountCv: 0.1, dependence: { method: "factor", strength: V2_DEFAULTS.correlation["weighted-pipeline"], source: "default" } } as ModelSpec["model"],
+      model: { ...v1.model, kind: "rows", amountCv: 0.1, dependence: { method: "factor", strength: V2_DEFAULTS.correlation["weighted-pipeline"], source: "default" } } as LegacySpec["model"],
       autoTrials: true,
     };
     const s = migrateSpec(v2, { asOf: AS_OF });

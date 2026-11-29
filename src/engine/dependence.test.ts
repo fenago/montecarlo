@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
-import type { CellValue, Dataset, DistributionV2 } from "./types";
+import type { CellValue, Dataset, Distribution } from "./types";
 import { createRng } from "./rng";
 import { normCdf, quantile } from "./distributions";
 import { analyzeSeries } from "./timeseries";
@@ -146,8 +146,8 @@ describe("cholesky + copula building blocks", () => {
       [1, spearmanToPearson(0.6)],
       [spearmanToPearson(0.6), 1],
     ]);
-    const a: DistributionV2 = { type: "normal", mean: 0, sd: 1 };
-    const b: DistributionV2 = { type: "lognormal", mean: 10, sd: 5 };
+    const a: Distribution = { type: "normal", mean: 0, sd: 1 };
+    const b: Distribution = { type: "lognormal", mean: 10, sd: 5 };
     const rng = createRng(52);
     const N = 50_000;
     const x = new Float64Array(N);

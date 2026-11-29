@@ -229,7 +229,7 @@ describe("defaultParameters", () => {
   it("a v1 spec keeps its v1 knobs (amountCv) without crashing", () => {
     const s = pipeline();
     const v1 = { ...s, model: { kind: "rows" as const, amountColumn: "amount", probabilityColumn: "win_probability", threePointShape: "pert" as const, probabilityMultiplier: 1, amountCv: 0.1 } };
-    expect(defaultParameters(v1).map((p) => p.bind)).toContain("model.amountCv");
+    expect(defaultParameters(v1 as unknown as ModelSpec).map((p) => p.bind)).toContain("model.amountCv"); // legacy JSON
   });
 
   it("v2-only specs validate and get knobs without amountCv, sampling or truncateAtZero", () => {

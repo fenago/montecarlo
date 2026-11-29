@@ -25,7 +25,7 @@ critique({ …, result })  → result checks (C-16, C-26, C-30, C-32);  gradeMod
 Invariants:
 - **The raw dataset is never mutated.** Every run is `raw → prepareForSpec(spec)`, so a spec plus the raw file reproduces a result (seeded). This is also the Supabase seam: we save raw uploads and specs, never prepared copies.
 - **Settings in the spec, evidence on the Proposal.** `ModelSpec` holds only what the user or proposer *chose* (prep, hints, time-series settings, dependence, fit mode). `PrepReport`, `FitReport`, `ValidationReport`, `CriticFinding` are derived, live on `Proposal`, and are recomputed; they are never stored in the spec.
-- **Every consumer reads `migrateSpec(spec)`** (a `CanonicalSpec`), never the raw spec. That is what lets producers and consumers migrate in different waves.
+- **Every consumer reads `migrateSpec(spec)`**, never the raw spec. Since wave 4 `CanonicalSpec = ModelSpec` (every v2 field required); `migrateSpec` stays permanently so saved v1 JSON (`LegacySpec`) keeps running.
 - **Pure engine modules never import `src/data`**, with one exception: the pure, type-only-dependent `src/data/dates.ts` (`inWindow`, date parsing; [ADR 0007](adr/0007-shared-dates-helper.md)). Only the orchestrators (`src/engine/worker.ts`, `src/services/*`) call `prepare`/`prepareForSpec`.
 - Row numbers in every report are 0-based indices into the **raw** `Dataset.rows`.
 
@@ -33,7 +33,7 @@ Invariants:
 
 | File | Owner | Exports (v2) |
 |---|---|---|
-| `src/engine/types.ts`, `src/engine/migrate.ts` | architect | the contract · `migrateSpec(spec: ModelSpec \| CanonicalSpec, opts?: { asOf?: string }): CanonicalSpec` (pure, idempotent, never mutates) · `V2_DEFAULTS` (ρ per template 0.15 / 0.3 / 0.3, presets, stress ρ 0 / 0.5, `boundsMeaning` "p5-p95", amount CV 0.1 "assumed", service target 0.95, trials 10k, auto-trials on, ±1 pt, 100k cap) · `defaultPrep(): PrepOptions` · `defaultTimePrefs(): TimePrefs` |
+| `src/engine/types.ts`, `src/engine/migrate.ts` | architect | the contract · `migrateSpec(spec: LegacySpec, opts?: { asOf?: string }): CanonicalSpec` (pure, idempotent, never mutates; every `ModelSpec` is a `LegacySpec`, and `CanonicalSpec = ModelSpec` since wave 4) · `V2_DEFAULTS` (ρ per template 0.15 / 0.3 / 0.3, presets, stress ρ 0 / 0.5, `boundsMeaning` "p5-p95", amount CV 0.1 "assumed", service target 0.95, trials 10k, auto-trials on, ±1 pt, 100k cap) · `defaultPrep(): PrepOptions` · `defaultTimePrefs(): TimePrefs` |
 | `src/data/parse.ts` | data-engineer | unchanged: `parseNumber` · `parseText` · `parseJson` · `parseFile` |
 | `src/data/profile.ts` | data-engineer | `profileDataset(ds): ColumnProfile[]` (v2 fills `discrete`, `nonNumeric`, `robustOutliers`, `scaleMix`, `granularity`, `regular`; roles `group` / `outcome` / `actual`; the probability role follows the ≥ 90% per-value rule and is never lost to one cell, §2.3) · `numericValues(ds, column): number[]` · `defaultColumnSettings(profiles): ColumnSetting[]` (include off for `id`/`text`) · `applyColumnSettings(profiles, settings): ColumnProfile[]` (user role first in `roles`, `unit` set, excluded columns removed) |
 | `src/data/prepare.ts` (new) | data-engineer | `prepare(ds, opts: PrepareOptions): { dataset: Dataset; report: PrepReport }` with `PrepareOptions = { prep: PrepOptions; hints?: HintEntry[]; timeColumn?: string \| null; granularity?: Granularity; use?: PrepUse }`, `PrepUse = { kind: "rows" \| "variables" \| "compound"; columns: string[]; required: string[]; groupColumn?: string; window?: RowsModel["window"]; roles?: Partial<Record<PrepRole, string>> }` (`roles`: which column plays which rows role; absent = the profile's role hints; §7). Without `use` (Data step) it applies only dataset-level actions (duplicates, probability rescale, three-point swap, hint `exclude`/`adjust`, explicit per-column overrides) and *detects* the rest. · `prepUseOf(spec: CanonicalSpec): PrepUse` · `prepareForSpec(ds, spec: CanonicalSpec): { dataset; report }` (adds per-use rules of §2.1, the rows `window` filter, interpolation of series gaps) · `robustZ(values): number[]` · `tukeyFences(values, k): [number, number]` |
@@ -66,7 +66,7 @@ Sports-analytics entries (unchanged):
 |---|---|
 | Context | `DataContext { notes, hints: HintEntry[], columns: ColumnSetting[], prep: PrepOptions, time: TimePrefs, asOf? }`. `HintEntry` = structured `ContextHint` (17 kinds: §11 plus `unit`, see §7) + `{ id, text, source, chip?, evidence?, dismissed?, applied?, note? }` — one entry is one "We'll use this" line. |
 | Spec | `prep`, `context { asOf, hints }`, `autoTrials`, `output.currencySymbol`. `ParameterDef.advanced`. |
-| Distributions | `gamma`, `studentT` (`DistributionV2`), `truncate { lower?, upper? }` (replaces `truncateAtZero`), `empirical.smooth/discrete`. |
+| Distributions | `gamma`, `studentT` (in `Distribution`), `truncate { lower?, upper? }` (replaces `truncateAtZero`, which survives only in `LegacyDistribution`), `empirical.smooth/discrete`. |
 | Rows | `dependence`, `boundsMeaning`, `estimateBias`, `window`, `slip`, `amountNoise` (replaces `amountCv`), `probabilityCalibration`, `actualColumn`. |
 | Variables | `dependence` (replaces `sampling`), `timeSeries` (settings + `series` ids), `paramUncertainty`; inputs gain `fitMode`, `round`, `timeUnit`. |
 | Compound | new `kind: "compound"` for `lead-time-demand` (ADR 0005). |
@@ -76,28 +76,28 @@ Sports-analytics entries (unchanged):
 | Result | `probabilityCI`, `percentileCI`, `convergence`, `serviceMetrics`, `stress { independent, strong, verdict? "small" \| "large" }` (verdict from `simulate#stressVerdict`), `clipped`, `dependenceNote`. |
 | Profile | roles `group`/`outcome`/`actual`; `discrete`, `nonNumeric`, `robustOutliers`, `scaleMix`, `granularity`, `regular`, `calendar`, `unit`. |
 
-## 4. Transition shims (tagged `v2-shim` in `types.ts`): wave-4 status, 2026-11-29
-Wave 4 removes a shim only when nothing still reads it and typecheck and the tests stay green. Each owner below must change their files before the architect deletes the shim. Line numbers are as of 2026-11-29.
+## 4. Transition shims: wave-4 status, 2026-11-29 (after the owners' §4 items)
+Done in `src/engine/types.ts` / `migrate.ts`:
+- **Required:** `ModelSpec.prep` / `context` / `autoTrials`; `RowsModel.dependence` / `boundsMeaning` / `estimateBias` / `amountNoise`; `VariablesModel.dependence` / `paramUncertainty`; `ColumnProfile.discrete`; `SimulationResult.convergence`.
+- **Deleted from the canonical types:** `RowsModel.amountCv`, `VariablesModel.sampling`, `normal.truncateAtZero`; aliases `DistributionTypeV2`, `ModelDefV2`.
+- **`type CanonicalSpec = ModelSpec`**, `CanonicalModel = ModelDef`.
+- **Legacy input type** (accepted only by `migrateSpec`): `LegacySpec` (prep/context/autoTrials optional, `model: LegacyModel`), `LegacyRowsModel` (+`amountCv`, v2 fields optional), `LegacyVariablesModel` (+`sampling`, v2 fields optional, `LegacyVariableInput[]`), `LegacyCompoundModel`, `LegacyDistribution` (normal +`truncateAtZero`). `migrate.test.ts` types its v1 fixtures with it.
+- Test fixtures moved to the legacy types: `simulate.test.ts` (`TestModel = LegacyModel`, the `input` helper, two saved-v1 specs), `migrate.test.ts`, `distributions.test.ts`, `spec.test.ts:232` (legacy JSON cast). `DistributionV2 → Distribution` in `distributions.test.ts`, `dependence.test.ts`, `fit.test.ts`.
 
-| Shim | Status | What still needs it (owner: file:line) |
+Remaining (owner edits needed; the architect did not edit production code):
+
+| Item | Status | Where (owner: file:line) |
 |---|---|---|
 | `migrateSpec` fills v1-preserving defaults | **permanent** (saved v1 models) | — |
-| `CanonicalSpec` separate from `ModelSpec` | stays until every v2 field is required | the required-field list below |
-| `ColumnProfile.discrete` required | blocked | data-engineer: `src/data/profile.ts:263–265` (`discrete` can be undefined) · ai-model-proposer: `src/engine/propose.fixtures.ts:37` |
-| `SimulationResult.convergence` required | blocked by one fixture | ai-model-proposer: `src/engine/critic.test.ts` (a result fixture without `convergence`) |
-| `ModelSpec.prep` / `context` / `autoTrials` required | blocked | ai-model-proposer: `src/engine/propose.ts:1384` (shared builder) · statistician: `src/engine/simulate.ts:768` (`expectedRowsTotal` builds a spec without `prep`/`autoTrials`), `simulate.test.ts`, `validate.test.ts` · frontend-engineer: `src/services/runSimulation.test.ts` · ai-model-proposer: `critic.test.ts` · architect: `migrate.test.ts` (v1 fixtures; these move to an explicit legacy input type when the field becomes required) |
-| `RowsModel.dependence` / `boundsMeaning` / `estimateBias` / `amountNoise` required | blocked (test fixtures only) | statistician: `simulate.test.ts` (about 16–25 rows literals), `validate.test.ts` (3) · ai-model-proposer: `spec.test.ts`, `critic.test.ts` · frontend-engineer: `runSimulation.test.ts` · architect: `migrate.test.ts` |
-| `VariablesModel.dependence` / `paramUncertainty` required | blocked | ai-model-proposer: `src/engine/propose.ts` `buildMatchupModel` (~1268–1291) · sports-analytics-modeler: `src/engine/sports/specs.ts:292, 324` · tests: `simulate.test.ts`, `critic.test.ts`, `runSimulation.test.ts`, `migrate.test.ts` |
-| `RowsModel.amountCv` `@deprecated` | still read | ai-model-proposer: `src/engine/spec.ts:99` (schema), `:780` (range check), `:941–959` (`defaultParameters` emits a `model.amountCv` knob for unmigrated v1 specs) · frontend-engineer: `src/ui/format.ts:82–83` · tests: `simulate.test.ts:73–159`, `critic.test.ts:78, 357`, `spec.test.ts:229–232` |
-| `VariablesModel.sampling` `@deprecated` | still **emitted** | producers: ai-model-proposer `src/engine/propose.ts:1291` (matchup), sports-analytics-modeler `src/engine/sports/specs.ts:292, 324` · readers: `src/engine/spec.ts:135, 812, 818` · tests: `spec.test.ts:154`, `propose.test.ts:198, 508, 550–552`, `simulate.test.ts:176–289, 772`, `critic.test.ts:386` |
-| `normal.truncateAtZero` `@deprecated` | still **emitted** | producers: ai-model-proposer `src/engine/propose.ts:1274, 1282` (matchup points) · statistician `src/engine/fit.ts:110` (`fitDistribution`, now called only by `fit.test.ts`, so delete it) · readers: statistician `src/engine/distributions.ts:13, 670, 765, 845, 950–951`, `src/engine/simulate.ts:129` · ai-model-proposer `src/engine/critic.ts:1180`, `src/engine/spec.ts:45` · frontend-engineer `src/ui/dist.ts:146–161` · tests: `distributions.test.ts:46, 355`, `fit.test.ts:13–50`, `propose.test.ts:511`, `simulate.test.ts:284, 770` |
-| `DistributionV2`, `DistributionTypeV2`, `ModelDefV2` aliases | still imported | statistician: `fit.ts`, `distributions.ts`, `distributions.test.ts`, `dependence.test.ts`, `fit.test.ts` · frontend-engineer: `src/ui/state.ts:10, 148`, `src/ui/FitsPanel.tsx:1, 11, 35` · `types.ts` itself (`FitFamily`, `FitReport.dist`). A find-and-replace `DistributionV2 → Distribution` in each owner's files lets the architect delete them. |
-| `DistributionV1` | keep | names the v1 members; it becomes the base of the legacy input type |
+| `ColumnProfile.discrete` required | **typecheck break** | data-engineer: `src/data/profile.ts:152` (`let discrete: boolean \| undefined`), `:263` (the literal omits `discrete`), `:265`. Fix: put `discrete: false` in the literal and type the local `boolean` (or `discrete ?? false`). |
+| `amountCv` read by the proposer's validator | **typecheck break** | ai-model-proposer: `src/engine/spec.ts:780` (range check), `:953–963` (`defaultParameters` legacy `model.amountCv` knob; delete with the test at `spec.test.ts:229–233`), schema `:99` |
+| `sampling` read by the proposer's validator | **typecheck break** | ai-model-proposer: `src/engine/spec.ts:813` (`?? m.sampling`), `:819` ("superseded" error; delete with `spec.test.ts:154`), schema `:135`. `propose.test.ts:556` feeds a legacy `sampling` spec to `validateSpec`; it must call `migrateSpec` first. |
+| `truncateAtZero` in the zod schema | not a type break; should go | ai-model-proposer: `src/engine/spec.ts:45`. Saved v1 JSON goes through `migrateSpec` before `validateSpec`, so the schemas can be v2-only. |
+| `DistributionV2` alias (`@deprecated`, tagged `v2-shim`) | still imported | statistician: `src/engine/fit.ts` (1, 92, 257, 283, 298–330, 383–387, 425, 506–515, 672, 687, 720), `src/engine/distributions.ts` (1, 5, 662, 719–752, 829, 900, 926, 936). Find-and-replace `DistributionV2 → Distribution`, then the architect deletes the alias. |
+| `CanonicalRowsModel` / `CanonicalVariablesModel` aliases (`@deprecated`, = `RowsModel` / `VariablesModel`) | still imported | statistician: `src/engine/simulate.ts:16, 18, 554, 641, 762, 779, 836, 1014`; `src/engine/validate.ts:14, 89, 132`. Replace with `RowsModel` / `VariablesModel`; `expectedRowsTotal`'s `RowsModel \| CanonicalRowsModel` becomes `RowsModel`. |
+| `DistributionV1` | keep | names the v1 members of `Distribution`; base of `LegacyDistribution` |
 
-Order for the owners' follow-up:
-1. Stop emitting the deprecated fields. The matchup builder in `propose.ts` and `sports/specs.ts` emit `dependence: { method: "independent", source: "default" }`, `paramUncertainty: "off"` and `truncate: { lower: 0 }`. The statistician deletes `fitDistribution`.
-2. Update the readers and fixtures listed above.
-3. The architect then deletes the three deprecated fields, folds the aliases, makes the v2 fields required, adds a `LegacySpec` input type for `migrateSpec` (saved v1 JSON), and sets `type CanonicalSpec = ModelSpec`.
+After the three typecheck breaks are fixed, `npm run typecheck && npm test && npm run build` are expected green (tests and `vite build` already pass). When the two alias rows are done, no `v2-shim` is left.
 
 `migrate.test.ts` proves the producers are ready: `migrateSpec` is a no-op on every heuristic proposal for the samples.
 

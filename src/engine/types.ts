@@ -4,12 +4,10 @@
  * Change only via the architect (bump SPEC_VERSION and update docs/architecture/contract.md).
  * Decision record: docs/architecture/adr/0004-robust-modeling-v2.md (and 0005 for the compound model kind).
  *
- * TRANSITION SHIMS (search for "v2-shim"): some v2 fields are still optional and a few v1 fields survive as @deprecated
- * so that the remaining producers and fixtures compile. Consumers never read a raw spec. They call `migrateSpec()`
- * (src/engine/migrate.ts), which returns a `CanonicalSpec` with every v2 field filled.
- * Wave 4 status (2026-11-29): no shim can be removed yet without the owners' edits. contract.md §4 lists every remaining
- * producer and reader by file:line, plus the removal order. After that: required fields, the deprecated fields deleted,
- * `type CanonicalSpec = ModelSpec`, the *V2 aliases folded, and a legacy input type for `migrateSpec` (saved v1 models).
+ * Wave 4 (2026-11-29): every v2 field is required, the v1 fields (`amountCv`, `sampling`, `truncateAtZero`) are gone from
+ * the canonical types, and `CanonicalSpec = ModelSpec`. Saved v1 JSON is typed `LegacySpec` (end of the Model section)
+ * and goes through `migrateSpec()` (src/engine/migrate.ts), which stays permanently. Aliases still imported elsewhere
+ * are tagged `v2-shim` and listed in contract.md §4.
  */
 export const SPEC_VERSION = 2; // v2: robust modelling (prep, fits, time series, dependence, compound, validation, critic)
 
@@ -72,9 +70,9 @@ export interface ColumnProfile {
   topValues?: { value: string; count: number }[]; // categories/text
   roles: RoleHint[]; // best guess first; a user's ColumnSetting.role is moved to the front by applyColumnSettings
   sample: CellValue[]; // first few non-empty values
-  // v2 (v2-shim: still optional; blockers in contract.md §4)
-  /** Integer-valued with ≤ 30 distinct values (counts, days). Required after wave 1. */
-  discrete?: boolean;
+  // v2
+  /** Integer-valued with ≤ 30 distinct values (counts, days). */
+  discrete: boolean;
   /** Cells that are present but not numbers in an otherwise numeric column (UX flag "mixed"). */
   nonNumeric?: number;
   /** Count of |robust z| > 3.5 values (detection only; the rows are in PrepReport.outliers). */
@@ -213,16 +211,9 @@ export interface Truncate {
   upper?: number;
 }
 
-/** v1 families (with the optional v2 fields). Contract flip (wave 2): `Distribution` now includes gamma and studentT. */
+/** The v1 families (with the v2 fields `truncate`, `smooth`, `discrete`). */
 export type DistributionV1 =
-  | {
-      type: "normal";
-      mean: number;
-      sd: number;
-      truncate?: Truncate;
-      /** @deprecated v1 clamp max(0, x). v2-shim: migrateSpec turns it into truncate {lower: 0}; blockers in contract.md §4. */
-      truncateAtZero?: boolean;
-    }
+  | { type: "normal"; mean: number; sd: number; truncate?: Truncate }
   | { type: "lognormal"; mean: number; sd: number; truncate?: Truncate } // arithmetic mean/sd (friendlier sliders)
   | { type: "triangular"; min: number; mode: number; max: number }
   | { type: "pert"; min: number; mode: number; max: number }
@@ -234,16 +225,14 @@ export type DistributionV1 =
 export type GammaDist = { type: "gamma"; shape: number; scale: number; truncate?: Truncate };
 /** Student-t predictive for small n: mean + scale·T_df. logScale: the t is on ln x and exponentiated (positive data). */
 export type StudentTDist = { type: "studentT"; mean: number; scale: number; df: number; logScale?: boolean; truncate?: Truncate };
-/** The full v2 family set (contract flip, start of wave 2). */
+/** The full v2 family set. */
 export type Distribution = DistributionV1 | GammaDist | StudentTDist;
-/** v2-shim alias; folded once its importers switch (contract.md §4). */
+/** @deprecated v2-shim alias of `Distribution`; delete once its last importers switch (contract.md §4). */
 export type DistributionV2 = Distribution;
 
 export type DistributionType = Distribution["type"];
-/** v2-shim alias; folded once its importers switch (contract.md §4). */
-export type DistributionTypeV2 = DistributionType;
 /** Families the fitter can be pinned to ("Distribution per input" knob). */
-export type FitFamily = Exclude<DistributionTypeV2, "constant"> | "empirical-smooth";
+export type FitFamily = Exclude<DistributionType, "constant"> | "empirical-smooth";
 
 // ---------- Model ----------
 export type Unit = "currency" | "number" | "percent" | "days" | "units";
@@ -296,19 +285,14 @@ export interface RowsModel {
   actualColumn?: string; // realised values for calibration (estimate bias / amount CV from data)
   threePointShape: "pert" | "triangular";
   probabilityMultiplier: number; // 1 = as recorded
-  // v2 (v2-shim: still optional; blockers in contract.md §4)
-  dependence?: Dependence;
-  boundsMeaning?: BoundsMeaning;
-  estimateBias?: number; // multiplier on every three-point draw, 1 = unbiased (0.8–1.5)
+  // v2
+  dependence: Dependence;
+  boundsMeaning: BoundsMeaning;
+  estimateBias: number; // multiplier on every three-point draw, 1 = unbiased (0.8–1.5)
   window?: { dateColumn: string; start?: string; end: string };
   slip?: number; // P(a deal inside the window slips out), 0–0.5
-  amountNoise?: { cv: number; discount: number; source: "data" | "assumed" };
+  amountNoise: { cv: number; discount: number; source: "data" | "assumed" }; // cv 0 = amounts as recorded
   probabilityCalibration?: "as-recorded" | "stage-history";
-  /**
-   * @deprecated v1. v2-shim: optional since the wave-2 contract flip; migrateSpec → amountNoise {cv, discount 0,
-   * source "assumed"} and CanonicalSpec omits it. Blockers in contract.md §4.
-   */
-  amountCv?: number;
 }
 
 export interface VariableInput {
@@ -350,12 +334,10 @@ export interface VariablesModel {
   horizon: number; // periods per trial (>= 1)
   periodLabel?: string; // "month", "day" …
   aggregate: "sum" | "mean" | "last" | "min" | "max"; // flow → sum, stock → last (§4.9)
-  // v2 (v2-shim: still optional; blockers in contract.md §4)
-  dependence?: Dependence;
+  // v2
+  dependence: Dependence;
   timeSeries?: TimeSeriesSettings;
-  paramUncertainty?: ParamUncertainty;
-  /** @deprecated v1. v2-shim: migrateSpec → dependence.method; blockers in contract.md §4. */
-  sampling?: "independent" | "bootstrapRows";
+  paramUncertainty: ParamUncertainty;
 }
 
 /**
@@ -376,10 +358,8 @@ export interface CompoundModel {
   dependence?: Dependence; // lead time vs demand (rare)
 }
 
-/** Contract flip (start of wave 2): ModelDef includes the compound kind (ADR 0005). */
+/** The three model kinds (compound: ADR 0005). */
 export type ModelDef = RowsModel | VariablesModel | CompoundModel;
-/** v2-shim alias; folded once its importers switch (contract.md §4). */
-export type ModelDefV2 = ModelDef;
 
 /** A UI knob bound to a scalar field of the spec via a dot path, e.g. "model.dependence.strength", "prep.outliers". */
 export interface ParameterDef {
@@ -415,24 +395,45 @@ export interface ModelSpec {
   trials: number;
   seed: number;
   parameters: ParameterDef[]; // global knobs; per-input distribution editors are generated from the inputs
-  // v2 (v2-shim: still optional; blockers in contract.md §4)
-  prep?: PrepOptions;
-  context?: SpecContext;
-  autoTrials?: boolean; // extend trials until P(target) is ±1 pt (cap 100k)
-}
-
-/** What every v2 consumer reads (output of migrateSpec). Wave 4: becomes `type CanonicalSpec = ModelSpec`. */
-export type CanonicalRowsModel = Omit<RowsModel, "amountCv"> &
-  Required<Pick<RowsModel, "dependence" | "boundsMeaning" | "estimateBias" | "amountNoise">>;
-export type CanonicalVariablesModel = Omit<VariablesModel, "sampling"> &
-  Required<Pick<VariablesModel, "dependence" | "paramUncertainty">>;
-export type CanonicalModel = CanonicalRowsModel | CanonicalVariablesModel | CompoundModel;
-export type CanonicalSpec = Omit<ModelSpec, "model" | "prep" | "context" | "autoTrials"> & {
-  model: CanonicalModel;
+  // v2
   prep: PrepOptions;
   context: SpecContext;
-  autoTrials: boolean;
+  autoTrials: boolean; // extend trials until P(target) is ±1 pt (cap 100k)
+}
+
+/** What every consumer reads: the output of migrateSpec. Since wave 4 it is the spec itself. */
+export type CanonicalSpec = ModelSpec;
+export type CanonicalModel = ModelDef;
+/** @deprecated v2-shim alias of `RowsModel`; delete once its last importers switch (contract.md §4). */
+export type CanonicalRowsModel = RowsModel;
+/** @deprecated v2-shim alias of `VariablesModel`; delete once its last importers switch (contract.md §4). */
+export type CanonicalVariablesModel = VariablesModel;
+
+// ---------- Legacy input: saved v1 JSON or partial v2. Accepted ONLY by migrateSpec. ----------
+/** v1 normal: `truncateAtZero` was a clamp max(0, x); migrateSpec turns it into `truncate { lower: 0 }`. */
+export type LegacyDistribution =
+  | Exclude<Distribution, { type: "normal" }>
+  | (Extract<Distribution, { type: "normal" }> & { truncateAtZero?: boolean });
+export type LegacyVariableInput = Omit<VariableInput, "dist"> & { dist: LegacyDistribution };
+export type LegacyRowsModel = Omit<RowsModel, "dependence" | "boundsMeaning" | "estimateBias" | "amountNoise"> &
+  Partial<Pick<RowsModel, "dependence" | "boundsMeaning" | "estimateBias" | "amountNoise">> & {
+    /** v1 amount noise; migrateSpec → amountNoise { cv, discount 0, source "assumed" }. */
+    amountCv?: number;
+  };
+export type LegacyVariablesModel = Omit<VariablesModel, "inputs" | "dependence" | "paramUncertainty"> &
+  Partial<Pick<VariablesModel, "dependence" | "paramUncertainty">> & {
+    inputs: LegacyVariableInput[];
+    /** v1 dependence; migrateSpec → dependence.method. */
+    sampling?: "independent" | "bootstrapRows";
+  };
+export type LegacyCompoundModel = Omit<CompoundModel, "demand" | "leadTime"> & {
+  demand: LegacyVariableInput;
+  leadTime: LegacyVariableInput;
 };
+export type LegacyModel = LegacyRowsModel | LegacyVariablesModel | LegacyCompoundModel;
+/** Any spec ever saved: v1, partial v2 or current. Every `ModelSpec` is a `LegacySpec`. */
+export type LegacySpec = Omit<ModelSpec, "model" | "prep" | "context" | "autoTrials"> &
+  Partial<Pick<ModelSpec, "prep" | "context" | "autoTrials">> & { model: LegacyModel };
 
 /** One-click change to a spec: set each dot path (value undefined = delete). Undo = the inverse patch. */
 export type SpecPatch = { path: string; value: JsonValue | undefined }[];
@@ -500,14 +501,14 @@ export interface FitReport {
   column?: string;
   source: "data" | "estimates" | "fixed" | "assumed";
   n: number;
-  dist?: DistributionV2; // the fitted (chosen) distribution
+  dist?: Distribution; // the fitted (chosen) distribution
   chosenBecause: string; // plain-language "why"
   aicc?: Partial<Record<FitFamily, number>>;
   gof: { ad?: number; ks?: number; p?: number; verdict: FitVerdict };
   paramUncertainty: boolean;
   /** Draw and round to integers: a discrete input with a parametric fit (the proposer copies it to VariableInput.round). */
   round?: boolean;
-  alternatives: { dist: DistributionV2; verdict: FitVerdict; deltaAicc?: number }[]; // the next 2, best first
+  alternatives: { dist: Distribution; verdict: FitVerdict; deltaAicc?: number }[]; // the next 2, best first
   histogram?: { edges: number[]; counts: number[] }; // the data, for the sparkline
   series?: SeriesSummary; // time-series inputs
   warnings: string[];
@@ -594,10 +595,10 @@ export interface SimulationResult {
   histogram: { edges: number[]; counts: number[] }; // edges.length = counts.length + 1
   sensitivity: { label: string; rho: number }[]; // top inputs by |Spearman rho|, sorted desc (shared factor included)
   durationMs: number;
-  // v2 (v2-shim: still optional; blockers in contract.md §4)
+  // v2
   probabilityCI?: [number, number]; // 95%
   percentileCI?: { p5: [number, number]; p50: [number, number]; p95: [number, number] }; // order-statistic 95%
-  convergence?: { seMean: number; seP?: number; trialsForOnePt?: number; converged: boolean; extended: boolean };
+  convergence: { seMean: number; seP?: number; trialsForOnePt?: number; converged: boolean; extended: boolean };
   serviceMetrics?: {
     serviceTarget: number;
     cycleServiceLevel: number; // 1 − P(X > stock)

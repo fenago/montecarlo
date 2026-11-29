@@ -1,4 +1,4 @@
-import type { DistributionV2, FitFamily, FitReport, FitVerdict, ParamUncertainty, Truncate } from "./types";
+import type { Distribution, FitFamily, FitReport, FitVerdict, ParamUncertainty, Truncate } from "./types";
 import { createRng, type Rng } from "./rng";
 import {
   cdf as distCdf,
@@ -89,7 +89,7 @@ const FAMILY_WORDS: Record<ParamFamily | "studentT" | "empirical", string> = {
 
 interface Candidate {
   family: ParamFamily;
-  dist: DistributionV2;
+  dist: Distribution;
   loglik: number;
   k: number;
   aicc: number;
@@ -254,7 +254,7 @@ function fitFamily(family: ParamFamily, s: Sample, nonNegative: boolean, bounds?
       if (!(sig > 0)) return null;
       const loglik = -0.5 * n * Math.log(2 * Math.PI * sig * sig) - 0.5 * n;
       const truncate = mergeTruncate(nonNegative ? { lower: 0 } : undefined, bounds);
-      const dist: DistributionV2 = truncate ? { type: "normal", mean: s.mean, sd: s.sd, truncate } : { type: "normal", mean: s.mean, sd: s.sd };
+      const dist: Distribution = truncate ? { type: "normal", mean: s.mean, sd: s.sd, truncate } : { type: "normal", mean: s.mean, sd: s.sd };
       const pNeg = normCdf(-s.mean / s.sd);
       const eligible = !(nonNegative && pNeg > 0.02);
       return {
@@ -280,7 +280,7 @@ function fitFamily(family: ParamFamily, s: Sample, nonNegative: boolean, bounds?
       const m = Math.exp(ly.mean + (sig * sig) / 2);
       const sd = m * Math.sqrt(Math.expm1(sig * sig));
       const truncate = mergeTruncate(undefined, bounds);
-      const dist: DistributionV2 = truncate ? { type: "lognormal", mean: m, sd, truncate } : { type: "lognormal", mean: m, sd };
+      const dist: Distribution = truncate ? { type: "lognormal", mean: m, sd, truncate } : { type: "lognormal", mean: m, sd };
       const sdY = ly.sd;
       return { family, dist, loglik, k: 2, aicc: aiccOf(loglik, 2, n), F: (x) => (x > 0 ? normCdf((Math.log(x) - ly.mean) / sdY) : 0), eligible: true };
     }
@@ -295,14 +295,14 @@ function fitFamily(family: ParamFamily, s: Sample, nonNegative: boolean, bounds?
       }
       const loglik = (shape - 1) * sumLog - sum / scale - n * shape * Math.log(scale) - n * lnGamma(shape);
       const truncate = mergeTruncate(undefined, bounds);
-      const dist: DistributionV2 = truncate ? { type: "gamma", shape, scale, truncate } : { type: "gamma", shape, scale };
-      const base: DistributionV2 = { type: "gamma", shape, scale };
+      const dist: Distribution = truncate ? { type: "gamma", shape, scale, truncate } : { type: "gamma", shape, scale };
+      const base: Distribution = { type: "gamma", shape, scale };
       return { family, dist, loglik, k: 2, aicc: aiccOf(loglik, 2, n), F: (x) => distCdf(base, x), eligible: true };
     }
     case "uniform": {
       const [a, b] = extendedBounds(s, nonNegative, bounds);
       const loglik = xs.every((x) => x >= a && x <= b) ? -n * Math.log(b - a) : -Infinity;
-      const dist: DistributionV2 = { type: "uniform", min: a, max: b };
+      const dist: Distribution = { type: "uniform", min: a, max: b };
       return { family, dist, loglik, k: 2, aicc: aiccOf(loglik, 2, n), F: (x) => distCdf(dist, x), eligible: Number.isFinite(loglik) };
     }
     case "triangular": {
@@ -313,7 +313,7 @@ function fitFamily(family: ParamFamily, s: Sample, nonNegative: boolean, bounds?
         const f = x < a || x > b ? 0 : x <= c ? (c > a ? (2 * (x - a)) / ((b - a) * (c - a)) : 0) : (2 * (b - x)) / ((b - a) * (b - c));
         loglik += Math.log(f);
       }
-      const dist: DistributionV2 = { type: "triangular", min: a, mode: c, max: b };
+      const dist: Distribution = { type: "triangular", min: a, mode: c, max: b };
       return { family, dist, loglik, k: 3, aicc: aiccOf(loglik, 3, n), F: (x) => distCdf(dist, x), eligible: Number.isFinite(loglik) };
     }
     case "pert": {
@@ -327,7 +327,7 @@ function fitFamily(family: ParamFamily, s: Sample, nonNegative: boolean, bounds?
         const u = (x - a) / (b - a);
         loglik += u > 0 && u < 1 ? lb + (alpha - 1) * Math.log(u) + (beta - 1) * Math.log1p(-u) : -Infinity;
       }
-      const dist: DistributionV2 = { type: "pert", min: a, mode: m, max: b };
+      const dist: Distribution = { type: "pert", min: a, mode: m, max: b };
       return { family, dist, loglik, k: 3, aicc: aiccOf(loglik, 3, n), F: (x) => distCdf(dist, x), eligible: Number.isFinite(loglik) };
     }
   }
@@ -380,11 +380,11 @@ function goodnessOfFit(c: Candidate, s: Sample, nonNegative: boolean, bounds: Tr
   return { ad: a2, ks: ksStatistic(s.sorted, c.F), p, verdict: verdictFromP(p) };
 }
 
-function untruncated(d: DistributionV2): DistributionV2 {
+function untruncated(d: Distribution): Distribution {
   if ("truncate" in d && d.truncate) {
-    const { truncate: _t, ...rest } = d as DistributionV2 & { truncate?: Truncate };
+    const { truncate: _t, ...rest } = d as Distribution & { truncate?: Truncate };
     void _t;
-    return rest as DistributionV2;
+    return rest as Distribution;
   }
   return d;
 }
@@ -422,7 +422,7 @@ function histogramOf(s: Sample, discrete: boolean): { edges: number[]; counts: n
 
 
 /** Student-t predictive for small n (§3.5): x = x̄ + s√(1 + 1/n)·T_{n−1}, on ln x when that reduces |skew|. */
-function studentTPredictive(s: Sample, nonNegative: boolean, bounds?: Truncate): { dist: DistributionV2; logScale: boolean } {
+function studentTPredictive(s: Sample, nonNegative: boolean, bounds?: Truncate): { dist: Distribution; logScale: boolean } {
   // Log scale only for a quantity that can't be negative (a positive sample of a signed quantity doesn't qualify).
   const useLog = nonNegative && s.allPositive && Math.abs(sampleSkew(s.xs.map(Math.log))) < Math.abs(s.skew);
   const base = useLog ? describeSample(s.xs.map(Math.log)) : s;
@@ -503,16 +503,16 @@ export function fitInput(values: number[], opts: FitOptions): FitReport {
   }
 
   const distinct = new Set(s.xs).size;
-  const empiricalDist = (smooth: boolean): DistributionV2 | null => {
+  const empiricalDist = (smooth: boolean): Distribution | null => {
     if (!opts.column) return null;
     const truncate = mergeTruncate(nonNegative && smooth ? { lower: 0 } : undefined, opts.bounds);
-    const d: DistributionV2 = { type: "empirical", column: opts.column };
+    const d: Distribution = { type: "empirical", column: opts.column };
     if (discrete) d.discrete = true;
     else if (smooth) d.smooth = true;
     if (truncate) d.truncate = truncate;
     return d;
   };
-  const empiricalReport = (d: DistributionV2, because: string, gof: FitReport["gof"], alts: FitReport["alternatives"], aicc?: FitReport["aicc"]): FitReport => ({
+  const empiricalReport = (d: Distribution, because: string, gof: FitReport["gof"], alts: FitReport["alternatives"], aicc?: FitReport["aicc"]): FitReport => ({
     ...base,
     source: "data",
     dist: d,
@@ -669,7 +669,7 @@ export function fitInput(values: number[], opts: FitOptions): FitReport {
 
 /** What one trial uses for an input: a distribution, and for empirical inputs Bayesian-bootstrap cumulative weights. */
 export interface TrialParams {
-  dist: DistributionV2;
+  dist: Distribution;
   /** Empirical only: cumulative Dirichlet(1,…,1) weights over the sorted column values (last entry = 1). */
   cumWeights?: Float64Array;
 }
@@ -684,7 +684,7 @@ export interface TrialParams {
  *  studentT, constant: unchanged (the t predictive already includes parameter uncertainty)
  * The sampler is centred on `d` itself, so it follows the user's edits to the parameters.
  */
-export function createParamSampler(d: DistributionV2, n: number, opts: { seed?: number; B?: number } = {}): (rng: Rng) => TrialParams {
+export function createParamSampler(d: Distribution, n: number, opts: { seed?: number; B?: number } = {}): (rng: Rng) => TrialParams {
   const B = opts.B ?? 200;
   const seed = opts.seed ?? 1;
   if (!(n >= 2)) return () => ({ dist: d });
@@ -717,7 +717,7 @@ export function createParamSampler(d: DistributionV2, n: number, opts: { seed?: 
       const base = untruncated(d);
       const fam = d.type as ParamFamily;
       const nonNeg = d.type === "gamma" || (d.type !== "uniform" && d.min >= 0) || (d.type === "uniform" && Math.min(d.min, d.max) >= 0);
-      const bank: DistributionV2[] = [];
+      const bank: Distribution[] = [];
       const xs = new Array<number>(n);
       for (let b = 0; b < B; b++) {
         for (let i = 0; i < n; i++) xs[i] = sampleDistribution(base, rng0);

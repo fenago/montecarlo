@@ -13,9 +13,8 @@
  * Pure and deterministic for a given seed; never imports src/data.
  */
 import type {
-  CanonicalRowsModel,
   CanonicalSpec,
-  CanonicalVariablesModel,
+  VariablesModel,
   CellValue,
   CompoundModel,
   Dataset,
@@ -551,7 +550,7 @@ interface RowsSetup {
   tablesBuilt?: boolean;
 }
 
-function setupRows(m: CanonicalRowsModel, ds: Dataset): RowsSetup {
+function setupRows(m: RowsModel, ds: Dataset): RowsSetup {
   const threePoint = Boolean(m.lowColumn && m.highColumn && m.modeColumn);
   if (!threePoint && !m.amountColumn) throw new Error("This model needs an amount column, or low / most-likely / high columns.");
   const pert = m.threePointShape !== "triangular";
@@ -638,7 +637,7 @@ function setupRows(m: CanonicalRowsModel, ds: Dataset): RowsSetup {
   };
 }
 
-function rowsEngine(m: CanonicalRowsModel, ds: Dataset, setup?: RowsSetup, rhoOverride?: number): Engine {
+function rowsEngine(m: RowsModel, ds: Dataset, setup?: RowsSetup, rhoOverride?: number): Engine {
   const S = setup ?? setupRows(m, ds);
   const { rows, threePoint, pert, bias, noise } = S;
   const factor = m.dependence.method === "factor";
@@ -759,7 +758,7 @@ function rowsEngine(m: CanonicalRowsModel, ds: Dataset, setup?: RowsSetup, rhoOv
 }
 
 /** Analytic expected total of a rows model: Σ E[base]·p with the v2 widening, bias, discount, window and slip. */
-export function expectedRowsTotal(m: RowsModel | CanonicalRowsModel, ds: Dataset): number {
+export function expectedRowsTotal(m: RowsModel | RowsModel, ds: Dataset): number {
   const canon = migrateSpec({
     version: 2,
     template: "uncertain-amount-rollup",
@@ -776,7 +775,7 @@ export function expectedRowsTotal(m: RowsModel | CanonicalRowsModel, ds: Dataset
     // by the caller; prep only feeds migrateSpec, which keeps v1 behaviour for duplicates.
     prep: { ...defaultPrep(), duplicates: "keep" },
     autoTrials: false,
-  }).model as CanonicalRowsModel;
+  }).model as RowsModel;
   return setupRows(canon, ds).rows.reduce((s, r) => s + r.expected, 0);
 }
 
@@ -833,7 +832,7 @@ function seriesFutureDays(ds: Dataset, timeColumn: string, grain: string, h: num
   return out;
 }
 
-function setupVariables(spec: CanonicalSpec, m: CanonicalVariablesModel, ds: Dataset, empiricalOpt?: EmpiricalSource): VarsSetup {
+function setupVariables(spec: CanonicalSpec, m: VariablesModel, ds: Dataset, empiricalOpt?: EmpiricalSource): VarsSetup {
   const inputs = m.inputs;
   if (inputs.length === 0) throw new Error("This model has no inputs.");
   const ids = inputs.map((x) => x.id);
@@ -1011,7 +1010,7 @@ function residualCorrelation(fits: SeriesFit[]): number[][] {
   return R;
 }
 
-function variablesEngine(spec: CanonicalSpec, m: CanonicalVariablesModel, ds: Dataset, empiricalOpt?: EmpiricalSource, setup?: VarsSetup, override?: number, recordPeriods = false): Engine {
+function variablesEngine(spec: CanonicalSpec, m: VariablesModel, ds: Dataset, empiricalOpt?: EmpiricalSource, setup?: VarsSetup, override?: number, recordPeriods = false): Engine {
   const S = setup ?? setupVariables(spec, m, ds, empiricalOpt);
   const inputs = m.inputs;
   const { ids, fn, horizon, empirical, series, samplers, drift, levelF, levelD, bootstrap, useRow } = S;

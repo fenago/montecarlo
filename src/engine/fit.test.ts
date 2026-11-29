@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createRng } from "./rng";
 import { andersonDarling, createParamSampler, fitInput, niceCeil, sampleIndexByWeight, suggestRange } from "./fit";
 import { cdf, normCdf, normQuantile, quantile, sampleDistribution } from "./distributions";
-import type { DistributionV2 } from "./types";
+import type { Distribution } from "./types";
 
 describe("suggestRange / niceCeil", () => {
   it("rounds up to nice numbers", () => {
@@ -171,7 +171,7 @@ describe("fitInput: AICc selection and GOF (§3.3)", () => {
     expect(selectionRate((r) => Math.exp(3 + 0.3 * r.normal()), "lognormal", 331)).toBeGreaterThanOrEqual(0.65);
   });
   it("KAT-3.3b: gamma(2, 10), n = 100 → gamma chosen ≥ 85%", () => {
-    const g: DistributionV2 = { type: "gamma", shape: 2, scale: 10 };
+    const g: Distribution = { type: "gamma", shape: 2, scale: 10 };
     expect(selectionRate((r) => sampleDistribution(g, r), "gamma", 332)).toBeGreaterThanOrEqual(0.85);
   });
   it("KAT-3.3c: normal(100, 20), n = 100 → normal chosen ≥ 70%", () => {
@@ -225,7 +225,7 @@ describe("fitInput: AICc selection and GOF (§3.3)", () => {
 
   it("the parametric-bootstrap GOF is seeded (deterministic)", () => {
     const rng = createRng(12);
-    const g: DistributionV2 = { type: "gamma", shape: 2, scale: 10 };
+    const g: Distribution = { type: "gamma", shape: 2, scale: 10 };
     const xs = Array.from({ length: 60 }, () => sampleDistribution(g, rng));
     const a = fitInput(xs, { id: "x", label: "x", seed: 5 });
     const b = fitInput(xs, { id: "x", label: "x", seed: 5 });
@@ -274,7 +274,7 @@ describe("createParamSampler (§3.6)", () => {
   });
 
   it("lognormal: the per-trial draws widen the predictive and keep the median", () => {
-    const d: DistributionV2 = { type: "lognormal", mean: 100, sd: 30 };
+    const d: Distribution = { type: "lognormal", mean: 100, sd: 30 };
     const draw = createParamSampler(d, 8);
     const rng = createRng(37);
     const xs: number[] = [];
@@ -291,7 +291,7 @@ describe("createParamSampler (§3.6)", () => {
     for (const d of [
       { type: "gamma", shape: 4, scale: 5 },
       { type: "pert", min: 10, mode: 20, max: 60 },
-    ] as DistributionV2[]) {
+    ] as Distribution[]) {
       const a = createParamSampler(d, 25, { seed: 3 });
       const b = createParamSampler(d, 25, { seed: 3 });
       const r1 = createRng(1);
@@ -320,7 +320,7 @@ describe("createParamSampler (§3.6)", () => {
   });
 
   it("studentT and constant pass through unchanged", () => {
-    const t: DistributionV2 = { type: "studentT", mean: 0, scale: 1, df: 4 };
+    const t: Distribution = { type: "studentT", mean: 0, scale: 1, df: 4 };
     expect(createParamSampler(t, 5)(createRng(1)).dist).toBe(t);
   });
 });

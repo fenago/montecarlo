@@ -149,7 +149,7 @@ function profileColumn(ds: Dataset, col: string): ColumnProfile {
     if (!roles.includes(r)) roles.push(r);
   };
 
-  let discrete: boolean | undefined;
+  let discrete = false;
   let nonNumeric: number | undefined;
   let robustOutliers: number | undefined;
   let scaleMix: ColumnProfile["scaleMix"];
@@ -260,7 +260,7 @@ function profileColumn(ds: Dataset, col: string): ColumnProfile {
       .map(([value, c]) => ({ value, count: c }));
   }
 
-  const prof: ColumnProfile = { name: col, type, count, missing, distinct, numeric, topValues, roles, sample };
+  const prof: ColumnProfile = { name: col, type, count, missing, distinct, numeric, topValues, roles, sample, discrete: false };
   if (isNumeric) {
     prof.discrete = discrete;
     prof.nonNumeric = nonNumeric;

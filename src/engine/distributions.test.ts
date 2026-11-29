@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Distribution, DistributionV2, ModelSpec } from "./types";
+import type { Distribution, LegacyDistribution, ModelSpec } from "./types";
 import { migrateSpec } from "./migrate";
 import { createRng } from "./rng";
 import {
@@ -20,7 +20,7 @@ import {
 
 const N = 50_000;
 
-function draw(d: DistributionV2, seed = 123, empirical?: EmpiricalSource): number[] {
+function draw(d: Distribution, seed = 123, empirical?: EmpiricalSource): number[] {
   const rng = createRng(seed);
   const out: number[] = [];
   for (let i = 0; i < N; i++) out.push(sampleDistribution(d, rng, empirical));
@@ -189,7 +189,7 @@ describe("truncated normal (§3.4)", () => {
   });
 
   it("two-sided and far-tail windows stay inside and match the analytic mean", () => {
-    const d: DistributionV2 = { type: "normal", mean: 0, sd: 1, truncate: { lower: 6, upper: 7 } };
+    const d: Distribution = { type: "normal", mean: 0, sd: 1, truncate: { lower: 6, upper: 7 } };
     const xs = draw(d, 7);
     expect(Math.min(...xs)).toBeGreaterThan(6);
     expect(Math.max(...xs)).toBeLessThan(7);
@@ -217,7 +217,7 @@ describe("new samplers (50k draws: mean within 4 SE, variance within 5%)", () =>
   });
 
   it("gamma truncated matches its analytic truncated mean and never leaves the window", () => {
-    const d: DistributionV2 = { type: "gamma", shape: 2, scale: 10, truncate: { lower: 5, upper: 40 } };
+    const d: Distribution = { type: "gamma", shape: 2, scale: 10, truncate: { lower: 5, upper: 40 } };
     const xs = draw(d, 11);
     expect(Math.min(...xs)).toBeGreaterThan(5);
     expect(Math.max(...xs)).toBeLessThan(40);
@@ -230,7 +230,7 @@ describe("new samplers (50k draws: mean within 4 SE, variance within 5%)", () =>
   });
 
   it("studentT on the log scale, truncated, matches the quadrature mean", () => {
-    const d: DistributionV2 = { type: "studentT", mean: Math.log(50), scale: 0.3, df: 6, logScale: true, truncate: { upper: 400 } };
+    const d: Distribution = { type: "studentT", mean: Math.log(50), scale: 0.3, df: 6, logScale: true, truncate: { upper: 400 } };
     const xs = draw(d, 12);
     expect(Math.min(...xs)).toBeGreaterThan(0);
     expect(Math.max(...xs)).toBeLessThanOrEqual(400);
@@ -239,7 +239,7 @@ describe("new samplers (50k draws: mean within 4 SE, variance within 5%)", () =>
   });
 
   it("lognormal truncated matches its analytic truncated mean", () => {
-    const d: DistributionV2 = { type: "lognormal", mean: 100, sd: 60, truncate: { lower: 50, upper: 200 } };
+    const d: Distribution = { type: "lognormal", mean: 100, sd: 60, truncate: { lower: 50, upper: 200 } };
     const xs = draw(d, 13);
     expect(Math.min(...xs)).toBeGreaterThan(50);
     expect(Math.max(...xs)).toBeLessThan(200);
@@ -290,7 +290,7 @@ describe("new samplers (50k draws: mean within 4 SE, variance within 5%)", () =>
 describe("KAT-5.2c: quantile(cdf(x)) = x within 1e-6 for every family", () => {
   const data = Float64Array.from([2, 3, 3, 4, 7, 8, 8, 8, 11, 15, 16, 19, 25, 31, 40, 52, 60, 75, 90, 140]);
   const src: EmpiricalSource = () => data;
-  const families: [string, DistributionV2][] = [
+  const families: [string, Distribution][] = [
     ["normal", { type: "normal", mean: 10, sd: 3 }],
     ["normal truncated [0, ∞)", { type: "normal", mean: 1, sd: 2, truncate: { lower: 0 } }],
     ["normal right tail [5, 9]σ", { type: "normal", mean: 0, sd: 1, truncate: { lower: 5, upper: 9 } }],
@@ -329,7 +329,7 @@ describe("KAT-5.2c: quantile(cdf(x)) = x within 1e-6 for every family", () => {
       { type: "empirical", column: "x" },
       { type: "empirical", column: "x", discrete: true },
       { type: "empirical", column: "x", truncate: { lower: 4, upper: 60 } },
-    ] as DistributionV2[])
+    ] as Distribution[])
       for (const x of data) {
         if (d.type === "empirical" && d.truncate && (x < 4 || x > 60)) continue;
         expect(quantile(d, cdf(d, x, src), src)).toBe(x);
@@ -339,7 +339,7 @@ describe("KAT-5.2c: quantile(cdf(x)) = x within 1e-6 for every family", () => {
   });
 
   it("constant", () => {
-    const d: DistributionV2 = { type: "constant", value: 4 };
+    const d: Distribution = { type: "constant", value: 4 };
     expect(cdf(d, 3.9)).toBe(0);
     expect(cdf(d, 4)).toBe(1);
     expect(quantile(d, 0.3)).toBe(4);
@@ -350,7 +350,7 @@ describe("KAT-5.2c: quantile(cdf(x)) = x within 1e-6 for every family", () => {
       { type: "gamma", shape: 2, scale: 10 },
       { type: "pert", min: 10, mode: 20, max: 60 },
       { type: "studentT", mean: 0, scale: 1, df: 3 },
-    ] as DistributionV2[]) {
+    ] as Distribution[]) {
       const q = quantileFunction(d);
       const range = quantile(d, 0.999) - quantile(d, 0.001);
       for (let u = 0.0005; u < 1; u += 0.0123) expect(Math.abs(q(u) - quantile(d, u))).toBeLessThan(1e-4 * range);
@@ -358,7 +358,7 @@ describe("KAT-5.2c: quantile(cdf(x)) = x within 1e-6 for every family", () => {
   });
 
   it("a v1 normal with truncateAtZero is a proper truncation once migrated (no atom at 0)", () => {
-    const v1: Distribution = { type: "normal", mean: 1, sd: 2, truncateAtZero: true };
+    const v1: LegacyDistribution = { type: "normal", mean: 1, sd: 2, truncateAtZero: true };
     const canon = migrateSpec({
       version: 1,
       template: "single-metric",
@@ -371,7 +371,8 @@ describe("KAT-5.2c: quantile(cdf(x)) = x within 1e-6 for every family", () => {
       seed: 1,
       parameters: [],
     } as unknown as ModelSpec);
-    const d = canon.model.kind === "variables" ? canon.model.inputs[0].dist : v1;
+    if (canon.model.kind !== "variables") throw new Error("expected variables");
+    const d = canon.model.inputs[0].dist;
     expect(d).toEqual({ type: "normal", mean: 1, sd: 2, truncate: { lower: 0 } });
     expect(cdf(d, 0)).toBe(0);
     expect(cdf(d, 1)).toBeCloseTo((normCdf(0) - normCdf(-0.5)) / (1 - normCdf(-0.5)), 12);

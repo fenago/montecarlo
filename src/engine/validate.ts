@@ -11,7 +11,7 @@
  */
 import type {
   CanonicalSpec,
-  CanonicalVariablesModel,
+  VariablesModel,
   CellValue,
   Dataset,
   ModelSpec,
@@ -86,7 +86,7 @@ function median(xs: number[]): number {
   return n === 0 ? NaN : n % 2 ? s[(n - 1) / 2] : (s[n / 2 - 1] + s[n / 2]) / 2;
 }
 
-function aggregateOf(ys: number[], agg: CanonicalVariablesModel["aggregate"]): number {
+function aggregateOf(ys: number[], agg: VariablesModel["aggregate"]): number {
   if (ys.length === 0) return NaN;
   switch (agg) {
     case "sum":
@@ -129,7 +129,7 @@ function refitInput(inp: VariableInput, train: Dataset, seriesIds: string[]): Va
 }
 
 /** Holdout backtest of a period projection (§8.1). */
-function holdout(canon: CanonicalSpec, m: CanonicalVariablesModel, ds: Dataset, trials: number, seed: number): Validation {
+function holdout(canon: CanonicalSpec, m: VariablesModel, ds: Dataset, trials: number, seed: number): Validation {
   const ts = m.timeSeries!;
   const grain = ts.granularity;
   const word = m.periodLabel || GRAIN_WORD[grain] || "period";

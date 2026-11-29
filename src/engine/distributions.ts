@@ -1,8 +1,8 @@
-import type { DistributionV2, Truncate } from "./types";
+import type { Distribution, Truncate } from "./types";
 import type { Rng } from "./rng";
 
 /**
- * Samplers, CDFs and quantile functions for every DistributionV2 family (robust-modeling.md §3.1, §3.4, §5.2).
+ * Samplers, CDFs and quantile functions for every Distribution family (robust-modeling.md §3.1, §3.4, §5.2).
  *
  * Conventions (shared with the UI / proposer):
  *  - Parameters are sanitised, never rejected: min > max is swapped, mode is clamped into [min, max],
@@ -659,7 +659,7 @@ function assertNever(x: never): never {
 }
 
 /** One draw from d. Empirical families read the column through `empirical` (sorted values). */
-export function sampleDistribution(d: DistributionV2, rng: Rng, empirical?: EmpiricalSource): number {
+export function sampleDistribution(d: Distribution, rng: Rng, empirical?: EmpiricalSource): number {
   switch (d.type) {
     case "constant":
       return d.value;
@@ -716,7 +716,7 @@ export function sampleDistribution(d: DistributionV2, rng: Rng, empirical?: Empi
 }
 
 /** Untruncated CDF of a parametric family (helper for the generic truncation). */
-function baseCdf(d: DistributionV2, x: number): number {
+function baseCdf(d: Distribution, x: number): number {
   switch (d.type) {
     case "gamma":
       return gammaP(d.shape, x / d.scale);
@@ -728,7 +728,7 @@ function baseCdf(d: DistributionV2, x: number): number {
       throw new Error("baseCdf: unsupported");
   }
 }
-function baseQuantile(d: DistributionV2, u: number): number {
+function baseQuantile(d: Distribution, u: number): number {
   switch (d.type) {
     case "gamma":
       return d.scale * gammaQuantile(d.shape, u);
@@ -742,14 +742,14 @@ function baseQuantile(d: DistributionV2, u: number): number {
 }
 
 /** Generic proper truncation for gamma / studentT: F_t(x) = (F(x) − F(lo)) / (F(hi) − F(lo)). */
-function truncMass(d: DistributionV2, t?: Truncate): [number, number] {
+function truncMass(d: Distribution, t?: Truncate): [number, number] {
   const lo = t?.lower !== undefined && Number.isFinite(t.lower) ? baseCdf(d, t.lower) : 0;
   const hi = t?.upper !== undefined && Number.isFinite(t.upper) ? baseCdf(d, t.upper) : 1;
   return [lo, hi];
 }
 
 /** P(X ≤ x). */
-export function cdf(d: DistributionV2, x: number, empirical?: EmpiricalSource): number {
+export function cdf(d: Distribution, x: number, empirical?: EmpiricalSource): number {
   if (Number.isNaN(x)) return NaN;
   switch (d.type) {
     case "constant":
@@ -826,7 +826,7 @@ export function cdf(d: DistributionV2, x: number, empirical?: EmpiricalSource): 
  * Inverse CDF: the smallest x with cdf(x) ≥ u (u clamped to [0, 1]). Used by the Gaussian copula (§5.2) and the
  * factor model (§5.3). Empirical (plain/discrete) is the type-1 inverse ECDF.
  */
-export function quantile(d: DistributionV2, u: number, empirical?: EmpiricalSource): number {
+export function quantile(d: Distribution, u: number, empirical?: EmpiricalSource): number {
   if (Number.isNaN(u)) return NaN;
   u = Math.min(1, Math.max(0, u));
   switch (d.type) {
@@ -897,7 +897,7 @@ export function quantile(d: DistributionV2, u: number, empirical?: EmpiricalSour
  * grid in the normal score z = Φ⁻¹(u) over [−5, 5] with linear interpolation (§5.2 allows a table; a z-grid keeps the
  * tails accurate). Beyond |z| > 5 (u < 2.9e-7) the exact inverse is used.
  */
-export function quantileFunction(d: DistributionV2, empirical?: EmpiricalSource, points = 4097): (u: number) => number {
+export function quantileFunction(d: Distribution, empirical?: EmpiricalSource, points = 4097): (u: number) => number {
   const iterative =
     d.type === "gamma" || d.type === "studentT" || d.type === "pert" || (d.type === "empirical" && !!d.smooth && !d.discrete);
   if (!iterative) return (u) => quantile(d, u, empirical);
@@ -923,7 +923,7 @@ export function quantileFunction(d: DistributionV2, empirical?: EmpiricalSource,
 // ---------------------------------------------------------------------------------------------------------------------
 
 /** Mean by quadrature of the quantile function (midpoint rule on u; for bounded, truncated cases). */
-function meanByQuadrature(d: DistributionV2, k = 4096): number {
+function meanByQuadrature(d: Distribution, k = 4096): number {
   let s = 0;
   for (let i = 0; i < k; i++) s += quantile(d, (i + 0.5) / k);
   return s / k;
@@ -933,7 +933,7 @@ function meanByQuadrature(d: DistributionV2, k = 4096): number {
  * Analytic mean of a distribution. null for empirical (depends on data) and when the mean does not exist (a studentT
  * with df ≤ 1, or a log-scale studentT without an upper bound, whose mean is infinite).
  */
-export function distributionMean(d: DistributionV2): number | null {
+export function distributionMean(d: Distribution): number | null {
   switch (d.type) {
     case "constant":
       return d.value;

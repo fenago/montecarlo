@@ -8,6 +8,9 @@ import type {
   Dataset,
   Dependence,
   HintEntry,
+  LegacyDistribution,
+  LegacyModel,
+  LegacyVariableInput,
   ModelDef,
   ModelSpec,
   RowsModel,
@@ -23,8 +26,7 @@ import { expectedRowsTotal, simulate, spearman, STRESS_VERDICT, stressVerdict, s
 import { createRng } from "./rng";
 
 /** Test input: the v2 model fields may be left out (they take the migrateSpec defaults); v1 fields drive the legacy tests. */
-type Loose<T, K extends keyof T> = Omit<T, K> & Partial<Pick<T, K>>;
-type TestModel = Loose<RowsModel, "dependence" | "boundsMeaning" | "estimateBias" | "amountNoise"> | Loose<VariablesModel, "dependence" | "paramUncertainty"> | CompoundModel;
+type TestModel = LegacyModel;
 
 /** A full v2 spec (prep, context, autoTrials and every v2 model field set), the shape simulate gets in production. */
 function full(template: TemplateId, model: TestModel, seed: number, extra: Partial<ModelSpec>): CanonicalSpec {
@@ -56,7 +58,7 @@ function ds(rows: Record<string, string | number | null>[]): Dataset {
 
 const empty = ds([{}]);
 
-const input = (id: string, dist: VariableInput["dist"], column?: string): VariableInput => ({
+const input = (id: string, dist: LegacyDistribution, column?: string): LegacyVariableInput => ({
   id,
   label: id.toUpperCase(),
   column,
@@ -482,7 +484,18 @@ describe("simulate v2 — rows: factor dependence, bounds, bias, window (§5.3, 
 
   it("estimateBias multiplies every three-point draw", () => {
     const rows = rowsOf(3, (i) => ({ l: 2 + i, m: 4 + i, h: 9 + i }));
-    const m = { kind: "rows" as const, lowColumn: "l", modeColumn: "m", highColumn: "h", threePointShape: "pert" as const, probabilityMultiplier: 1, boundsMeaning: "absolute" as const };
+    const m: RowsModel = {
+      kind: "rows",
+      lowColumn: "l",
+      modeColumn: "m",
+      highColumn: "h",
+      threePointShape: "pert",
+      probabilityMultiplier: 1,
+      boundsMeaning: "absolute",
+      estimateBias: 1,
+      dependence: { method: "independent", source: "default" },
+      amountNoise: { cv: 0, discount: 0, source: "assumed" },
+    };
     const a = simulate(v2("three-point-rollup", m), rows);
     const b = simulate(v2("three-point-rollup", { ...m, estimateBias: 1.2 }), rows);
     expect(b.stats.mean / a.stats.mean).toBeCloseTo(1.2, 2);
@@ -731,7 +744,7 @@ describe("simulate v2 — compound lead-time demand (§6, ADR 0005)", () => {
   });
 
   it("a migrated v1 'demand × lead time' spec runs as the compound sum (LT-1)", () => {
-    const v1: ModelSpec = {
+    const v1 = {
       ...v2("lead-time-demand", {
         kind: "variables",
         inputs: [input("demand", "Demand", { type: "normal", mean: 60, sd: 25 }), { ...input("lead_time", "Lead", { type: "constant", value: 14 }), unit: "days" }],
@@ -741,7 +754,7 @@ describe("simulate v2 — compound lead-time demand (§6, ADR 0005)", () => {
       }),
       version: 1,
       context: undefined,
-    };
+    } as unknown as ModelSpec; // a saved v1 spec: simulate migrates it itself
     const r = simulate(v1, empty);
     expect(Math.abs(r.stats.sd - 93.5)).toBeLessThan(1.5);
     expect(r.serviceMetrics).toBeDefined();

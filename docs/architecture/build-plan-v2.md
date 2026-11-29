@@ -10,14 +10,14 @@ Owner: architect · Date: 2026-11-29 · Contract: [`contract.md`](contract.md) �
 | Contract flip | **done** (contract decisions in [`contract.md` §7](contract.md#7-contract-decisions-at-the-wave-2-start-2026-11-29-architect), [ADR 0006](adr/0006-period-index-time-axis.md)) |
 | Wave 2: engine on v2 | **done** |
 | Wave 3: integration | **done**. `src/engine/pipeline.test.ts` has no `it.todo` left: PP-1, LT-1, WP-1, WP-3, TP-2, PP-4, PP-2 (editing a distribution changes the result) and KAT-11 end to end (the notes reach prep, `notesUsed` and `assumptions`) are all real tests. |
-| Wave 4: cleanup | **done for the architect's part, pending the owners' follow-up.** Contract additions: `SimulationResult.stress.verdict`, `ValidationReport.details`. The dates-helper exception is recorded ([ADR 0007](adr/0007-shared-dates-helper.md)). No shim could be removed without editing other owners' files, so every remaining shim is **listed** with its readers by file:line in [`contract.md` §4](contract.md#4-transition-shims-tagged-v2-shim-in-typests-wave-4-status-2026-11-29), together with the removal order. |
+| Wave 4: cleanup | **architect's part done; three owner fixes open.** Contract additions: `SimulationResult.stress.verdict`, `ValidationReport.details`; dates-helper exception ([ADR 0007](adr/0007-shared-dates-helper.md)). After the owners' §4 items: every v2 field is required, `amountCv` / `sampling` / `truncateAtZero` are deleted from the canonical types, `CanonicalSpec = ModelSpec`, `DistributionTypeV2` / `ModelDefV2` are gone, and saved v1 JSON is typed `LegacySpec` for `migrateSpec`. Open (listed by file:line in [`contract.md` §4](contract.md#4-transition-shims-wave-4-status-2026-11-29-after-the-owners-4-items)): `src/data/profile.ts` (`discrete`) and `src/engine/spec.ts` (`amountCv`, `sampling` reads) break typecheck; the `DistributionV2` and `Canonical{Rows,Variables}Model` aliases are still imported by statistician files. |
 | Research status | `docs/research/robust-modeling.md` says **implemented** (statistician sign-off §13.4). Its "pending PP-2 / KAT-11" note is now stale: both have landed. |
 | Acceptance gate | **pending QA's final pass** (item 2). Architect review (item 3): see below. |
 
 ### Architect review (acceptance gate item 3), 2026-11-29
 | Check | Result |
 |---|---|
-| No `v2-shim` left | **Not met yet (all shims listed).** Every shim is listed with its owner and file:line in contract.md §4. Removing them needs owner edits first: the matchup builder (`propose.ts`, `sports/specs.ts`) still emits `sampling` and `truncateAtZero`. |
+| No `v2-shim` left | **Not met yet (2 aliases left).** The deprecated fields and optional v2 fields are gone. Left: `DistributionV2` (`fit.ts`, `distributions.ts`) and `CanonicalRowsModel` / `CanonicalVariablesModel` (`simulate.ts`, `validate.ts`), all statistician-owned find-and-replace. See contract.md §4. |
 | No React or DOM in `src/engine` / `src/data` | **Pass.** No React imports and no `document`, `localStorage` or `navigator`. `fetch` appears only in `src/data/samples.ts` and `src/data/sources/collegeFootball.ts` (I/O loaders, not DOM). |
 | Only the worker and services import `prepare` | **Pass.** Outside tests, `src/engine/worker.ts` and `src/services/proposeModel.ts` are the only importers. `propose.ts` imports `src/data/dates.ts` only (ADR 0007). |
 | Simulation, holdout and stress run only in the worker | **Pass.** `simulate` and `validateModel` are called only in `worker.ts`. `services/runSimulation.ts` runs the same `execRun`/`execAssess` on the main thread only when `Worker` is undefined (tests, SSR). The UI imports cheap pure helpers only: `stressVerdict`, `MAX_TRIALS`/`MIN_TRIALS`, `holdoutVerdict`, `gradeModel`. Note: those imports pull `simulate.ts` and `validate.ts` into the main chunk (660 kB). Code-splitting the constants and helpers into a small module would shrink it. |
@@ -44,7 +44,7 @@ These are not open questions any more. Proposers read them from `src/engine/migr
 ## Wave 0: contract (architect) — done
 | File | Content |
 |---|---|
-| `src/engine/types.ts` | v2 types with the `v2-shim`s (contract.md §4) |
+| `src/engine/types.ts` | v2 types; wave 4 made them required (two aliases left, contract.md §4) |
 | `src/engine/migrate.ts` + `migrate.test.ts` | `migrateSpec`, `V2_DEFAULTS`, `defaultPrep`, `defaultTimePrefs` |
 | `docs/architecture/contract.md`, `adr/0004`, `adr/0005`, this plan, `overview.md` | |
 
@@ -116,4 +116,4 @@ Dependencies inside wave 2: `simulate.ts` needs wave-1 fit, timeseries and depen
    - simulation, holdout and stress runs only in the worker;
    - no secrets in the bundle;
    - notes leave the browser only with the Claude switch on.
-4. `npm run typecheck && npm test && npm run build` green.
+4. `npm run typecheck && npm test && npm run build` green. **Status 2026-11-29:** tests (643) and `vite build` green; `typecheck` (so `npm run build`) red only on the owner fixes in contract.md §4 (`profile.ts`, `spec.ts`).
